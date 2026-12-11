@@ -1,0 +1,380 @@
+@import 'tailwindcss';
+
+/*
+ * Identidade: a própria cartela do PDF é o sistema visual. O azul da Zenir é o palco; o vermelho é o acento (o topo da
+ * cartela, a ação principal, o número que saiu). O rosa fica só nas células da cartela; superfícies neutras usam o
+ * azul-claro. Montserrat Black só em números e no selo; títulos em ExtraBold.
+ * Raios: 24px para faixas e palcos, 10px para células, botões e campos, pílula para bolas e chips.
+ * O Natal entra como a fita listrada de presente e as bolas penduradas como enfeites.
+ */
+@theme {
+  --font-sans: var(--font-montserrat), system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+
+  --color-vermelho: #e30613;
+  --color-vermelho-escuro: #b0040e;
+  --color-azul: #312783;
+  --color-tinta: #1f1960;
+  --color-rosa: #fdecec;
+  --color-rosa-borda: #f6d2d4;
+  --color-papel: #ffffff;
+  --color-ouro: #f2b705;
+  --color-azul-claro: #ecebf6;
+  --color-azul-borda: #8a84c0;
+}
+
+html {
+  color-scheme: light;
+}
+body {
+  background: var(--color-papel);
+  color: var(--color-tinta);
+  font-feature-settings: 'tnum' 1;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-azul);
+  outline-offset: 2px;
+}
+.no-vermelho :focus-visible {
+  outline-color: #fff;
+}
+/* Painéis claros dentro de áreas coloridas voltam ao anel azul. */
+.no-vermelho .no-claro :focus-visible {
+  outline-color: var(--color-azul);
+}
+
+/*
+ * Componentes ficam na camada "components" do Tailwind: assim um utilitário na mesma tag (px-4, rounded-full…) ganha
+ * da classe base, como esperado. Fora da camada, a classe venceria qualquer utilitário.
+ */
+@layer components {
+  /* Fita de presente: listras vermelhas e brancas na borda de cima das telas. */
+  .fita {
+    height: 10px;
+    background: repeating-linear-gradient(-45deg, var(--color-vermelho) 0 11px, #fff 11px 22px);
+  }
+
+  /* Faixa vermelha: o topo da cartela, usado como bloco de destaque. */
+  .faixa {
+    background: var(--color-vermelho);
+    color: #fff;
+    border-radius: 24px;
+  }
+
+  /* Aba azul: a letra da coluna da cartela, usada como cabeçalho de bloco. */
+  .aba {
+    background: var(--color-azul);
+    color: #fff;
+    border-radius: 10px 10px 4px 4px;
+    font-weight: 900;
+  }
+
+  /* Ladrilho rosado: a célula da cartela. */
+  .ladrilho {
+    background: var(--color-rosa);
+    border-radius: 10px;
+  }
+
+  /* Superfície neutra (cartões, avisos, formulários): azul bem claro, para o rosa continuar sendo "célula". */
+  .superficie {
+    background: var(--color-azul-claro);
+    border-radius: 24px;
+  }
+
+  .botao {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: 10px;
+    font-weight: 800;
+    padding: 0.8rem 1.3rem;
+    transition:
+      background-color 0.15s,
+      transform 0.1s;
+  }
+  .botao:active {
+    transform: translateY(1px);
+  }
+  .botao:disabled {
+    cursor: not-allowed;
+    background: #e4e2ef !important;
+    color: rgb(31 25 96 / 0.5) !important;
+    box-shadow: none !important;
+  }
+  .botao-vermelho {
+    background: var(--color-vermelho);
+    color: #fff;
+    box-shadow: inset 0 -3px 0 var(--color-vermelho-escuro);
+  }
+  .botao-vermelho:hover:not(:disabled) {
+    background: #cc0511;
+  }
+  .botao-azul {
+    background: var(--color-azul);
+    color: #fff;
+    box-shadow: inset 0 -3px 0 #221b66;
+  }
+  .botao-azul:hover:not(:disabled) {
+    background: #2a2172;
+  }
+  .botao-branco {
+    background: #fff;
+    color: var(--color-vermelho);
+    box-shadow: inset 0 -3px 0 #f1c5c8;
+  }
+  .botao-branco:hover:not(:disabled) {
+    background: var(--color-rosa);
+  }
+  .botao-rosa {
+    background: var(--color-rosa);
+    color: var(--color-azul);
+  }
+  .botao-rosa:hover:not(:disabled) {
+    background: var(--color-rosa-borda);
+  }
+
+  .campo {
+    width: 100%;
+    border-radius: 10px;
+    border: 2px solid rgb(49 39 131 / 0.55);
+    background: #fff;
+    padding: 0.75rem 1rem;
+    font-weight: 600;
+    color: var(--color-tinta);
+    outline: none;
+  }
+  .campo:focus {
+    border-color: var(--color-azul);
+    box-shadow: 0 0 0 3px rgb(49 39 131 / 0.18);
+  }
+  .campo::placeholder {
+    color: rgb(31 25 96 / 0.6);
+    font-weight: 500;
+  }
+
+  /* ───────────────────────── Cartela (fiel ao PDF) ─────────────────────────
+   * Medidas tiradas do PDF renderizado (cartela de 560 × 787 px a 2x). Tudo em cqw (1% da largura da cartela),
+   * então ela escala igual em qualquer tela, do celular à TV.
+   */
+  .cartela {
+    container-type: inline-size;
+    width: 100%;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+  .cartela-topo {
+    height: 31.6cqw;
+    border-radius: 4.6cqw;
+    background: var(--color-vermelho);
+    color: #fff;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding-bottom: 1.2cqw;
+  }
+  .cartela-titulo {
+    font-weight: 900;
+    font-size: 17.4cqw;
+    line-height: 0.95;
+    letter-spacing: -0.01em;
+  }
+  .cartela-subtitulo {
+    font-weight: 700;
+    font-size: 4.3cqw;
+    letter-spacing: 0.14em;
+    margin-top: 1.3cqw;
+  }
+  .cartela-grade {
+    margin: 3.2cqw 3.2cqw 0;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    column-gap: 1.07cqw;
+    row-gap: 1.07cqw;
+  }
+  .cartela-letra {
+    height: 12.3cqw;
+    margin-bottom: -1.07cqw;
+    border-radius: 2.4cqw 2.4cqw 1cqw 1cqw;
+    background: var(--color-azul);
+    color: #fff;
+    font-weight: 900;
+    font-size: 7.5cqw;
+    display: grid;
+    place-items: center;
+  }
+  .cartela-celula {
+    position: relative;
+    aspect-ratio: 1;
+    border-radius: 1.8cqw;
+    background: var(--color-rosa);
+    color: var(--color-azul);
+    font-weight: 900;
+    font-size: 7.5cqw;
+    display: grid;
+    place-items: center;
+    font-variant-numeric: tabular-nums;
+    transition: transform 0.12s ease;
+  }
+  button.cartela-celula {
+    cursor: pointer;
+  }
+  button.cartela-celula:active {
+    transform: scale(0.94);
+  }
+  .cartela-celula:focus-visible {
+    outline: 0.8cqw solid var(--color-azul);
+    outline-offset: 0.4cqw;
+  }
+  .cartela-livre img {
+    width: 80%;
+    height: auto;
+  }
+  .cartela-carimbo {
+    position: absolute;
+    inset: 9%;
+    /* Tinta de carimbo chapada e um pouco irregular: não pode parecer outra bola. Branco sobre ela passa de 5:1. */
+    border-radius: 47% 53% 50% 50% / 52% 48% 52% 48%;
+    background: rgb(200 4 16 / 0.92);
+    mix-blend-mode: multiply;
+    animation: carimbar 0.22s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+    pointer-events: none;
+  }
+  .cartela-celula[data-marcada='true'] {
+    color: #fff;
+  }
+  .cartela-celula span {
+    position: relative;
+    z-index: 1;
+  }
+  /* Conferência: sorteado e não marcado ganha contorno; grupo vencedor ganha borda dourada. */
+  .cartela-celula[data-saiu='true'][data-marcada='false'] {
+    box-shadow: inset 0 0 0 0.7cqw var(--color-vermelho);
+  }
+  /* Grupo que fechou o BINGO: anel duplo (escuro e dourado), somado ao contorno de "saiu e não marcou" quando houver. */
+  .cartela-celula[data-destaque='true'] {
+    --anel: 0 0 0 0.5cqw var(--color-tinta), 0 0 0 1.2cqw var(--color-ouro);
+    box-shadow: var(--anel);
+  }
+  .cartela-celula[data-destaque='true'][data-saiu='true'][data-marcada='false'] {
+    box-shadow:
+      inset 0 0 0 0.7cqw var(--color-vermelho),
+      var(--anel);
+  }
+  /* Tocou num número que acabou de sair no telão e ainda está indo para o histórico: marca assim que chegar. */
+  .cartela-celula[data-aguardando='true'] {
+    outline: 0.7cqw dashed var(--color-vermelho);
+    outline-offset: -1.6cqw;
+  }
+  .cartela-celula[data-tremer='true'] {
+    animation: tremer 0.35s ease;
+  }
+  .cartela-ordem {
+    position: absolute;
+    top: 6%;
+    right: 8%;
+    z-index: 2;
+    font-size: 3.6cqw;
+    font-weight: 800;
+    color: #fff;
+  }
+  .cartela[data-bloqueada='true'] .cartela-grade {
+    opacity: 0.55;
+    filter: grayscale(0.4);
+  }
+
+  @keyframes carimbar {
+    from {
+      transform: scale(1.6) rotate(-12deg);
+      opacity: 0;
+    }
+    to {
+      transform: none;
+      opacity: 1;
+    }
+  }
+  @keyframes tremer {
+    0%,
+    100% {
+      transform: none;
+    }
+    20%,
+    60% {
+      transform: translateX(-6%);
+    }
+    40%,
+    80% {
+      transform: translateX(6%);
+    }
+  }
+
+  /* Mini cartela do placar: 5x5 pontos. */
+  .mini {
+    display: grid;
+    grid-template-columns: repeat(5, 12px);
+    gap: 3px;
+  }
+  .mini > i {
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+    background: var(--color-rosa-borda);
+  }
+  .mini > i[data-s='saiu'] {
+    background: #fff;
+    box-shadow: inset 0 0 0 2px var(--color-vermelho);
+  }
+  .mini > i[data-s='marcado'] {
+    background: var(--color-vermelho);
+  }
+  .mini > i[data-s='livre'] {
+    background: var(--color-azul);
+  }
+
+  /* ───────────────────────── Bola ───────────────────────── */
+  .bola {
+    --tam: 6rem;
+    width: var(--tam);
+    height: var(--tam);
+    border-radius: 9999px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    background: radial-gradient(circle at 34% 28%, #fff 0%, #fff 34%, #f1eef8 64%, #cfc9e6 100%);
+    box-shadow:
+      inset 0 -0.05em 0.14em rgb(31 25 96 / 0.22),
+      0 0.06em 0.16em rgb(80 0 6 / 0.28);
+    color: var(--color-azul);
+    font-size: var(--tam);
+  }
+  .bola-miolo {
+    width: 66%;
+    height: 66%;
+    border-radius: 9999px;
+    border: 0.045em solid var(--color-vermelho);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+  }
+  .bola-letra {
+    font-size: 0.13em;
+    font-weight: 800;
+    color: var(--color-vermelho);
+  }
+  .bola-numero {
+    font-size: 0.31em;
+    font-weight: 900;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.03em;
+  }
+  .bola[data-pequena='true'] .bola-letra {
+    display: none;
+  }
+  .bola[data-pequena='true'] .bola-numero {
+    font-size: 0.36em;
+  }
+}
