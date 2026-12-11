@@ -388,8 +388,8 @@ export function TelaSorteio({ slug, nome }: { slug: string; nome: string }) {
         </nav>
       </header>
 
-      <div className="grid min-h-0 flex-1 items-center gap-8 px-5 py-4 sm:px-8 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)_minmax(18rem,26rem)]">
-        <div className="mx-auto w-[min(78vw,44vh)]">
+      <div className="grid min-h-0 flex-1 items-center gap-8 px-5 py-4 sm:px-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)_minmax(18rem,26rem)]">
+        <div className="mx-auto w-[min(100%,78vw,48vh)]">
           {dados ? (
             <Globo numeros={noGloboLista} total={total} girando={fase.tipo === 'girando'} />
           ) : (
