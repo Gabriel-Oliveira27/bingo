@@ -1,0 +1,130 @@
+import {
+  boolean,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  serial,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
+
+/* ─────────────── Acessos ─────────────── */
+
+/** Quem opera o bingo (sorteador). Jogadores não têm usuário: a cartela fica presa ao aparelho por um cookie. */
+export const usuarios = pgTable('bingo_usuarios', {
+  id: serial('id').primaryKey(),
+  usuario: text('usuario').notNull().unique(),
+  nome: text('nome').notNull(),
+  /** scrypt$sal$hash (ver src/server/senha.ts). */
+  senhaHash: text('senha_hash').notNull(),
+  /** Senha provisória: o próximo acesso exige trocar. */
+  trocarSenha: boolean('trocar_senha').notNull().default(true),
+  criadoEm: timestamp('criado_em', { withTimezone: true }).notNull().defaultNow(),
+  senhaTrocadaEm: timestamp('senha_trocada_em', { withTimezone: true }),
+});
+
+export const sessoes = pgTable('bingo_sessoes', {
+  /** SHA-256 do token do cookie (o token em si nunca vai para o banco). */
+  id: text('id').primaryKey(),
+  usuarioId: integer('usuario_id')
+    .notNull()
+    .references(() => usuarios.id, { onDelete: 'cascade' }),
+  criadaEm: timestamp('criada_em', { withTimezone: true }).notNull().defaultNow(),
+  expiraEm: timestamp('expira_em', { withTimezone: true }).notNull(),
+});
+
+/** Contadores de limite de tentativas (login, marcação). Uma linha por chave, com janela de tempo. */
+export const limites = pgTable('bingo_limites', {
+  chave: text('chave').primaryKey(),
+  contagem: integer('contagem').notNull(),
+  reiniciaEm: timestamp('reinicia_em', { withTimezone: true }).notNull(),
+});
+
+/* ─────────────── Bingo ─────────────── */
+
+/** Um evento é um bingo de um setor (ex.: "Bingo da T.I"). Cartelas, rodadas e configurações ficam presas a ele. */
+export const eventos = pgTable('bingo_eventos', {
+  id: serial('id').primaryKey(),
+  slug: text('slug').notNull().unique(),
+  nome: text('nome').notNull(),
+  rodada: integer('rodada').notNull().default(1),
+  encerrado: boolean('encerrado').notNull().default(false),
+  /** Se novas cartelas podem ser pegas pelo QR code. */
+  inscricoesAbertas: boolean('inscricoes_abertas').notNull().default(true),
+  /** 50 a 100, de 5 em 5. Só muda enquanto não há cartelas. */
+  totalBolas: integer('total_bolas').notNull().default(50),
+  /** Formas de ganhar marcadas (ver PADROES em src/domain/bingo.ts). */
+  padroes: jsonb('padroes').$type<string[]>().notNull().default(['cheia']),
+  narrar: boolean('narrar').notNull().default(true),
+  /** Quanto tempo o globo gira antes de mostrar a bola. */
+  tempoGiroMs: integer('tempo_giro_ms').notNull().default(3000),
+  /** Depois de mostrada, quanto tempo até a bola ir para o histórico (e aparecer para os jogadores). */
+  tempoHistoricoMs: integer('tempo_historico_ms').notNull().default(1500),
+  autoAtivo: boolean('auto_ativo').notNull().default(false),
+  autoIntervaloS: integer('auto_intervalo_s').notNull().default(60),
+  /** Quantas pessoas sem marcar disparam a sugestão de revisão. */
+  limiteRevisao: integer('limite_revisao').notNull().default(3),
+  /** 'revisao' enquanto o telão mostra a revisão; sorteio fica bloqueado. */
+  pausa: text('pausa'),
+  criadoPor: integer('criado_por').references(() => usuarios.id, { onDelete: 'set null' }),
+  criadoEm: timestamp('criado_em', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const cartelas = pgTable(
+  'bingo_cartelas',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    eventoId: integer('evento_id')
+      .notNull()
+      .references(() => eventos.id, { onDelete: 'cascade' }),
+    nome: text('nome').notNull(),
+    /** 25 números em ordem de linha; o centro (índice 12) é 0, o espaço livre da Zenir. */
+    numeros: jsonb('numeros').$type<number[]>().notNull(),
+    /** Só números já sorteados e liberados (o servidor recusa o resto). Valem para `rodadaMarcada`. */
+    marcados: jsonb('marcados').$type<number[]>().notNull().default([]),
+    rodadaMarcada: integer('rodada_marcada').notNull().default(1),
+    /** Sobe a cada marcação: o celular descarta respostas mais velhas do que a última que já aplicou. */
+    marcacoesVersao: integer('marcacoes_versao').notNull().default(0),
+    /** Identificador aleatório do pedido, gerado no aparelho: repetir o pedido devolve a mesma cartela. */
+    pedido: text('pedido'),
+    /** Números ordenados: impede duas cartelas iguais no mesmo evento. */
+    assinatura: text('assinatura').notNull(),
+    /** SHA-256 do segredo guardado no cookie do aparelho do jogador. */
+    tokenHash: text('token_hash').notNull(),
+    criadaEm: timestamp('criada_em', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('bingo_cartelas_evento_assinatura').on(t.eventoId, t.assinatura),
+    uniqueIndex('bingo_cartelas_evento_pedido').on(t.eventoId, t.pedido),
+    index('bingo_cartelas_evento').on(t.eventoId),
+  ],
+);
+
+export const sorteios = pgTable(
+  'bingo_sorteios',
+  {
+    id: serial('id').primaryKey(),
+    eventoId: integer('evento_id')
+      .notNull()
+      .references(() => eventos.id, { onDelete: 'cascade' }),
+    rodada: integer('rodada').notNull(),
+    numero: integer('numero').notNull(),
+    /** Ordem da bola na rodada (1ª, 2ª…). */
+    ordem: integer('ordem').notNull(),
+    criadoEm: timestamp('criado_em', { withTimezone: true }).notNull().defaultNow(),
+    /** Quando a bola vai para o histórico e passa a valer para os jogadores (giro + tempo até o histórico). */
+    liberadaEm: timestamp('liberada_em', { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    uniqueIndex('bingo_sorteios_evento_numero').on(t.eventoId, t.rodada, t.numero),
+    uniqueIndex('bingo_sorteios_evento_ordem').on(t.eventoId, t.rodada, t.ordem),
+  ],
+);
+
+export type Usuario = typeof usuarios.$inferSelect;
+export type Evento = typeof eventos.$inferSelect;
+export type Cartela = typeof cartelas.$inferSelect;
+export type Sorteio = typeof sorteios.$inferSelect;

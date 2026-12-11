@@ -1,0 +1,225 @@
+/*
+ * Movimento com propósito: a abertura (uma vez por sessão), o globo girando, a bola saindo e as respostas a toques.
+ * Só transform e opacidade. Quem pediu menos movimento vê tudo parado (regra no fim).
+ */
+
+/* ── Abertura: bolas de bingo penduradas como enfeites de Natal ── */
+.abertura {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: var(--color-azul);
+  overflow: hidden;
+}
+.abertura[data-saindo='true'] {
+  animation: abertura-sair 0.55s cubic-bezier(0.7, 0, 0.3, 1) both;
+}
+.abertura-botao {
+  animation: surgir 0.3s ease-out 2.1s both;
+}
+@keyframes abertura-sair {
+  to {
+    transform: translateY(-100%);
+  }
+}
+.enfeite {
+  position: absolute;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform-origin: top center;
+  animation:
+    enfeite-descer 0.9s cubic-bezier(0.25, 1.25, 0.5, 1) both,
+    enfeite-balancar var(--periodo, 2.4s) ease-in-out 0.9s infinite alternate;
+  animation-delay: var(--atraso), calc(var(--atraso) + 0.9s);
+}
+.enfeite-fio {
+  width: 2px;
+  height: var(--fio);
+  background: rgb(255 255 255 / 0.7);
+}
+.enfeite-tampa {
+  width: 22%;
+  aspect-ratio: 1.4;
+  margin-bottom: -4%;
+  border-radius: 3px 3px 1px 1px;
+  background: linear-gradient(90deg, #c9a227, #f6dc7c 45%, #b68d15);
+  position: relative;
+  z-index: 1;
+}
+@keyframes enfeite-descer {
+  from {
+    transform: translateY(-110%);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes enfeite-balancar {
+  from {
+    rotate: calc(var(--amplitude, 3deg) * -1);
+  }
+  to {
+    rotate: var(--amplitude, 3deg);
+  }
+}
+.abertura-marca {
+  animation: abertura-marca 0.55s cubic-bezier(0.2, 1.3, 0.4, 1) 1.5s both;
+}
+@keyframes abertura-marca {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ── Globo (o tambor é desenhado em canvas, em components/globo.tsx) ── */
+.globo-suporte {
+  width: 46%;
+  height: 1.6rem;
+  margin: -0.3rem auto 0;
+  border-radius: 0 0 14px 14px;
+  background: var(--color-vermelho);
+  box-shadow: inset 0 -4px 0 var(--color-vermelho-escuro);
+}
+
+/* Bola revelada */
+@keyframes sair-bola {
+  0% {
+    transform: translate(-40%, 30%) scale(0.15);
+    opacity: 0;
+  }
+  55% {
+    transform: translateY(-5%) scale(1.06);
+    opacity: 1;
+  }
+  78% {
+    transform: translateY(1%) scale(0.98);
+  }
+  100% {
+    transform: none;
+  }
+}
+.sair-bola {
+  animation: sair-bola 0.7s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+@keyframes ir-historico {
+  to {
+    transform: translateY(55%) scale(0.25);
+    opacity: 0;
+  }
+}
+.ir-historico {
+  animation: ir-historico 0.45s cubic-bezier(0.6, 0, 0.8, 0.4) both;
+}
+@keyframes chegar {
+  from {
+    transform: translateX(-40%) scale(0.5);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+.chegar {
+  animation: chegar 0.35s ease-out both;
+}
+
+/* Respostas a ações */
+@keyframes surgir {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.surgir {
+  animation: surgir 0.22s ease-out both;
+}
+@keyframes gaveta {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+.gaveta {
+  animation: gaveta 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* BINGO */
+@keyframes bingo-pulo {
+  0% {
+    transform: scale(0.3) rotate(-6deg);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.08) rotate(1deg);
+    opacity: 1;
+  }
+  100% {
+    transform: none;
+  }
+}
+.bingo-pulo {
+  animation: bingo-pulo 0.6s cubic-bezier(0.2, 1.2, 0.3, 1) both;
+}
+@keyframes confete {
+  0% {
+    transform: translate(0, -10vh) rotate(0);
+  }
+  100% {
+    transform: translate(var(--vento), 110vh) rotate(var(--giro));
+  }
+}
+.confete {
+  position: absolute;
+  top: 0;
+  left: var(--x);
+  width: 1.1rem;
+  height: 1.9rem;
+  border-radius: 2px;
+  background: var(--cor);
+  animation: confete var(--d) linear infinite;
+  animation-delay: var(--a);
+}
+.por-um {
+  background-color: var(--color-azul-claro);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+  }
+  .confete {
+    display: none;
+  }
+}
+
+/* QR em tela cheia (projetado na entrada): código grande, botões do operador escondidos. */
+.palco-qr:fullscreen {
+  border-radius: 0;
+  padding: 4vh 5vw;
+  align-content: center;
+}
+.palco-qr:fullscreen .palco-qr-codigo {
+  width: min(42vw, 70vh);
+}
+.palco-qr:fullscreen .palco-qr-botoes {
+  display: none;
+}
