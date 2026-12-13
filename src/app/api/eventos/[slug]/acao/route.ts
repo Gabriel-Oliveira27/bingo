@@ -12,6 +12,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
   if (!evento) return NextResponse.json({ erro: 'Evento não encontrado.' }, { status: 404 });
   const { acao } = (await req.json().catch(() => ({}))) as { acao?: string };
   if (!ACOES.includes(acao as Acao)) return NextResponse.json({ erro: 'Ação desconhecida.' }, { status: 400 });
-  await executarAcao(evento, acao as Acao);
-  return NextResponse.json({ ok: true });
+  const erro = await executarAcao(evento, acao as Acao);
+  return erro ? NextResponse.json({ erro }, { status: 409 }) : NextResponse.json({ ok: true });
 }

@@ -98,28 +98,6 @@
 .sair-bola {
   animation: sair-bola 0.7s cubic-bezier(0.2, 0.9, 0.3, 1) both;
 }
-@keyframes ir-historico {
-  to {
-    transform: translateY(55%) scale(0.25);
-    opacity: 0;
-  }
-}
-.ir-historico {
-  animation: ir-historico 0.45s cubic-bezier(0.6, 0, 0.8, 0.4) both;
-}
-@keyframes chegar {
-  from {
-    transform: translateX(-40%) scale(0.5);
-    opacity: 0;
-  }
-  to {
-    transform: none;
-    opacity: 1;
-  }
-}
-.chegar {
-  animation: chegar 0.35s ease-out both;
-}
 
 /* Respostas a ações */
 @keyframes surgir {
@@ -145,6 +123,174 @@
 }
 .gaveta {
   animation: gaveta 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* Demonstração do ritmo: a barra enche no tempo de cada parte. */
+.ritmo-enche {
+  animation: ritmo-encher linear both;
+}
+@keyframes ritmo-encher {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+/* ── Novo evento: um presente que abre e vira o evento ── */
+.janela-presente[open] {
+  animation: surgir 0.25s ease-out both;
+}
+.presente {
+  position: relative;
+  height: 17rem;
+  overflow: hidden;
+  background: var(--color-azul);
+}
+.presente-caixa {
+  position: absolute;
+  left: 50%;
+  bottom: 2rem;
+  width: 11rem;
+  height: 8rem;
+  margin-left: -5.5rem;
+}
+.presente-fundo,
+.presente-frente {
+  position: absolute;
+  inset: 0;
+  border-radius: 4px 4px 10px 10px;
+}
+.presente-fundo {
+  background: #7d020a;
+}
+/* A frente da caixa, com a fita branca no meio. */
+.presente-frente {
+  z-index: 3;
+  background:
+    linear-gradient(90deg, transparent 43%, #fff 43% 57%, transparent 57%),
+    linear-gradient(180deg, rgb(0 0 0 / 0.16), transparent 22%), var(--color-vermelho);
+}
+.presente-tampa {
+  position: absolute;
+  z-index: 4;
+  left: -0.6rem;
+  right: -0.6rem;
+  top: -1.5rem;
+  height: 2.4rem;
+  border-radius: 6px;
+  background: linear-gradient(90deg, transparent 43.5%, #fff 43.5% 56.5%, transparent 56.5%), #f01a27;
+  box-shadow: 0 3px 0 rgb(0 0 0 / 0.14);
+  transform-origin: 90% 100%;
+}
+.presente-laco {
+  position: absolute;
+  left: 50%;
+  bottom: 88%;
+  width: 6.5rem;
+  translate: -50% 0;
+}
+.presente[data-etapa='criando'] .presente-caixa {
+  animation: presente-balancar 0.34s ease-in-out infinite;
+  transform-origin: 50% 100%;
+}
+@keyframes presente-balancar {
+  0%,
+  100% {
+    transform: none;
+  }
+  25% {
+    transform: rotate(-3.5deg) translateY(-2px);
+  }
+  75% {
+    transform: rotate(3.5deg) translateY(-2px);
+  }
+}
+.presente[data-etapa='abrindo'] .presente-tampa,
+.presente[data-etapa='escolher'] .presente-tampa {
+  animation: presente-tampa 0.75s cubic-bezier(0.25, 0.6, 0.4, 1) both;
+}
+@keyframes presente-tampa {
+  0% {
+    transform: none;
+  }
+  18% {
+    transform: translateY(0.5rem) scaleY(0.86);
+  }
+  100% {
+    transform: translate(11rem, -15rem) rotate(125deg);
+  }
+}
+.presente-bola {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  top: 1.5rem;
+  margin-left: -1.5rem;
+  animation: presente-bola 1.15s cubic-bezier(0.2, 0.7, 0.45, 1) both;
+}
+@keyframes presente-bola {
+  0%,
+  14% {
+    transform: translate(0, 2rem) scale(0.5);
+    animation-timing-function: cubic-bezier(0.1, 0.7, 0.4, 1);
+  }
+  58% {
+    transform: translate(calc(var(--x) * 0.75), calc(var(--y) * 0.75)) rotate(200deg);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.5);
+  }
+  100% {
+    transform: translate(calc(var(--x) * 1.5), 12rem) rotate(480deg);
+  }
+}
+/* O evento sobe de dentro da caixa (atrás da frente dela) e toma o lugar do presente. */
+.presente-evento {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  top: 50%;
+  width: min(24rem, calc(100% - 2rem));
+  border-radius: 18px;
+  background: #fff;
+  padding: 1.6rem 1.4rem;
+  text-align: center;
+  translate: -50% -50%;
+}
+.presente[data-etapa='abrindo'] .presente-evento {
+  animation: presente-evento 0.95s cubic-bezier(0.2, 0.9, 0.3, 1) 0.4s both;
+}
+@keyframes presente-evento {
+  from {
+    transform: translateY(5.5rem) scale(0.3);
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  60% {
+    transform: translateY(-1.2rem) scale(1.04);
+  }
+  to {
+    transform: none;
+  }
+}
+.presente[data-etapa='abrindo'] .presente-fundo,
+.presente[data-etapa='abrindo'] .presente-frente {
+  animation: presente-sumir 0.5s ease-in 0.85s both;
+}
+.presente[data-etapa='escolher'] .presente-caixa {
+  visibility: hidden;
+}
+@keyframes presente-sumir {
+  to {
+    transform: translateY(11rem);
+  }
+}
+@media (max-height: 640px) {
+  .presente {
+    height: 13.5rem;
+  }
+  .presente-caixa {
+    bottom: 0.8rem;
+  }
 }
 
 /* BINGO */

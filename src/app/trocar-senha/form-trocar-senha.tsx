@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { CampoSenha } from '@/components/campo-senha';
 
 const REGRAS = [
   { texto: 'Pelo menos 8 caracteres', ok: (s: string) => s.length >= 8 },
@@ -35,26 +36,19 @@ export function FormTrocarSenha({ usuario, provisoria, destino }: { usuario: str
   }
 
   return (
-    <form onSubmit={enviar} className="mt-8 grid gap-4">
+    <form onSubmit={enviar} className="grid gap-4">
       <input type="text" name="username" autoComplete="username" value={usuario} readOnly hidden />
       <label className="grid gap-1.5 text-sm font-bold text-azul">
         {provisoria ? 'Senha provisória' : 'Senha atual'}
-        <input name="atual" type="password" className="campo" autoComplete="current-password" required autoFocus />
+        <CampoSenha aria-label={provisoria ? 'Senha provisória' : 'Senha atual'} name="atual" autoComplete="current-password" required autoFocus />
       </label>
       <label className="grid gap-1.5 text-sm font-bold text-azul">
         Senha nova
-        <input
-          type="password"
-          className="campo"
-          autoComplete="new-password"
-          value={nova}
-          onChange={(e) => setNova(e.target.value)}
-          required
-        />
+        <CampoSenha aria-label="Senha nova" autoComplete="new-password" value={nova} onChange={(e) => setNova(e.target.value)} required />
       </label>
       <ul className="grid gap-1 text-sm">
         {REGRAS.map((r) => (
-          <li key={r.texto} className={r.ok(nova) ? 'font-semibold text-azul' : 'text-tinta/55'}>
+          <li key={r.texto} className={r.ok(nova) ? 'font-semibold text-azul' : 'text-tinta/75'}>
             <span aria-hidden className={`mr-2 inline-block size-2.5 rounded-full ${r.ok(nova) ? 'bg-vermelho' : 'bg-rosa-borda'}`} />
             {r.texto}
           </li>
@@ -63,14 +57,7 @@ export function FormTrocarSenha({ usuario, provisoria, destino }: { usuario: str
       </ul>
       <label className="grid gap-1.5 text-sm font-bold text-azul">
         Repita a senha nova
-        <input
-          type="password"
-          className="campo"
-          autoComplete="new-password"
-          value={confirma}
-          onChange={(e) => setConfirma(e.target.value)}
-          required
-        />
+        <CampoSenha aria-label="Repita a senha nova" autoComplete="new-password" value={confirma} onChange={(e) => setConfirma(e.target.value)} required />
       </label>
       {erro && (
         <p role="alert" className="rounded-lg bg-rosa px-3 py-2 text-sm font-semibold text-vermelho">

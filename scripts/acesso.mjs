@@ -1,17 +1,18 @@
 // Cria ou reinicia um usuário operador com senha provisória (troca obrigatória no primeiro acesso).
 //   npm run acesso -- sorteador            cria/reinicia "sorteador" e guarda a senha em .env.local
 //   npm run acesso -- fulano --remover     remove o usuário
+//   npm run acesso -- fulano --local       faz no banco deste computador (modo off-line ligado)
 // A senha provisória nunca aparece no terminal: fica em .env.local como SENHA_PROVISORIA_<USUARIO>.
-import 'dotenv/config';
 import { randomBytes, scrypt } from 'node:crypto';
 import fs from 'node:fs';
 import { promisify } from 'node:util';
-import { neon } from '@neondatabase/serverless';
+import { abrirBanco } from './banco.mjs';
 
-const [usuario = 'sorteador', opcao] = process.argv.slice(2);
+const argumentos = process.argv.slice(2);
+const usuario = argumentos.find((a) => !a.startsWith('--')) ?? 'sorteador';
 if (!/^[a-z0-9._-]{3,32}$/.test(usuario)) throw new Error('Usuário: 3 a 32 letras minúsculas, números, ponto, _ ou -');
 
-const sql = neon(process.env.DB_POOLER || process.env.DB);
+const { sql, fechar, onde } = await abrirBanco();
 const variavel = `SENHA_PROVISORIA_${usuario.toUpperCase().replace(/[^A-Z0-9]/g, '_')}`;
 
 function gravarEnvLocal(valor) {
@@ -22,10 +23,11 @@ function gravarEnvLocal(valor) {
   fs.writeFileSync(arquivo, sem.join('\n') + '\n');
 }
 
-if (opcao === '--remover') {
+if (argumentos.includes('--remover')) {
   await sql`delete from bingo_usuarios where usuario = ${usuario}`;
   gravarEnvLocal(null);
-  console.log(`Usuário "${usuario}" removido.`);
+  console.log(`Usuário "${usuario}" removido ${onde}.`);
+  await fechar();
   process.exit(0);
 }
 
@@ -47,4 +49,5 @@ await sql`
 `;
 await sql`delete from bingo_sessoes where usuario_id = (select id from bingo_usuarios where usuario = ${usuario})`;
 gravarEnvLocal(senha);
-console.log(`Usuário "${usuario}" pronto. Senha provisória em .env.local (${variavel}); o primeiro acesso pede para trocar.`);
+await fechar();
+console.log(`Usuário "${usuario}" pronto ${onde}. Senha provisória em .env.local (${variavel}); o primeiro acesso pede para trocar.`);

@@ -25,6 +25,22 @@
 html {
   color-scheme: light;
 }
+/* Monitores muito grandes: tudo cresce junto, em vez de sobrar tela vazia em volta de letras pequenas. */
+@media (min-width: 1920px) {
+  html {
+    font-size: 18px;
+  }
+}
+@media (min-width: 2400px) {
+  html {
+    font-size: 21px;
+  }
+}
+@media (min-width: 3400px) {
+  html {
+    font-size: 28px;
+  }
+}
 body {
   background: var(--color-papel);
   color: var(--color-tinta);
@@ -48,6 +64,14 @@ body {
  * da classe base, como esperado. Fora da camada, a classe venceria qualquer utilitário.
  */
 @layer components {
+  /* Largura comum do cabeçalho e das telas de operação: as bordas sempre batem. */
+  .conteudo {
+    width: 100%;
+    max-width: 112rem;
+    margin-inline: auto;
+    padding-inline: clamp(1rem, 2.6vw, 3rem);
+  }
+
   /* Fita de presente: listras vermelhas e brancas na borda de cima das telas. */
   .fita {
     height: 10px;
@@ -126,12 +150,146 @@ body {
   .botao-branco:hover:not(:disabled) {
     background: var(--color-rosa);
   }
+  .botao-claro {
+    background: var(--color-azul-claro);
+    color: var(--color-azul);
+  }
+  .botao-claro:hover:not(:disabled) {
+    background: #dddbf0;
+  }
+  /* Sobre o azul: discreto, sem competir com a ação principal. */
+  .botao-vidro {
+    background: rgb(255 255 255 / 0.14);
+    color: #fff;
+  }
+  .botao-vidro:hover:not(:disabled) {
+    background: rgb(255 255 255 / 0.25);
+  }
   .botao-rosa {
     background: var(--color-rosa);
     color: var(--color-azul);
   }
   .botao-rosa:hover:not(:disabled) {
     background: var(--color-rosa-borda);
+  }
+
+  /* Opção de escolher (rádio ou caixa escondida dentro do rótulo): marcada, ganha a borda vermelha e o azul cheio. */
+  .escolha {
+    cursor: pointer;
+    border-radius: 14px;
+    background: #fff;
+    color: var(--color-azul);
+    box-shadow: inset 0 0 0 2px var(--color-azul-claro);
+    transition:
+      box-shadow 0.15s,
+      background-color 0.15s;
+  }
+  .escolha:hover {
+    box-shadow: inset 0 0 0 2px var(--color-azul-borda);
+  }
+  .escolha:has(:checked) {
+    background: var(--color-rosa);
+    box-shadow: inset 0 0 0 3px var(--color-vermelho);
+  }
+  .escolha:has(:focus-visible) {
+    outline: 3px solid var(--color-azul);
+    outline-offset: 2px;
+  }
+  .escolha:has(:disabled) {
+    cursor: not-allowed;
+  }
+  .escolha:has(:disabled):not(:has(:checked)) {
+    opacity: 0.45;
+    box-shadow: inset 0 0 0 2px var(--color-azul-claro);
+  }
+
+  /* Interruptor: a bola rola na canaleta, girando de verdade conforme anda. */
+  .interruptor {
+    --curso: 1.9rem;
+    position: relative;
+    flex: none;
+    width: 4.5rem;
+    height: 2.6rem;
+    border-radius: 9999px;
+    background: #cfcde4;
+    box-shadow: inset 0 2px 5px rgb(31 25 96 / 0.28);
+    transition: background-color 0.35s;
+  }
+  .interruptor[aria-checked='true'] {
+    background: var(--color-vermelho);
+  }
+  .interruptor-bola {
+    position: absolute;
+    top: 0.25rem;
+    left: 0.25rem;
+    display: grid;
+    place-items: center;
+    width: 2.1rem;
+    height: 2.1rem;
+    border-radius: 9999px;
+    background: radial-gradient(circle at 34% 28%, #fff 34%, #f1eef8 64%, #cfc9e6);
+    box-shadow: 0 2px 4px rgb(31 25 96 / 0.4);
+    transition: transform 0.45s cubic-bezier(0.4, 1.35, 0.5, 1);
+  }
+  .interruptor[aria-checked='true'] .interruptor-bola {
+    transform: translateX(var(--curso));
+  }
+  /* O miolo impresso na bola: uma volta de 1,9rem numa bola de 2,1rem dá uns 104 graus; aqui ela dá a volta inteira. */
+  .interruptor-bola > i {
+    display: grid;
+    place-items: center;
+    width: 66%;
+    height: 66%;
+    border-radius: 9999px;
+    border: 2px solid var(--color-azul-borda);
+    transform: rotate(-360deg);
+    transition:
+      transform 0.45s cubic-bezier(0.4, 1.35, 0.5, 1),
+      border-color 0.35s;
+  }
+  .interruptor-bola > i::after {
+    content: '';
+    width: 34%;
+    height: 2px;
+    background: var(--color-azul-borda);
+    transition:
+      background-color 0.35s,
+      rotate 0.45s;
+    rotate: 0deg;
+  }
+  .interruptor[aria-checked='true'] .interruptor-bola > i {
+    transform: none;
+    border-color: var(--color-vermelho);
+  }
+  .interruptor[aria-checked='true'] .interruptor-bola > i::after {
+    background: var(--color-azul);
+    rotate: 90deg;
+  }
+
+  /* Uma tecla de teclado. */
+  .tecla {
+    min-width: 3.2rem;
+    border-radius: 9px;
+    background: #fff;
+    padding: 0.45rem 0.9rem;
+    font-weight: 800;
+    color: var(--color-azul);
+    box-shadow:
+      inset 0 0 0 2px var(--color-azul-borda),
+      0 4px 0 var(--color-azul-borda);
+    transition:
+      transform 0.08s,
+      box-shadow 0.08s;
+  }
+  .tecla:active,
+  .tecla[data-ouvindo='true'] {
+    transform: translateY(3px);
+    box-shadow:
+      inset 0 0 0 2px var(--color-vermelho),
+      0 1px 0 var(--color-vermelho);
+  }
+  .tecla[data-ouvindo='true'] {
+    color: var(--color-vermelho-escuro);
   }
 
   .campo {
@@ -331,6 +489,89 @@ body {
   }
   .mini > i[data-s='livre'] {
     background: var(--color-azul);
+  }
+
+  /* ───────────────────────── Palco do sorteio ─────────────────────────
+   * O globo ocupa a altura toda, no centro; a bola grande aparece no espaço ao lado. Tudo em unidades do próprio
+   * palco, então serve para a TV e para a demonstração pequena da configuração.
+   */
+  .palco {
+    position: relative;
+    container-type: size;
+    width: 100%;
+    height: 100%;
+  }
+  .palco-globo {
+    --lado: min(100cqw, 100cqh);
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: var(--lado);
+    translate: -50% -50%;
+  }
+  .palco-bola {
+    --sobra: calc((100cqw - min(100cqw, 100cqh)) / 2);
+    --bola: min(52cqh, var(--sobra) + 11cqh);
+    position: absolute;
+    top: 44%;
+    left: calc((var(--sobra) + 8cqh) / 2);
+    translate: -50% -50%;
+    z-index: 2;
+  }
+  /* Palco quase quadrado ou em pé: o globo sobe e a bola aparece embaixo dele. */
+  @container (max-aspect-ratio: 5/4) {
+    .palco-globo {
+      --lado: min(100cqw, 68cqh);
+      top: calc(var(--lado) / 2);
+    }
+    .palco-bola {
+      --bola: min(60cqw, 31cqh);
+      top: calc(100cqh - var(--bola) / 2 - 1cqh);
+      left: 50%;
+    }
+  }
+
+  /* Histórico do telão: a bola nova pousa na primeira vaga enquanto as outras dão um passo para a direita. */
+  .historico {
+    --vaga: clamp(3.6rem, 11vh, 9rem);
+    --vao: calc(var(--vaga) * 0.14);
+    display: flex;
+    align-items: center;
+    gap: 2vw;
+    padding: 1.6vh 2.4vw;
+    background: var(--color-tinta);
+  }
+  .historico-vaga {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: var(--vaga);
+    height: var(--vaga);
+    visibility: hidden;
+  }
+  /* As bolas antigas somem aos poucos na ponta, em vez de aparecerem cortadas. */
+  .historico-trilho {
+    position: relative;
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+    mask-image: linear-gradient(90deg, #000 calc(100% - var(--vaga) * 1.2), transparent);
+  }
+  .historico-lista {
+    display: flex;
+    gap: var(--vao);
+    min-height: var(--vaga);
+  }
+  .historico-lista[data-abrindo='true'] {
+    transform: translateX(calc(var(--vaga) + var(--vao)));
+    transition: transform var(--ida) cubic-bezier(0.5, 0, 0.3, 1);
+  }
+  .historico-lista > li {
+    flex: none;
+    opacity: 0.8;
+  }
+  .historico-lista > li[data-ultima='true'] {
+    opacity: 1;
   }
 
   /* ───────────────────────── Bola ───────────────────────── */

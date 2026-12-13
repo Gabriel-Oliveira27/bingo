@@ -110,6 +110,30 @@ export function calcularEstatisticas(
   };
 }
 
+/**
+ * Números que, se saírem agora, dão BINGO para alguém: número → quantas cartelas fecham com ele. Olha todas as formas de
+ * ganhar, porque uma cartela pode estar a um número por uma linha e por uma coluna ao mesmo tempo.
+ */
+export function numerosQueFecham(cartelas: { numeros: number[] }[], bolas: Iterable<number>, padroes: Padrao[]) {
+  const saiu = new Set(bolas);
+  const formas = padroes.length ? padroes : (['cheia'] as Padrao[]);
+  const fecha = new Map<number, number>();
+  for (const { numeros } of cartelas) {
+    const dela = new Set<number>();
+    let ganhou = false;
+    for (const forma of formas)
+      for (const grupo of GRUPOS[forma]) {
+        const faltando = grupo.map((i) => numeros[i]).filter((n) => n && !saiu.has(n));
+        if (faltando.length === 0) ganhou = true;
+        else if (faltando.length === 1) dela.add(faltando[0]);
+      }
+    if (!ganhou) dela.forEach((n) => fecha.set(n, (fecha.get(n) ?? 0) + 1));
+  }
+  return [...fecha.entries()]
+    .map(([numero, cartelas]) => ({ numero, cartelas }))
+    .sort((a, b) => b.cartelas - a.cartelas || a.numero - b.numero);
+}
+
 /** Faixa de números de uma letra, para textos ("B vai de 1 a 10"). */
 export function faixaDaLetra(letra: (typeof LETRAS)[number], totalBolas: number) {
   const f = porColuna(totalBolas);

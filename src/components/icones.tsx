@@ -1,0 +1,48 @@
+/** Ícones de traço (grade de 24), todos com a mesma espessura. São decorativos: o texto ou o aria-label fica no botão. */
+const DESENHOS = {
+  cartela: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2M14 18v2M18 18h2v2h-2z',
+  globo: 'M12 3a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15zM12 3c-3 2-4.2 4.5-4.2 7.5S9 16 12 18c3-2 4.2-4.5 4.2-7.5S15 5 12 3zM4.5 10.5h15M8 21h8M12 18v3',
+  central: 'M4 20V10M10 20V4M16 20v-7M21 20H3',
+  ajustes: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5',
+  lapis: 'M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19zM14.5 6.5l3 3',
+  lixeira: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
+  sair: 'M14 4H6v16h8M11 12h10M17.5 8.5 21 12l-3.5 3.5',
+  olho: 'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
+  olhoFechado: 'M4 4l16 16M9.5 6A9 9 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-3 3.7M6.3 7.7A17 17 0 0 0 2.5 12S6 18.5 12 18.5a9 9 0 0 0 4-.9M10 10a3 3 0 0 0 4 4',
+  mais: 'M5 12h.01M12 12h.01M19 12h.01',
+  telaCheia: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
+  papel: 'M6 3h8l4 4v14H6zM14 3v4h4M9 11h6v6.5H9zM12 11v6.5M9 14.2h6',
+  celular: 'M7 2.5h10v19H7zM11 18.5h2',
+  pessoas: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-3.5 2.8-6 6.5-6s6.5 2.5 6.5 6M16 4.3a3.5 3.5 0 0 1 0 6.4M18 14.5c2.2.8 3.5 2.8 3.5 5.5',
+  check: 'M5 12.5l4.5 4.5L19 7.5',
+  fechar: 'M6 6l12 12M18 6L6 18',
+  direita: 'M5 12h14M13 6l6 6-6 6',
+  esquerda: 'M19 12H5M11 6l-6 6 6 6',
+  som: 'M4 9.5v5h3.5L12 19V5L7.5 9.5zM15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11',
+  relogio: 'M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 7.5V12l3 2',
+  jogar: 'M7 4.5v15l12-7.5z',
+  pausa: 'M8 5v14M16 5v14',
+  novaRodada: 'M20 12a8 8 0 1 1-2.5-5.8M20 3.5V8h-4.5',
+  encerrar: 'M12 3v8M6.5 6.5a8 8 0 1 0 11 0',
+  inicio: 'M3.5 11.5 12 4l8.5 7.5M6 9.5V20h12V9.5M10 20v-6h4v6',
+  presente: 'M4 11h16v10H4zM3 7h18v4H3zM12 7v14M12 7C10 7 7 6.5 7 4.5S10.5 2.5 12 7c1.5-4.5 5-4.5 5-2.5S14 7 12 7z',
+} as const;
+
+export type NomeIcone = keyof typeof DESENHOS;
+
+export function Icone({ nome, className = 'size-5' }: { nome: NomeIcone; className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className={`flex-none ${className}`}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={nome === 'mais' ? 3 : 2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <path d={DESENHOS[nome]} />
+    </svg>
+  );
+}

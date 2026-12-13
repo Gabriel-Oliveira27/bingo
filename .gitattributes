@@ -1,0 +1,2 @@
+# Os scripts de terminal precisam de quebra de linha do Linux em qualquer sistema (o Git Bash também).
+*.sh text eol=lf

@@ -1,27 +1,23 @@
 import Image from 'next/image';
 import Link from 'next/link';
 
-/**
- * Logo da Zenir. A logo tem fundo transparente com símbolo vermelho e texto azul, então sobre o vermelho ela vai num
- * selo branco (`selo`).
- */
-export function Marca({ altura = 32, link = true, selo = false }: { altura?: number; link?: boolean; selo?: boolean }) {
+/** O símbolo da Zenir (a elipse vermelha com o Z). Vai direto sobre o azul, sem moldura. */
+export function Marca({ altura = 24, link = true }: { altura?: number; link?: boolean }) {
   const img = (
     <Image
-      src="/brand/zenir-horizontal.png"
-      alt="Zenir Móveis e Eletros"
-      width={Math.round(altura * (454 / 113))}
+      src="/brand/zenir-simbolo.png"
+      alt="Zenir"
+      width={Math.round(altura * (241 / 137))}
       height={altura}
       priority
       style={{ height: altura, width: 'auto' }}
     />
   );
-  const conteudo = selo ? <span className="inline-flex w-fit self-start rounded-xl bg-white px-3 py-1.5">{img}</span> : img;
   return link ? (
-    <Link href="/" aria-label="Voltar para o início" className="inline-flex">
-      {conteudo}
+    <Link href="/" aria-label="Zenir: voltar ao início" className="inline-flex flex-none">
+      {img}
     </Link>
   ) : (
-    conteudo
+    img
   );
 }

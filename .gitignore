@@ -16,6 +16,10 @@
 
 # next.js
 /.next/
+/.next-offline/
+
+# modo off-line (banco local e senha dele)
+/offline/dados/
 /out/
 
 # production

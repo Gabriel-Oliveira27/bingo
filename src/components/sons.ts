@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * Sons sintetizados na hora com Web Audio (sem arquivos): giro do globo, bola saindo e fanfarra de BINGO.
+ * Sons sintetizados na hora com Web Audio (sem arquivos): giro do globo, bola caindo e aparecendo, fanfarra de BINGO.
  * O navegador só libera áudio depois de um clique ou toque; `liberarAudio` deve ser chamado num evento de usuário.
  */
 
@@ -29,12 +29,15 @@ function ruido(c: AudioContext, segundos: number) {
   return buf;
 }
 
-/** Bolinhas batendo no arame enquanto o globo gira, com um ronco grave por baixo. */
-export function somGiro(duracaoMs: number) {
+/** Bolinhas batendo no arame enquanto o globo gira, com um ronco grave por baixo. Vai rareando até a gaiola parar. */
+export function somGiro(giroMs: number) {
   const c = contexto();
   if (!c || c.state !== 'running') return;
   const t0 = c.currentTime;
+  // A gaiola para um instante antes do fim do giro (ver planejarGiro).
+  const duracaoMs = giroMs - Math.min(500, giroMs * 0.16);
   const fim = t0 + duracaoMs / 1000;
+  const freada = Math.min(1.1, (duracaoMs / 1000) * 0.38);
 
   const ronco = c.createBufferSource();
   ronco.buffer = ruido(c, duracaoMs / 1000 + 0.3);
@@ -44,14 +47,15 @@ export function somGiro(duracaoMs: number) {
   const gRonco = c.createGain();
   gRonco.gain.setValueAtTime(0, t0);
   gRonco.gain.linearRampToValueAtTime(0.35, t0 + 0.3);
-  gRonco.gain.setValueAtTime(0.35, fim - 0.3);
+  gRonco.gain.setValueAtTime(0.35, fim - freada);
   gRonco.gain.linearRampToValueAtTime(0, fim);
   ronco.connect(passaBaixa).connect(gRonco).connect(c.destination);
   ronco.start(t0);
   ronco.stop(fim + 0.1);
 
   const clique = ruido(c, 0.03);
-  for (let t = t0 + 0.05; t < fim - 0.1; t += 0.035 + Math.random() * 0.07) {
+  const espaco = (t: number) => (0.03 + Math.random() * 0.06) * (1 + 4 * Math.max(0, 1 - (fim - t) / freada));
+  for (let t = t0 + 0.05; t < fim; t += espaco(t)) {
     const s = c.createBufferSource();
     s.buffer = clique;
     const f = c.createBiquadFilter();
@@ -80,20 +84,32 @@ function nota(c: AudioContext, freq: number, inicio: number, duracao: number, ti
   o.stop(inicio + duracao + 0.05);
 }
 
-/** A bola sai: um "toc" seco e um sininho. */
-export function somSorteio() {
+/** A bola cai no copinho: dois "tocs" secos, o segundo do quique. */
+export function somQueda() {
+  const c = contexto();
+  if (!c || c.state !== 'running') return;
+  for (const [quando, volume] of [
+    [0, 0.5],
+    [0.2, 0.2],
+  ]) {
+    const t = c.currentTime + quando;
+    const o = c.createOscillator();
+    o.frequency.setValueAtTime(520, t);
+    o.frequency.exponentialRampToValueAtTime(140, t + 0.12);
+    const g = c.createGain();
+    g.gain.setValueAtTime(volume, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+    o.connect(g).connect(c.destination);
+    o.start(t);
+    o.stop(t + 0.2);
+  }
+}
+
+/** A bola aparece grande ao lado do globo: um sininho. */
+export function somRevelar() {
   const c = contexto();
   if (!c || c.state !== 'running') return;
   const t = c.currentTime;
-  const o = c.createOscillator();
-  o.frequency.setValueAtTime(520, t);
-  o.frequency.exponentialRampToValueAtTime(140, t + 0.12);
-  const g = c.createGain();
-  g.gain.setValueAtTime(0.5, t);
-  g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
-  o.connect(g).connect(c.destination);
-  o.start(t);
-  o.stop(t + 0.2);
   nota(c, 1318.5, t + 0.08, 0.9, 'sine', 0.22);
   nota(c, 1975.5, t + 0.14, 0.8, 'sine', 0.12);
 }

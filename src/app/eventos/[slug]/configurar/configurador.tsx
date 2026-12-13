@@ -1,0 +1,584 @@
+'use client';
+
+import { useRouter, useSearchParams } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
+import { Cartela } from '@/components/cartela';
+import { Icone, type NomeIcone } from '@/components/icones';
+import { Interruptor } from '@/components/interruptor';
+import { liberarAudio, narrar } from '@/components/sons';
+import { gerarCartela, GRUPOS, INDICE_LIVRE, LETRAS, MAX_BOLAS, MIN_BOLAS, NOME_PADRAO, PADROES, porColuna, type Padrao } from '@/domain/bingo';
+import { nomeDaTecla, NOME_VELOCIDADE, QUEDA_MS, VELOCIDADES } from '@/domain/jogo';
+import type { ConfigJogo } from '@/server/eventos';
+import { CampoTecla } from './campo-tecla';
+import { Demonstracao } from './demonstracao';
+
+const PASSOS: { titulo: string; campos: (keyof ConfigJogo)[] }[] = [
+  { titulo: 'Cartelas e bolas', campos: ['modo', 'totalBolas', 'padroes'] },
+  { titulo: 'Globo', campos: ['velocidadeGiro', 'tempoGiroMs', 'tempoHistoricoMs'] },
+  {
+    titulo: 'Sorteio',
+    campos: ['narrar', 'revisaoAtiva', 'limiteRevisao', 'autoAtivo', 'autoIntervaloS', 'teclaSortear', 'teclaAuto'],
+  },
+  { titulo: 'Revisão', campos: [] },
+];
+
+const segundos = (ms: number) => `${(ms / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} s`;
+const falado = (ms: number) => `${(ms / 1000).toLocaleString('pt-BR')} segundos`;
+const igual = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** Cartela de exemplo, sempre a mesma para cada quantidade de bolas (o servidor e o navegador desenham igual). */
+function cartelaDeExemplo(total: number) {
+  let semente = 20251224 + total;
+  return gerarCartela(total, (limite) => {
+    semente = (Math.imul(semente, 1103515245) + 12345) & 0x7fffffff;
+    return (semente >> 8) % limite;
+  });
+}
+
+type Props = {
+  slug: string;
+  inicial: ConfigJogo;
+  cartelas: number;
+  /** Bolas já sorteadas na rodada atual. */
+  bolas: number;
+  distribuindo: boolean;
+  encerrado: boolean;
+};
+
+export function Configurador({ slug, inicial, cartelas, bolas, distribuindo, encerrado }: Props) {
+  const router = useRouter();
+  const busca = useSearchParams();
+  const passo = Math.min(PASSOS.length, Math.max(1, Number(busca.get('passo')) || 1));
+  const [c, setC] = useState(inicial);
+  const [salvo, setSalvo] = useState(inicial);
+  const [erro, setErro] = useState<string | null>(null);
+  const [enviando, setEnviando] = useState(false);
+  const titulo = useRef<HTMLHeadingElement>(null);
+  const primeira = useRef(true);
+  const impressa = c.modo === 'impressa';
+
+  function mudar(m: Partial<ConfigJogo>) {
+    setErro(null);
+    setC((x) => ({ ...x, ...m }));
+  }
+
+  // Cada passo novo começa no topo, com o foco no título.
+  useEffect(() => {
+    if (primeira.current) {
+      primeira.current = false;
+      return;
+    }
+    window.scrollTo({ top: 0 });
+    titulo.current?.focus({ preventScroll: true });
+  }, [passo]);
+
+  /** Salva só o que mudou. Retorna se deu certo. */
+  async function salvar() {
+    const mudanca = Object.fromEntries(Object.entries(c).filter(([k, v]) => !igual(v, salvo[k as keyof ConfigJogo])));
+    if (!Object.keys(mudanca).length) return true;
+    try {
+      const r = await fetch(`/api/eventos/${slug}`, { method: 'PATCH', body: JSON.stringify(mudanca) });
+      const corpo = await r.json().catch(() => ({}));
+      if (r.status === 401) {
+        location.href = `/entrar?volta=${encodeURIComponent(location.pathname + location.search)}`;
+        return false;
+      }
+      if (!r.ok) {
+        setErro(corpo.erro ?? 'Não deu para salvar. Tente de novo.');
+        return false;
+      }
+      setSalvo(c);
+      return true;
+    } catch {
+      setErro('Sem conexão com o servidor. Suas escolhas continuam aqui; tente de novo.');
+      return false;
+    }
+  }
+
+  async function irPara(n: number) {
+    if (enviando || n === passo) return;
+    if (!c.padroes.length) return setErro('Escolha pelo menos um jeito de ganhar.');
+    setEnviando(true);
+    setErro(null);
+    const ok = await salvar();
+    setEnviando(false);
+    // Fica no histórico: o "voltar" do navegador volta um passo.
+    if (ok) window.history.pushState(null, '', `?passo=${n}`);
+  }
+
+  async function concluir() {
+    if (enviando) return;
+    setEnviando(true);
+    setErro(null);
+    if (!(await salvar())) return setEnviando(false);
+    if (impressa) return router.push(`/eventos/${slug}/sorteio`);
+    if (!distribuindo && cartelas === 0) {
+      try {
+        const r = await fetch(`/api/eventos/${slug}/acao`, { method: 'POST', body: JSON.stringify({ acao: 'abrir-inscricoes' }) });
+        const corpo = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(corpo.erro);
+      } catch (e) {
+        setErro(e instanceof Error && e.message && !(e instanceof TypeError) ? e.message : 'Sem conexão com o servidor. Tente de novo.');
+        return setEnviando(false);
+      }
+    }
+    router.push(`/eventos/${slug}/cartelas`);
+  }
+
+  const final: { texto: string; icone: NomeIcone; ajuda: string } = impressa
+    ? { texto: 'Ir para o sorteio', icone: 'globo', ajuda: 'Com as cartelas de papel entregues, é só abrir o telão.' }
+    : distribuindo || cartelas > 0
+      ? { texto: 'Ver as cartelas', icone: 'cartela', ajuda: distribuindo ? 'A distribuição já está aberta.' : 'Já há cartelas entregues neste evento.' }
+      : { texto: 'Iniciar distribuição de cartelas', icone: 'cartela', ajuda: 'Abre o QR code para todo mundo pegar a cartela no celular.' };
+
+  return (
+    <main className="conteudo pt-7 pb-32">
+      <ol className="mb-8 grid grid-cols-4 gap-2" aria-label="Passos da configuração">
+        {PASSOS.map((p, i) => {
+          const n = i + 1;
+          return (
+            <li key={p.titulo}>
+              <button
+                type="button"
+                aria-current={n === passo ? 'step' : undefined}
+                onClick={() => irPara(n)}
+                className="group block w-full text-left"
+              >
+                <span className={`block h-1.5 rounded-full ${n <= passo ? 'bg-vermelho' : 'bg-azul-claro group-hover:bg-azul-borda'}`} />
+                <span className={`mt-2 block text-sm font-bold max-sm:sr-only ${n === passo ? 'text-azul' : 'text-tinta/75'}`}>
+                  {n}. {p.titulo}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+
+      {encerrado && (
+        <p className="mb-6 rounded-[14px] bg-rosa px-4 py-3 font-semibold text-vermelho-escuro">
+          Este evento foi encerrado. Para jogar de novo, reabra no menu do telão.
+        </p>
+      )}
+
+      {passo === 1 && <PassoCartelas {...{ c, mudar, titulo, cartelas, bolas }} />}
+      {passo === 2 && <PassoGlobo {...{ c, mudar, titulo }} />}
+      {passo === 3 && <PassoSorteio {...{ c, mudar, titulo }} />}
+      {passo === 4 && <PassoRevisao {...{ c, titulo, irPara }} />}
+
+      <div className="fixed inset-x-0 bottom-0 z-20 border-t-2 border-azul-claro bg-white">
+        <div className="conteudo flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
+          {passo > 1 && (
+            <button type="button" className="botao botao-claro" onClick={() => irPara(passo - 1)} disabled={enviando}>
+              <Icone nome="esquerda" />
+              Voltar
+            </button>
+          )}
+          <p role={erro ? 'alert' : undefined} className={`min-w-0 flex-1 text-sm font-semibold ${erro ? 'text-vermelho-escuro' : 'text-tinta/80'}`}>
+            {erro ?? (passo === PASSOS.length ? final.ajuda : '')}
+          </p>
+          {passo < PASSOS.length ? (
+            <button type="button" className="botao botao-vermelho ml-auto px-8" onClick={() => irPara(passo + 1)} disabled={enviando}>
+              {enviando ? 'Salvando…' : 'Continuar'}
+              <Icone nome="direita" />
+            </button>
+          ) : (
+            <button type="button" className="botao botao-vermelho ml-auto px-7" onClick={concluir} disabled={enviando || encerrado}>
+              <Icone nome={final.icone} />
+              {final.texto}
+            </button>
+          )}
+        </div>
+      </div>
+    </main>
+  );
+}
+
+type Passo = { c: ConfigJogo; mudar: (m: Partial<ConfigJogo>) => void; titulo: React.RefObject<HTMLHeadingElement | null> };
+
+function Titulo({ ref, children }: { ref: Passo['titulo']; children: React.ReactNode }) {
+  return (
+    <h1 ref={ref} tabIndex={-1} className="text-3xl font-extrabold text-azul outline-none">
+      {children}
+    </h1>
+  );
+}
+
+/* ───────────────────────── 1. Cartelas e bolas ───────────────────────── */
+
+const MODOS_NA_TELA: { modo: ConfigJogo['modo']; icone: NomeIcone; titulo: string; texto: string }[] = [
+  { modo: 'celular', icone: 'celular', titulo: 'No celular', texto: 'Cada pessoa pega a sua pelo QR code. O sistema acompanha e avisa quem fez BINGO.' },
+  { modo: 'impressa', icone: 'papel', titulo: 'Impressas', texto: 'Cartelas de papel. O sistema só sorteia; a conferência é feita no olho, pela lista de bolas.' },
+];
+
+function PassoCartelas({ c, mudar, titulo, cartelas, bolas }: Passo & { cartelas: number; bolas: number }) {
+  const travado = cartelas > 0 || bolas > 0;
+  const porLetra = porColuna(c.totalBolas);
+  const exemplo = cartelaDeExemplo(c.totalBolas);
+
+  // O exemplo mostra um jeito de ganhar por vez, em rodízio.
+  const jogadas = c.padroes.flatMap((p) => (p === 'linha' || p === 'coluna' ? [GRUPOS[p][1], GRUPOS[p][3]] : GRUPOS[p]).map((g) => ({ p, g })));
+  const [vez, setVez] = useState(0);
+  useEffect(() => {
+    if (jogadas.length < 2) return;
+    const t = setInterval(() => setVez((v) => v + 1), 2200);
+    return () => clearInterval(t);
+  }, [jogadas.length]);
+  const jogada = jogadas.length ? jogadas[vez % jogadas.length] : null;
+
+  function alternar(p: Padrao) {
+    setVez(0);
+    mudar({ padroes: PADROES.filter((x) => (x === p ? !c.padroes.includes(p) : c.padroes.includes(x))) });
+  }
+
+  return (
+    <div className="grid items-start gap-x-14 gap-y-10 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,24rem)]">
+      <div className="grid gap-9">
+        <Titulo ref={titulo}>Cartelas e bolas</Titulo>
+        {travado && (
+          <p className="-mt-5 max-w-2xl rounded-[14px] bg-azul-claro px-4 py-3 text-sm font-semibold">
+            {cartelas > 0
+              ? `${cartelas === 1 ? 'Já há 1 cartela entregue' : `Já há ${cartelas} cartelas entregues`}, então o tipo de cartela e a quantidade de bolas ficam como estão.`
+              : 'O sorteio desta rodada já começou, então estas escolhas ficam como estão.'}
+          </p>
+        )}
+
+        <fieldset disabled={travado}>
+          <legend className="text-lg font-extrabold text-azul">Como são as cartelas?</legend>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            {MODOS_NA_TELA.map((m) => (
+              <label key={m.modo} className="escolha flex gap-4 p-4">
+                <input type="radio" name="modo" className="sr-only" checked={c.modo === m.modo} onChange={() => mudar({ modo: m.modo })} />
+                <Icone nome={m.icone} className="size-9" />
+                <span>
+                  <span className="block text-lg leading-tight font-extrabold">{m.titulo}</span>
+                  <span className="mt-1 block text-sm">{m.texto}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        <fieldset disabled={travado}>
+          <legend className="text-lg font-extrabold text-azul">Quantas bolas no globo?</legend>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {Array.from({ length: (MAX_BOLAS - MIN_BOLAS) / 5 + 1 }, (_, i) => MIN_BOLAS + i * 5).map((n) => (
+              <label key={n} className="escolha grid size-14 place-items-center rounded-full text-lg font-black tabular-nums">
+                <input type="radio" name="bolas" className="sr-only" checked={c.totalBolas === n} onChange={() => mudar({ totalBolas: n })} />
+                {n}
+              </label>
+            ))}
+          </div>
+          <p className="mt-3 text-sm text-tinta/80">
+            {LETRAS.map((l, i) => `${l} de ${i * porLetra + 1} a ${(i + 1) * porLetra}`).join(', ')}.
+            {impressa(c) && ' Confira se é a mesma divisão das cartelas de papel.'}
+          </p>
+        </fieldset>
+
+        <fieldset disabled={bolas > 0}>
+          <legend className="text-lg font-extrabold text-azul">Como se ganha?</legend>
+          <p className="mt-1 text-sm text-tinta/80">Marque um ou mais. Vale BINGO quem completar qualquer um deles.</p>
+          <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+            {PADROES.map((p) => {
+              const grupo = new Set(GRUPOS[p][p === 'linha' || p === 'coluna' ? 2 : 0]);
+              return (
+                <label key={p} className="escolha flex flex-col items-center gap-3 p-4">
+                  <input type="checkbox" className="sr-only" checked={c.padroes.includes(p)} onChange={() => alternar(p)} />
+                  <span className="grid grid-cols-5 gap-1" aria-hidden>
+                    {Array.from({ length: 25 }, (_, i) => (
+                      <i key={i} className={`size-3 rounded-[3px] ${grupo.has(i) ? 'bg-vermelho' : 'bg-azul-borda/35'}`} />
+                    ))}
+                  </span>
+                  <span className="text-center text-sm leading-tight font-extrabold">{NOME_PADRAO[p]}</span>
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
+      </div>
+
+      <figure className="mx-auto w-full max-w-80 max-lg:order-last lg:sticky lg:top-6">
+        <Cartela
+          numeros={exemplo}
+          marcados={new Set(jogada ? jogada.g.filter((i) => i !== INDICE_LIVRE).map((i) => exemplo[i]) : [])}
+          destaque={new Set(jogada?.g ?? [])}
+        />
+        <figcaption className="mt-4 text-center text-sm font-semibold">
+          {jogada ? `Exemplo de BINGO: ${NOME_PADRAO[jogada.p].toLowerCase()}` : 'Escolha como se ganha'}
+        </figcaption>
+      </figure>
+    </div>
+  );
+}
+
+const impressa = (c: ConfigJogo) => c.modo === 'impressa';
+
+/* ───────────────────────── 2. Globo ───────────────────────── */
+
+function PassoGlobo({ c, mudar, titulo }: Passo) {
+  return (
+    <div className="grid items-start gap-x-14 gap-y-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+      <div className="grid gap-9">
+        <Titulo ref={titulo}>Ritmo do globo</Titulo>
+        <fieldset>
+          <legend className="text-lg font-extrabold text-azul">Velocidade do giro</legend>
+          <div className="mt-3 grid grid-cols-3 gap-2">
+            {VELOCIDADES.map((v) => (
+              <label key={v} className="escolha px-3 py-3.5 text-center font-extrabold">
+                <input type="radio" name="velocidade" className="sr-only" checked={c.velocidadeGiro === v} onChange={() => mudar({ velocidadeGiro: v })} />
+                {NOME_VELOCIDADE[v]}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <Deslizante
+          id="giro"
+          rotulo="Duração do giro"
+          ajuda="Quanto tempo o globo gira antes de soltar a bola."
+          min={2000}
+          valor={c.tempoGiroMs}
+          aoMudar={(tempoGiroMs) => mudar({ tempoGiroMs })}
+        />
+        <Deslizante
+          id="destaque"
+          rotulo="Tempo da bola em destaque"
+          ajuda={
+            impressa(c)
+              ? 'Quanto tempo ela fica grande ao lado do globo antes de ir para o histórico.'
+              : 'Quanto tempo ela fica grande ao lado do globo. Só depois disso vai para o histórico e pode ser marcada no celular.'
+          }
+          min={500}
+          valor={c.tempoHistoricoMs}
+          aoMudar={(tempoHistoricoMs) => mudar({ tempoHistoricoMs })}
+        />
+      </div>
+      <div>
+        <Demonstracao velocidade={c.velocidadeGiro} giroMs={c.tempoGiroMs} destaqueMs={c.tempoHistoricoMs} total={c.totalBolas} />
+        <p className="mt-3 text-sm text-tinta/80">
+          Assim sai cada bola no telão. Neste ritmo, dá para sortear uma a cada {segundos(c.tempoGiroMs + QUEDA_MS + c.tempoHistoricoMs)}.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+type PropsDeslizante = { id: string; rotulo: string; ajuda: string; min: number; valor: number; aoMudar: (v: number) => void };
+
+function Deslizante({ id, rotulo, ajuda, min, valor, aoMudar }: PropsDeslizante) {
+  return (
+    <div>
+      <div className="flex items-baseline justify-between gap-4">
+        <label htmlFor={id} className="text-lg font-extrabold text-azul">
+          {rotulo}
+        </label>
+        <output htmlFor={id} className="text-2xl font-black text-vermelho-escuro tabular-nums">
+          {segundos(valor)}
+        </output>
+      </div>
+      <input
+        id={id}
+        type="range"
+        min={min}
+        max={10000}
+        step={500}
+        value={valor}
+        onChange={(e) => aoMudar(Number(e.target.value))}
+        className="mt-3 w-full accent-vermelho"
+        aria-valuetext={falado(valor)}
+        aria-describedby={`${id}-ajuda`}
+      />
+      <p id={`${id}-ajuda`} className="mt-1 text-sm text-tinta/80">
+        {ajuda}
+      </p>
+    </div>
+  );
+}
+
+/* ───────────────────────── 3. Sorteio ───────────────────────── */
+
+type PropsAjuste = { icone: NomeIcone; titulo: string; ajuda: string; ligado: boolean; aoMudar: (v: boolean) => void; children?: React.ReactNode };
+
+function Ajuste({ icone, titulo, ajuda, ligado, aoMudar, children }: PropsAjuste) {
+  const id = `ajuste-${icone}`;
+  return (
+    <section className="rounded-[24px] border-2 border-azul-claro p-5 sm:p-6">
+      <div className="flex items-start gap-4">
+        <span className={`grid size-12 flex-none place-items-center rounded-[14px] transition-colors ${ligado ? 'bg-azul text-white' : 'bg-azul-claro text-azul'}`}>
+          <Icone nome={icone} className="size-6" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-lg leading-tight font-extrabold text-azul">{titulo}</h2>
+          <p id={id} className="mt-1 text-sm text-tinta/80">
+            {ajuda}
+          </p>
+        </div>
+        <Interruptor ligado={ligado} aoMudar={aoMudar} rotulo={titulo} descritoPor={id} />
+      </div>
+      {children && <div className="mt-5 border-t-2 border-azul-claro pt-5">{children}</div>}
+    </section>
+  );
+}
+
+function PassoSorteio({ c, mudar, titulo }: Passo) {
+  const opcoes = (nome: string, rotulo: string, lista: { valor: number; texto: string }[], atual: number, aoMudar: (v: number) => void) => (
+    <fieldset className="flex flex-wrap items-center justify-between gap-3">
+      <legend className="contents">
+        <span className="font-bold text-azul">{rotulo}</span>
+      </legend>
+      <div className="flex gap-2">
+        {lista.map((o) => (
+          <label key={o.valor} className="escolha px-4 py-2 text-sm font-extrabold">
+            <input type="radio" name={nome} className="sr-only" checked={atual === o.valor} onChange={() => aoMudar(o.valor)} />
+            {o.texto}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+
+  return (
+    <div>
+      <Titulo ref={titulo}>Durante o sorteio</Titulo>
+      <div className="mt-7 grid items-start gap-5 xl:grid-cols-2">
+        <div className="grid gap-5">
+          <Ajuste
+            icone="som"
+            titulo="Narração"
+            ajuda="Uma voz fala a letra e o número de cada bola."
+            ligado={c.narrar}
+            aoMudar={(narrarBolas) => {
+              mudar({ narrar: narrarBolas });
+              liberarAudio();
+              // Ligou: já mostra como fica.
+              if (narrarBolas) narrar('B... 7');
+            }}
+          >
+            {c.narrar && (
+              <button
+                type="button"
+                className="botao botao-claro px-4 py-2 text-sm"
+                onClick={() => {
+                  liberarAudio();
+                  narrar('G... 33');
+                }}
+              >
+                <Icone nome="jogar" className="size-4" />
+                Ouvir um exemplo
+              </button>
+            )}
+          </Ajuste>
+          {!impressa(c) && (
+            <Ajuste
+              icone="pessoas"
+              titulo="Sugestão de revisão"
+              ajuda="Quando algumas pessoas deixam de marcar números que já saíram, o telão avisa no canto e sugere uma pausa."
+              ligado={c.revisaoAtiva}
+              aoMudar={(revisaoAtiva) => mudar({ revisaoAtiva })}
+            >
+              {c.revisaoAtiva &&
+                opcoes(
+                  'limite',
+                  'Avisar a partir de',
+                  [
+                    { valor: 2, texto: '2 pessoas' },
+                    { valor: 3, texto: '3 pessoas' },
+                  ],
+                  c.limiteRevisao,
+                  (limiteRevisao) => mudar({ limiteRevisao }),
+                )}
+            </Ajuste>
+          )}
+        </div>
+        <Ajuste
+          icone="relogio"
+          titulo="Sorteio automático"
+          ajuda={
+            c.autoAtivo
+              ? 'O telão sorteia sozinho desde o começo.'
+              : 'Começa desligado. Você sorteia cada bola e pode ligar o automático no meio do jogo pela tecla.'
+          }
+          ligado={c.autoAtivo}
+          aoMudar={(autoAtivo) => mudar({ autoAtivo })}
+        >
+          <div className="grid gap-4">
+            {opcoes(
+              'intervalo',
+              'Uma bola a cada',
+              [
+                { valor: 60, texto: '1 minuto' },
+                { valor: 120, texto: '2 minutos' },
+              ],
+              c.autoIntervaloS,
+              (autoIntervaloS) => mudar({ autoIntervaloS }),
+            )}
+            <CampoTecla rotulo="Tecla para pausar e ligar o automático" valor={c.teclaAuto} ocupada={c.teclaSortear} aoMudar={(teclaAuto) => mudar({ teclaAuto })} />
+            <CampoTecla rotulo="Tecla para sortear uma bola" valor={c.teclaSortear} ocupada={c.teclaAuto} aoMudar={(teclaSortear) => mudar({ teclaSortear })} />
+            <p className="text-sm text-tinta/80">Clique na tecla e aperte a nova. O botão de avançar de um passador de slides também sorteia.</p>
+          </div>
+        </Ajuste>
+      </div>
+    </div>
+  );
+}
+
+/* ───────────────────────── 4. Revisão ───────────────────────── */
+
+function PassoRevisao({ c, titulo, irPara }: { c: ConfigJogo; titulo: Passo['titulo']; irPara: (n: number) => void }) {
+  const blocos: { passo: number; itens: [string, string][] }[] = [
+    {
+      passo: 1,
+      itens: [
+        ['Cartelas', impressa(c) ? 'Impressas em papel' : 'No celular, por QR code'],
+        ['Bolas no globo', String(c.totalBolas)],
+        ['Ganha com', c.padroes.map((p) => NOME_PADRAO[p].toLowerCase()).join(', ')],
+      ],
+    },
+    {
+      passo: 2,
+      itens: [
+        ['Velocidade do giro', NOME_VELOCIDADE[c.velocidadeGiro]],
+        ['Duração do giro', segundos(c.tempoGiroMs)],
+        ['Bola em destaque', segundos(c.tempoHistoricoMs)],
+      ],
+    },
+    {
+      passo: 3,
+      itens: [
+        ['Narração', c.narrar ? 'Ligada' : 'Desligada'],
+        ...(impressa(c)
+          ? []
+          : ([['Sugestão de revisão', c.revisaoAtiva ? `A partir de ${c.limiteRevisao} pessoas` : 'Desligada']] as [string, string][])),
+        [
+          'Sorteio automático',
+          c.autoAtivo ? `Ligado, uma bola a cada ${c.autoIntervaloS / 60} min` : 'Começa desligado',
+        ],
+        ['Teclas', `${nomeDaTecla(c.teclaSortear)} sorteia, ${nomeDaTecla(c.teclaAuto)} liga e pausa o automático`],
+      ],
+    },
+  ];
+  return (
+    <div>
+      <Titulo ref={titulo}>Tudo certo?</Titulo>
+      <div className="mt-7 grid items-start gap-5 lg:grid-cols-3">
+        {blocos.map((b) => (
+          <section key={b.passo} className="superficie p-6">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-lg font-extrabold text-azul">{PASSOS[b.passo - 1].titulo}</h2>
+              <button type="button" className="botao bg-white px-3 py-1.5 text-sm text-azul hover:bg-rosa" onClick={() => irPara(b.passo)}>
+                <Icone nome="lapis" className="size-4" />
+                Mudar
+              </button>
+            </div>
+            <dl className="mt-4 grid gap-3.5">
+              {b.itens.map(([nome, valor]) => (
+                <div key={nome}>
+                  <dt className="text-sm text-tinta/80">{nome}</dt>
+                  <dd className="font-extrabold text-azul first-letter:uppercase">{valor}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        ))}
+      </div>
+    </div>
+  );
+}

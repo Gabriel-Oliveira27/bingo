@@ -14,21 +14,19 @@ export default async function PaginaTrocarSenha({ searchParams }: { searchParams
   const destino = destinoSeguro(volta);
 
   return (
-    <main className="min-h-dvh">
-      <div className="no-vermelho bg-azul">
-        <div className="fita" />
-        <div className="mx-auto max-w-md px-5 py-3">
-          <Marca altura={26} selo link={false} />
+    <main className="no-vermelho relative grid min-h-dvh place-items-center bg-azul px-5 py-10">
+      <div className="fita absolute inset-x-0 top-0" />
+      <div className="w-full max-w-sm">
+        <div className="mb-7 flex justify-center">
+          <Marca altura={58} link={false} />
         </div>
-      </div>
-      <div className="mx-auto max-w-md px-5 py-10">
-        <h1 className="text-3xl font-extrabold text-azul">{u.trocarSenha ? 'Crie sua senha' : 'Trocar senha'}</h1>
-        <p className="mt-2 text-tinta/75">
-          {u.trocarSenha
-            ? `Olá, ${u.nome}. Você entrou com uma senha provisória; antes de continuar, escolha a sua.`
-            : 'Digite a senha atual e a nova.'}
-        </p>
-        <FormTrocarSenha usuario={u.usuario} provisoria={u.trocarSenha} destino={destino} />
+        <div className="no-claro rounded-[24px] bg-white p-7">
+          <h1 className="text-2xl font-extrabold text-azul">{u.trocarSenha ? 'Crie sua senha' : 'Trocar senha'}</h1>
+          <p className="mt-1.5 mb-5 text-sm text-tinta/80">
+            {u.trocarSenha ? 'Você entrou com uma senha provisória. Escolha a sua para continuar.' : 'Digite a senha atual e a nova.'}
+          </p>
+          <FormTrocarSenha usuario={u.usuario} provisoria={u.trocarSenha} destino={destino} />
+        </div>
       </div>
     </main>
   );

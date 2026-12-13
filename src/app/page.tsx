@@ -3,7 +3,7 @@ import { Cabecalho } from '@/components/cabecalho';
 import { padroesValidos } from '@/domain/bingo';
 import { listarEventos } from '@/server/eventos';
 import { exigirUsuario } from '@/server/sessao';
-import { ListaEventos } from './lista-eventos';
+import { TelaInicio } from './tela-inicio';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,11 +15,20 @@ export default async function Inicio() {
     <>
       <Abertura quando="login" />
       <Cabecalho usuario={usuario.nome} />
-      <main className="mx-auto max-w-5xl px-4 pb-16 sm:px-6">
-        <ListaEventos
-          eventos={eventos.map((e) => ({ ...e, padroes: padroesValidos(e.padroes), criadoEm: e.criadoEm.toISOString() }))}
-        />
-      </main>
+      <TelaInicio
+        eventos={eventos.map((e) => ({
+          slug: e.slug,
+          nome: e.nome,
+          rodada: e.rodada,
+          modo: e.modo,
+          etapa: e.etapa,
+          novo: e.novo,
+          totalBolas: e.totalBolas,
+          padroes: padroesValidos(e.padroes),
+          cartelas: e.cartelas,
+          bolas: e.bolas,
+        }))}
+      />
     </>
   );
 }

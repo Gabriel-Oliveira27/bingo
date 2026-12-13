@@ -4,24 +4,21 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Abertura } from '@/components/abertura';
 import { Bola } from '@/components/bola';
-import { Cartela } from '@/components/cartela';
-import { Confete } from '@/components/enfeites';
-import { Globo } from '@/components/globo';
-import { Marca } from '@/components/marca';
-import { PainelNumeros } from '@/components/painel-numeros';
-import { liberarAudio, narrar, somGiro, somSorteio, somVitoria } from '@/components/sons';
+import { Icone } from '@/components/icones';
+import { IDA_MS, PalcoGlobo, type FasePalco } from '@/components/palco-globo';
+import { liberarAudio, narrar, somGiro, somQueda, somRevelar, somVitoria } from '@/components/sons';
 import { useConsulta } from '@/components/use-consulta';
+import { useTelaAcesa } from '@/components/use-tela-acesa';
 import { letraDo } from '@/domain/bingo';
+import { BATIDA_MS, nomeDaTecla, QUEDA_MS } from '@/domain/jogo';
 import type { EstadoEvento } from '@/server/eventos';
-import { Controles } from './controles';
+import { AvisoRevisao, FestaBingo, Revisao } from './avisos-telao';
+import { MenuTelao } from './menu-telao';
 
-type Fase =
-  | { tipo: 'parado' }
-  | { tipo: 'girando'; numero: number; ate: number; revelarAte: number }
-  | { tipo: 'revelada'; numero: number; ate: number }
-  | { tipo: 'indo'; numero: number };
+/** A fase na tela, quando ela termina (performance.now()) e quanto tempo a bola fica em destaque. */
+type Cena = { fase: FasePalco; ate: number; destaqueMs: number };
+const PARADO: Cena = { fase: { tipo: 'parado' }, ate: 0, destaqueMs: 0 };
 
-const DURACAO_IDA = 450;
 /** Sem mexer no mouse por esse tempo, os botões do operador somem e o telão fica limpo. */
 const OCIOSO_MS = 3000;
 
@@ -30,24 +27,21 @@ function relogio(ms: number) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-function listaNomes(nomes: string[]) {
-  if (nomes.length <= 1) return nomes.join('');
-  return `${nomes.slice(0, -1).join(', ')} e ${nomes.at(-1)}`;
-}
-
 function irParaEntrar() {
   location.href = `/entrar?volta=${encodeURIComponent(location.pathname)}`;
 }
 
 export function TelaSorteio({ slug, nome }: { slug: string; nome: string }) {
   const { dados, status, semConexao, recarregar, meioDaConsulta } = useConsulta<EstadoEvento>(`/api/eventos/${slug}`, 1500);
-  const [fase, setFase] = useState<Fase>({ tipo: 'parado' });
+  const [cena, setCena] = useState<Cena>(PARADO);
+  const { fase } = cena;
   const [agora, setAgora] = useState(() => Date.now());
-  const [aviso, setAviso] = useState<string | null>(null);
-  const [controles, setControles] = useState(false);
+  const [aviso, setAviso] = useState<{ texto: string; erro: boolean } | null>(null);
+  const [menu, setMenu] = useState(false);
   const [abertura, setAbertura] = useState(true);
   const [dispensados, setDispensados] = useState<ReadonlySet<string>>(new Set());
   const [ganhadoresNovos, setGanhadoresNovos] = useState<string[]>([]);
+  const [festaImpressa, setFestaImpressa] = useState(false);
   const [autoDesde, setAutoDesde] = useState<number | null>(null);
   const [retomadoEm, setRetomadoEm] = useState(0);
   const [esperarAte, setEsperarAte] = useState(0);
@@ -58,7 +52,9 @@ export function TelaSorteio({ slug, nome }: { slug: string; nome: string }) {
   const revelada = useRef<string | null>(null);
   const rodadaVista = useRef<number | null>(null);
   const revisaoAntes = useRef(false);
-  const botaoControles = useRef<HTMLButtonElement>(null);
+  const destino = useRef<HTMLDivElement>(null);
+
+  useTelaAcesa(true);
 
   useEffect(() => {
     if (status === 401) irParaEntrar();
@@ -76,22 +72,34 @@ export function TelaSorteio({ slug, nome }: { slug: string; nome: string }) {
 
   const evento = dados?.evento;
   const total = evento?.totalBolas ?? 50;
+  const impressa = evento?.modo === 'impressa';
   const bolas = useMemo(() => dados?.bolas ?? [], [dados]);
-  const liberadas = useMemo(() => bolas.filter((b) => b.liberadaEm <= agoraServidor), [bolas, agoraServidor]);
-  const sorteados = useMemo(() => new Set(liberadas.map((b) => b.numero)), [liberadas]);
-  const ultimaLiberada = liberadas.at(-1) ?? null;
+  const emCena = fase.tipo === 'girando' ? fase.sorteio.numero : fase.tipo === 'parado' ? null : fase.numero;
+  // O que já está no histórico. A bola que ainda está na cena só entra quando pousa.
+  const liberadas = useMemo(
+    () => bolas.filter((b) => b.liberadaEm <= agoraServidor && b.numero !== emCena),
+    [bolas, agoraServidor, emCena],
+  );
+  const ultima = liberadas.at(-1) ?? null;
   const pendente = bolas.find((b) => b.liberadaEm > agoraServidor) ?? null;
   const acabou = bolas.length >= total;
   const emRevisao = evento?.pausa === 'revisao';
-  const temBingoNaTela = ganhadoresNovos.length > 0;
+  const temBingoNaTela = festaImpressa || (ganhadoresNovos.length > 0 && fase.tipo === 'parado');
 
-  // Rodada nova (daqui ou de outra aba): para a animação da bola antiga e zera os avisos.
+  useEffect(() => {
+    if (!aviso) return;
+    const t = setTimeout(() => setAviso(null), aviso.erro ? 8000 : 3500);
+    return () => clearTimeout(t);
+  }, [aviso]);
+
+  // Rodada nova (daqui ou da central): para a animação da bola antiga e zera os avisos.
   useEffect(() => {
     if (!evento) return;
     if (rodadaVista.current !== null && rodadaVista.current !== evento.rodada) {
-      setFase({ tipo: 'parado' });
+      setCena(PARADO);
       vistos.current = null;
       setGanhadoresNovos([]);
+      setFestaImpressa(false);
       setDispensados(new Set());
     }
     rodadaVista.current = evento.rodada;
@@ -105,6 +113,7 @@ export function TelaSorteio({ slug, nome }: { slug: string; nome: string }) {
     if (revisaoAntes.current && !emRevisao) {
       setRetomadoEm(Date.now() + offset.current);
       setDispensados(new Set(atrasadosAgora.current));
+      setFestaImpressa(false);
     }
     revisaoAntes.current = emRevisao;
   }, [emRevisao]);
@@ -115,29 +124,39 @@ export function TelaSorteio({ slug, nome }: { slug: string; nome: string }) {
     const chave = `${evento.rodada}:${pendente.numero}`;
     if (revelada.current === chave) return;
     revelada.current = chave;
-    setFase({ tipo: 'revelada', numero: pendente.numero, ate: pendente.liberadaEm - offset.current });
+    const falta = Math.max(0, pendente.liberadaEm - offset.current - Date.now());
+    setCena({
+      fase: { tipo: 'destaque', numero: pendente.numero, duranteMs: falta, doCopinho: false },
+      ate: performance.now() + falta,
+      destaqueMs: falta,
+    });
   }, [pendente, fase.tipo, evento]);
 
-  // Avança as fases da animação.
+  // Avança a cena: giro e queda → bola grande → voo para o histórico → parado.
+  const narrarBolas = evento?.narrar ?? false;
   useEffect(() => {
     if (fase.tipo === 'parado') return;
-    if (fase.tipo === 'indo') {
-      const t = setTimeout(() => setFase({ tipo: 'parado' }), DURACAO_IDA);
-      return () => clearTimeout(t);
-    }
-    const espera = Math.max(0, fase.ate - Date.now());
-    const t = setTimeout(() => {
-      if (fase.tipo === 'girando') {
-        somSorteio();
-        if (evento?.narrar) narrar(`${letraDo(fase.numero, total)}... ${fase.numero}`);
-        setFase({ tipo: 'revelada', numero: fase.numero, ate: fase.revelarAte });
-      } else {
-        setFase({ tipo: 'indo', numero: fase.numero });
-        void recarregar();
-      }
-    }, espera);
-    return () => clearTimeout(t);
-  }, [fase, evento?.narrar, total, recarregar]);
+    const falta = Math.max(0, cena.ate - performance.now());
+    const timers = [
+      setTimeout(() => {
+        if (fase.tipo === 'girando') {
+          const { numero } = fase.sorteio;
+          somRevelar();
+          if (narrarBolas) narrar(`${letraDo(numero, total)}... ${numero}`);
+          setCena({
+            fase: { tipo: 'destaque', numero, duranteMs: cena.destaqueMs, doCopinho: true },
+            ate: cena.ate + cena.destaqueMs,
+            destaqueMs: cena.destaqueMs,
+          });
+        } else if (fase.tipo === 'destaque') {
+          setCena({ fase: { tipo: 'indo', numero: fase.numero }, ate: performance.now() + IDA_MS, destaqueMs: 0 });
+          void recarregar();
+        } else setCena(PARADO);
+      }, falta),
+    ];
+    if (fase.tipo === 'girando') timers.push(setTimeout(somQueda, Math.max(0, falta - QUEDA_MS + BATIDA_MS)));
+    return () => timers.forEach(clearTimeout);
+  }, [cena, fase, narrarBolas, total, recarregar]);
 
   const podeSortear =
     fase.tipo === 'parado' && !acabou && !emRevisao && !!evento && !evento.encerrado && !pendente && !temBingoNaTela && !abertura;
@@ -151,40 +170,41 @@ export function TelaSorteio({ slug, nome }: { slug: string; nome: string }) {
       const corpo = await r.json().catch(() => ({}));
       if (r.status === 401) return irParaEntrar();
       if (!r.ok) {
-        setAviso(corpo.erro ?? 'Não foi possível sortear. Tente de novo.');
+        setAviso({ texto: corpo.erro ?? 'Não foi possível sortear. Tente de novo.', erro: true });
         // O automático espera antes de tentar de novo, em vez de insistir a cada instante.
         setEsperarAte(Date.now() + (r.status === 409 ? 3000 : 15000));
         void recarregar();
         return;
       }
-      const inicio = Date.now();
+      const inicio = performance.now();
       revelada.current = `${evento.rodada}:${corpo.numero}`;
       somGiro(corpo.giroMs);
-      setFase({
-        tipo: 'girando',
-        numero: corpo.numero,
-        ate: inicio + corpo.giroMs,
-        revelarAte: inicio + corpo.giroMs + corpo.historicoMs,
+      setCena({
+        fase: { tipo: 'girando', sorteio: { numero: corpo.numero, inicio, giroMs: corpo.giroMs, velocidade: evento.velocidadeGiro } },
+        ate: inicio + corpo.giroMs + QUEDA_MS,
+        destaqueMs: corpo.historicoMs,
       });
       void recarregar();
     } catch {
-      setAviso('Sem conexão com o servidor. Confira a rede e tente de novo.');
+      setAviso({ texto: 'Sem conexão com o servidor. Confira a rede e tente de novo.', erro: true });
       setEsperarAte(Date.now() + 15000);
     } finally {
       sorteando.current = false;
     }
   }, [podeSortear, evento, slug, recarregar]);
 
-  // Sugestão de revisão: gente demais com números sorteados sem marcar. Depois de "Seguir sem revisão", só volta a
-  // aparecer se entrar alguém novo na lista.
+  // Sugestão de revisão: gente demais com números sorteados sem marcar. Depois de "Seguir", só volta a aparecer se
+  // entrar alguém novo na lista.
   const atrasados = useMemo(() => dados?.atrasados ?? [], [dados]);
-  const temAtrasadoNovo = atrasados.some((a) => !dispensados.has(a.id));
   const sugerirRevisao =
     !!evento &&
+    evento.revisaoAtiva &&
+    !impressa &&
+    !evento.encerrado &&
     !emRevisao &&
     liberadas.length > 0 &&
     atrasados.length >= evento.limiteRevisao &&
-    temAtrasadoNovo &&
+    atrasados.some((a) => !dispensados.has(a.id)) &&
     fase.tipo === 'parado' &&
     !temBingoNaTela;
 
@@ -195,16 +215,24 @@ export function TelaSorteio({ slug, nome }: { slug: string; nome: string }) {
     else setAutoDesde(null);
   }, [evento?.autoAtivo]);
   const autoEsperando =
-    !!evento?.autoAtivo && !emRevisao && !sugerirRevisao && !acabou && !evento.encerrado && !pendente && !abertura && !temBingoNaTela;
+    !!evento?.autoAtivo &&
+    !emRevisao &&
+    !sugerirRevisao &&
+    !acabou &&
+    !evento.encerrado &&
+    !pendente &&
+    !abertura &&
+    !temBingoNaTela &&
+    fase.tipo === 'parado';
   const proximaAuto = autoEsperando
-    ? Math.max(ultimaLiberada?.liberadaEm ?? 0, autoDesde ?? agoraServidor, retomadoEm) +
-      (ultimaLiberada ? evento.autoIntervaloS * 1000 : 5000)
+    ? Math.max(ultima?.liberadaEm ?? 0, autoDesde ?? agoraServidor, retomadoEm) + (ultima ? evento.autoIntervaloS * 1000 : 5000)
     : null;
   useEffect(() => {
-    if (proximaAuto !== null && fase.tipo === 'parado' && Date.now() >= esperarAte && agoraServidor >= proximaAuto) void sortear();
-  }, [proximaAuto, agoraServidor, fase.tipo, esperarAte, sortear]);
+    if (proximaAuto !== null && Date.now() >= esperarAte && agoraServidor >= proximaAuto) void sortear();
+  }, [proximaAuto, agoraServidor, esperarAte, sortear]);
 
-  // BINGO novo: fanfarra e aviso no telão.
+  // BINGO novo: espera a bola pousar no histórico e então faz a festa.
+  const faseTipo = fase.tipo;
   useEffect(() => {
     if (!dados) return;
     const chave = (id: string) => `${dados.evento.rodada}:${id}`;
@@ -213,80 +241,83 @@ export function TelaSorteio({ slug, nome }: { slug: string; nome: string }) {
       vistos.current = new Set(ganhadores.map((j) => chave(j.id)));
       return;
     }
+    if (faseTipo !== 'parado') return;
     const novos = ganhadores.filter((j) => !vistos.current!.has(chave(j.id)));
     if (novos.length) {
       novos.forEach((j) => vistos.current!.add(chave(j.id)));
       setGanhadoresNovos((g) => [...g, ...novos.map((j) => j.id)]);
       somVitoria();
     }
-  }, [dados]);
+  }, [dados, faseTipo]);
 
   const comecarSorteio = useCallback(() => {
     setAbertura(false);
     setRetomadoEm(Date.now() + offset.current);
   }, []);
 
-  const dispensarBingo = useCallback(() => {
+  /** Muda o evento no servidor. Retorna a mensagem de erro, ou null. */
+  const enviar = useCallback(
+    async (url: string, metodo: 'PATCH' | 'POST', corpo: object) => {
+      let erro: string | null = null;
+      try {
+        const r = await fetch(url, { method: metodo, body: JSON.stringify(corpo) });
+        const resposta = await r.json().catch(() => ({}));
+        if (r.status === 401) irParaEntrar();
+        else if (!r.ok) erro = resposta.erro ?? 'Não deu certo. Tente de novo.';
+        await recarregar();
+      } catch {
+        erro = 'Sem conexão com o servidor. Nada mudou.';
+      }
+      if (erro) setAviso({ texto: erro, erro: true });
+      return erro;
+    },
+    [recarregar],
+  );
+  const acao = useCallback((nomeAcao: string) => enviar(`/api/eventos/${slug}/acao`, 'POST', { acao: nomeAcao }), [enviar, slug]);
+
+  async function alternarAuto() {
+    if (!evento || evento.encerrado) return;
+    const ligar = !evento.autoAtivo;
+    if (await enviar(`/api/eventos/${slug}`, 'PATCH', { autoAtivo: ligar })) return;
+    const tecla = nomeDaTecla(evento.teclaAuto);
+    setAviso({
+      texto: ligar
+        ? `Automático ligado: uma bola a cada ${evento.autoIntervaloS / 60} min. ${tecla} pausa.`
+        : `Automático pausado. ${tecla} liga de novo.`,
+      erro: false,
+    });
+  }
+
+  const fecharBingo = useCallback(() => {
     setGanhadoresNovos([]);
     setRetomadoEm(Date.now() + offset.current);
-  }, []);
+    // Com cartelas impressas, a festa vem de dentro da conferência: volta direto para o sorteio.
+    if (festaImpressa) void acao('retomar');
+  }, [festaImpressa, acao]);
 
-  async function mudar(m: Partial<EstadoEvento['evento']>) {
-    try {
-      const r = await fetch(`/api/eventos/${slug}`, { method: 'PATCH', body: JSON.stringify(m) });
-      const corpo = await r.json().catch(() => ({}));
-      if (r.status === 401) irParaEntrar();
-      void recarregar();
-      return r.ok ? null : (corpo.erro ?? 'Não foi possível salvar. Tente de novo.');
-    } catch {
-      return 'Sem conexão com o servidor. Nada foi salvo.';
-    }
-  }
-
-  async function acao(nomeAcao: string) {
-    try {
-      const r = await fetch(`/api/eventos/${slug}/acao`, { method: 'POST', body: JSON.stringify({ acao: nomeAcao }) });
-      const corpo = await r.json().catch(() => ({}));
-      if (r.status === 401) {
-        irParaEntrar();
-        return null;
-      }
-      if (!r.ok) {
-        const erro = corpo.erro ?? 'Não deu certo. Tente de novo.';
-        setAviso(erro);
-        return erro;
-      }
-      void recarregar();
-      return null;
-    } catch {
-      const erro = 'Sem conexão com o servidor. Nada mudou.';
-      setAviso(erro);
-      return erro;
-    }
-  }
+  const podeConferir = !!evento && !emRevisao && liberadas.length > 0 && fase.tipo === 'parado';
 
   // Atalhos de teclado (o manipulador mais novo fica numa ref; o ouvinte é registrado uma vez).
   const tecla = useRef<(e: KeyboardEvent) => void>(() => {});
   tecla.current = (e: KeyboardEvent) => {
-    if (e.ctrlKey || e.metaKey || e.altKey || abertura) return;
-    if (e.key === 'Escape') {
-      if (temBingoNaTela) dispensarBingo();
-      return;
-    }
-    if (e.repeat || controles || temBingoNaTela) return;
-    const alvo = e.target as HTMLElement;
+    if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || abertura || menu || temBingoNaTela || !evento) return;
+    const alvo = e.target instanceof Element ? e.target : document.body;
     if (alvo.closest('input, select, textarea')) return;
-    const letra = e.key.toLowerCase();
-    if (letra === 'r') {
+    if (e.code === 'KeyR') {
       if (emRevisao) void acao('retomar');
-      else if (liberadas.length > 0 && fase.tipo === 'parado') void acao('revisao');
+      else if (podeConferir) void acao('revisao');
       return;
     }
-    if (alvo.closest('button, a, [role="switch"], [role="dialog"]')) return;
-    if (e.code === 'Space' || e.code === 'Enter' || e.code === 'PageDown') {
+    // Espaço e Enter num botão com foco acionam o botão, não o sorteio.
+    if ((e.code === 'Space' || e.code === 'Enter') && alvo.closest('button, a')) return;
+    if (e.code === evento.teclaAuto) {
+      e.preventDefault();
+      void alternarAuto();
+    } else if (e.code === evento.teclaSortear || e.code === 'PageDown') {
+      // Page Down é o "avançar" dos passadores de slides: sempre sorteia também.
       e.preventDefault();
       void sortear();
-    } else if (letra === 'c') setControles(true);
+    }
   };
   useEffect(() => {
     const ouvir = (e: KeyboardEvent) => tecla.current(e);
@@ -303,7 +334,7 @@ export function TelaSorteio({ slug, nome }: { slug: string; nome: string }) {
       t = setTimeout(() => setOcioso(true), OCIOSO_MS);
     };
     acordar();
-    const eventos = ['pointermove', 'pointerdown', 'keydown'] as const;
+    const eventos = ['pointermove', 'pointerdown'] as const;
     eventos.forEach((n) => window.addEventListener(n, acordar));
     return () => {
       clearTimeout(t);
@@ -311,23 +342,21 @@ export function TelaSorteio({ slug, nome }: { slug: string; nome: string }) {
     };
   }, []);
 
-  const numeroEmDestaque = fase.tipo === 'revelada' || fase.tipo === 'indo' ? fase.numero : null;
-  // Bolas ainda no globo; a que está sendo sorteada só sai quando o giro termina.
-  const noGloboLista = useMemo(() => {
+  // Bolas ainda no globo. A que está sendo sorteada continua nele até o globo soltar.
+  const noGlobo = useMemo(() => {
     const fora = new Set(bolas.map((b) => b.numero));
-    if (fase.tipo === 'girando') fora.delete(fase.numero);
+    if (fase.tipo === 'girando') fora.delete(fase.sorteio.numero);
+    else if (fase.tipo !== 'parado') fora.add(fase.numero);
     return Array.from({ length: total }, (_, i) => i + 1).filter((n) => !fora.has(n));
   }, [bolas, fase, total]);
-  const noGlobo = noGloboLista.length;
 
   const vencedores = useMemo(
     () => ganhadoresNovos.map((id) => dados?.jogadores.find((j) => j.id === id)).filter((j) => j !== undefined),
     [ganhadoresNovos, dados],
   );
-  const primeiro = vencedores[0];
-  const decisiva = primeiro?.ganhouNaBola ? bolas.find((b) => b.ordem === primeiro.ganhouNaBola) : undefined;
 
-  const escondido = `transition-opacity duration-500 ${ocioso ? 'pointer-events-none opacity-0' : ''}`;
+  const limpo = ocioso && !menu;
+  const escondido = `transition-opacity duration-500 ${limpo ? 'pointer-events-none opacity-0' : ''}`;
 
   if (status === 404) {
     return (
@@ -344,277 +373,135 @@ export function TelaSorteio({ slug, nome }: { slug: string; nome: string }) {
 
   return (
     <main
-      className={`no-vermelho flex min-h-dvh flex-col bg-azul text-white lg:h-dvh lg:overflow-hidden ${ocioso ? 'cursor-none' : ''}`}
+      className={`no-vermelho flex h-dvh flex-col overflow-hidden bg-azul text-white ${limpo ? 'cursor-none' : ''}`}
       onPointerDown={liberarAudio}
     >
       <Abertura quando="sempre" evento={nome} rotulo="Começar sorteio" aoComecar={comecarSorteio} />
-      <div className="fita" />
+      <div className="fita flex-none" />
       {semConexao && (
         <p role="status" className="bg-vermelho px-4 py-2 text-center font-bold">
           Sem conexão com o servidor. Tentando de novo…
         </p>
       )}
-      <header className="flex flex-wrap items-center gap-x-6 gap-y-3 px-5 pt-4 sm:px-8">
-        <Marca altura={28} selo />
-        <div className="min-w-0">
-          <p className="truncate text-[clamp(1.25rem,2.2vw,2.25rem)] leading-tight font-extrabold">{evento?.nome ?? nome}</p>
-          <p className="text-[clamp(0.9rem,1.3vw,1.25rem)] text-white/85">Rodada {evento?.rodada ?? '–'}</p>
-        </div>
-        <nav className={`ml-auto flex flex-wrap gap-2 ${escondido}`} aria-label="Operação">
-          <Link
-            href={`/eventos/${slug}/central`}
-            target="_blank"
-            className="botao bg-white/15 px-4 py-2 text-sm hover:bg-white/25"
-          >
-            Central
-          </Link>
-          <button
-            type="button"
-            className="botao bg-white/15 px-4 py-2 text-sm hover:bg-white/25"
-            onClick={() => acao('revisao')}
-            disabled={emRevisao || !liberadas.length || fase.tipo !== 'parado'}
-          >
-            Revisão
-          </button>
-          <button
-            ref={botaoControles}
-            type="button"
-            className="botao botao-branco px-4 py-2 text-sm"
-            onClick={() => setControles(true)}
-            aria-haspopup="dialog"
-          >
-            Controles
-          </button>
-        </nav>
-      </header>
 
-      <div className="grid min-h-0 flex-1 items-center gap-8 px-5 py-4 sm:px-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)_minmax(18rem,26rem)]">
-        <div className="mx-auto w-[min(100%,78vw,48vh)]">
-          {dados ? (
-            <Globo numeros={noGloboLista} total={total} girando={fase.tipo === 'girando'} />
-          ) : (
-            <div className="aspect-square" />
-          )}
-          <p className="mt-3 text-center text-[clamp(0.9rem,1.3vw,1.3rem)] font-semibold text-white">
-            {noGlobo === 1 ? 'Resta 1 bola' : `Restam ${noGlobo} bolas`}
+      <div className="relative min-h-0 flex-1 px-[2vw] pt-2">
+        {dados && <PalcoGlobo numeros={noGlobo} total={total} fase={fase} destino={destino} />}
+
+        {evento?.encerrado && fase.tipo === 'parado' && (
+          <p className="absolute top-1/2 left-[4vw] max-w-[18vw] -translate-y-1/2 text-[clamp(1.4rem,2.6vw,3.2rem)] leading-tight font-black">
+            Bingo encerrado
           </p>
-        </div>
+        )}
 
-        <div className="grid place-items-center text-center" aria-live="assertive">
-          {numeroEmDestaque ? (
-            <div key={numeroEmDestaque} className={fase.tipo === 'indo' ? 'ir-historico' : 'sair-bola'}>
-              <Bola numero={numeroEmDestaque} total={total} tamanho="min(64vw,46vh)" />
-              <span className="sr-only">
-                Saiu {letraDo(numeroEmDestaque, total)} {numeroEmDestaque}
-              </span>
-            </div>
-          ) : fase.tipo === 'girando' ? (
-            <p className="text-[clamp(2rem,4.5vw,4.5rem)] font-black">Sorteando…</p>
-          ) : ultimaLiberada ? (
-            <div>
-              <Bola numero={ultimaLiberada.numero} total={total} tamanho="min(56vw,40vh)" />
-              <p className="mt-4 text-[clamp(1.1rem,2vw,2rem)] font-bold">
-                {acabou
-                  ? 'Todas as bolas saíram'
-                  : proximaAuto !== null
-                    ? `Próxima bola em ${relogio(proximaAuto - agoraServidor)}`
-                    : `Última bola, a ${ultimaLiberada.ordem}ª`}
-              </p>
-            </div>
-          ) : (
-            <p className="max-w-md text-[clamp(1.6rem,3.4vw,3.4rem)] leading-tight font-black">
-              {proximaAuto !== null ? `Primeira bola em ${relogio(proximaAuto - agoraServidor)}` : 'Tudo pronto para a primeira bola'}
+        {evento && (
+          <div className={`absolute top-4 right-5 z-20 ${escondido}`}>
+            <MenuTelao
+              evento={evento}
+              aberto={menu}
+              aoAbrir={setMenu}
+              podeConferir={podeConferir}
+              aoConferir={() => void acao('revisao')}
+              aoAlternarAuto={() => void alternarAuto()}
+              aoAcao={acao}
+            />
+          </div>
+        )}
+
+        <div className="absolute right-5 bottom-4 z-10 flex flex-col items-end gap-3">
+          {aviso && (
+            <p
+              role={aviso.erro ? 'alert' : 'status'}
+              className={`surgir max-w-md rounded-[14px] bg-white px-4 py-3 font-bold ${aviso.erro ? 'text-vermelho-escuro' : 'text-azul'}`}
+            >
+              {aviso.texto}
             </p>
           )}
-        </div>
-
-        <section className="faixa p-4" aria-label="Painel">
-          <PainelNumeros sorteados={sorteados} total={total} ultimo={ultimaLiberada?.numero} tom="vermelho" />
-          <p className="mt-3 text-[clamp(0.9rem,1.2vw,1.2rem)] font-semibold text-white">
-            {liberadas.length} de {total} bolas sorteadas
-          </p>
-        </section>
-      </div>
-
-      <section className="mx-5 rounded-[24px] bg-tinta/70 px-4 py-3 sm:mx-8" aria-label="Últimas bolas">
-        <div className="flex min-h-20 items-center gap-3 overflow-hidden">
-          {liberadas.length === 0 ? (
-            <p className="text-lg text-white">As bolas sorteadas vão aparecendo aqui, da mais nova para a mais antiga.</p>
+          {sugerirRevisao ? (
+            <AvisoRevisao
+              quantos={atrasados.length}
+              esperando={evento?.autoAtivo ?? false}
+              aoRevisar={() => void acao('revisao')}
+              aoSeguir={() => setDispensados(new Set(atrasados.map((a) => a.id)))}
+            />
           ) : (
-            [...liberadas]
-              .reverse()
-              .slice(0, 14)
-              .map((b, i) => (
-                <div key={b.numero} className={`${i === 0 ? 'chegar' : ''} flex flex-none flex-col items-center gap-1`}>
-                  <Bola numero={b.numero} total={total} tamanho={i === 0 ? 'clamp(4.5rem,9vh,7rem)' : 'clamp(3.6rem,7vh,5.5rem)'} />
-                  <span className="text-sm font-bold text-white">{b.ordem}ª</span>
-                </div>
-              ))
+            evento &&
+            !evento.encerrado && (
+              <div className={`flex flex-col items-end gap-2 ${escondido}`}>
+                {impressa && podeConferir && (
+                  <button type="button" className="botao botao-vidro px-5 py-2.5" onClick={() => void acao('revisao')}>
+                    Gritaram BINGO
+                  </button>
+                )}
+                <button type="button" onClick={sortear} disabled={!podeSortear} className="botao botao-vermelho px-8 py-4 text-xl">
+                  {acabou ? 'Todas as bolas saíram' : 'Sortear bola'}
+                </button>
+                {!acabou && <p className="text-sm font-semibold text-white/85">ou aperte {nomeDaTecla(evento.teclaSortear)}</p>}
+              </div>
+            )
           )}
         </div>
-      </section>
+      </div>
 
-      <footer className="flex min-h-[5.5rem] flex-wrap items-center gap-4 px-5 py-4 sm:px-8">
-        <button
-          type="button"
-          onClick={sortear}
-          disabled={!podeSortear}
-          className={`botao botao-vermelho px-10 py-4 text-2xl ${escondido}`}
-        >
-          {fase.tipo === 'girando' ? 'Girando…' : 'Sortear bola'}
-        </button>
-        {evento?.autoAtivo && (
-          <button
-            type="button"
-            className={`botao bg-white/15 px-4 py-2.5 text-sm hover:bg-white/25 ${escondido}`}
-            onClick={() => mudar({ autoAtivo: false })}
-          >
-            Parar sorteio automático
-          </button>
-        )}
-        {evento?.encerrado && <p className="font-bold">Evento encerrado. Reabra nos controles (tecla C) para continuar.</p>}
-        {aviso && (
-          <p role="alert" className="rounded-[10px] bg-white px-3 py-2 text-sm font-bold text-vermelho-escuro">
-            {aviso}
-          </p>
-        )}
-      </footer>
-
-      {sugerirRevisao && (
-        <div
-          role="alert"
-          className="no-claro surgir fixed right-5 bottom-5 z-30 max-w-md rounded-[24px] bg-white p-5 text-tinta shadow-[0_12px_40px_-10px_rgb(0_0_0/0.6)]"
-        >
-          <p className="text-lg font-extrabold text-azul">Hora de uma revisão?</p>
-          <p className="mt-1">
-            {atrasados.length} pessoas têm números que já saíram e ainda não foram marcados. Os nomes estão na central.
-            {evento?.autoAtivo && ' O sorteio automático está esperando.'}
-          </p>
-          <div className="mt-4 flex flex-wrap gap-2">
-            <button type="button" className="botao botao-vermelho px-4 py-2.5 text-sm" onClick={() => acao('revisao')}>
-              Fazer revisão
-            </button>
-            <button
-              type="button"
-              className="botao botao-rosa px-4 py-2.5 text-sm"
-              onClick={() => setDispensados(new Set(atrasados.map((a) => a.id)))}
+      <section className="historico" aria-label="Bolas que já saíram, da mais nova para a mais antiga">
+        <div className="historico-trilho">
+          <div ref={destino} className="historico-vaga" aria-hidden />
+          {liberadas.length === 0 && fase.tipo !== 'indo' ? (
+            <p className="grid min-h-(--vaga) items-center text-[clamp(1rem,1.5vw,1.6rem)] font-semibold text-white/85">
+              As bolas que saírem ficam aqui.
+            </p>
+          ) : (
+            <ol
+              className="historico-lista"
+              data-abrindo={fase.tipo === 'indo'}
+              style={{ '--ida': `${IDA_MS}ms` } as React.CSSProperties}
             >
-              Seguir sem revisão
-            </button>
-          </div>
-        </div>
-      )}
-
-      {emRevisao && evento && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="titulo-revisao"
-          className="fixed inset-0 z-30 overflow-y-auto bg-azul text-white"
-        >
-          <div className="fita" />
-          <div className="mx-auto grid max-w-[112rem] gap-10 px-8 py-8 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-            <div>
-              <h2 id="titulo-revisao" className="text-[clamp(2.2rem,4.5vw,4.5rem)] leading-none font-extrabold">
-                Revisão
-              </h2>
-              <p className="mt-3 text-[clamp(1.1rem,1.8vw,1.8rem)]">
-                Confira sua cartela.{' '}
-                {liberadas.length === 1 ? 'Saiu 1 bola nesta rodada.' : `Saíram ${liberadas.length} bolas nesta rodada.`}
-              </p>
-              <div className="mt-6">
-                <PainelNumeros sorteados={sorteados} total={total} ultimo={ultimaLiberada?.numero} tom="azul" />
-              </div>
-            </div>
-            <div>
-              <h3 className="text-[clamp(1.2rem,1.6vw,1.6rem)] font-extrabold">Ordem do sorteio</h3>
-              <ol className="mt-3 flex flex-wrap gap-2">
-                {liberadas.map((b) => (
-                  <li key={b.numero} className="flex flex-col items-center gap-0.5">
-                    <Bola numero={b.numero} total={total} tamanho="clamp(3rem,5vh,4.2rem)" />
-                    <span className="text-sm font-bold text-white">{b.ordem}ª</span>
+              {[...liberadas]
+                .reverse()
+                .slice(0, 30)
+                .map((b, i) => (
+                  <li key={b.numero} data-ultima={i === 0 && fase.tipo !== 'indo'}>
+                    <Bola numero={b.numero} total={total} tamanho="var(--vaga)" />
                   </li>
                 ))}
-              </ol>
-              <p className="mt-6 rounded-[24px] bg-white/10 p-4 text-lg font-semibold">
-                {atrasados.length === 0
-                  ? 'Todo mundo está com a cartela em dia.'
-                  : atrasados.length === 1
-                    ? '1 pessoa ainda tem números para marcar.'
-                    : `${atrasados.length} pessoas ainda têm números para marcar.`}
-              </p>
-              <button
-                type="button"
-                autoFocus
-                className={`botao botao-vermelho mt-6 px-8 py-4 text-xl ${escondido}`}
-                onClick={() => acao('retomar')}
-              >
-                Retomar sorteio
-              </button>
-            </div>
-          </div>
+            </ol>
+          )}
         </div>
+        <p className="flex-none text-right leading-tight">
+          <span className="block text-[clamp(1.6rem,4.4vh,3.4rem)] font-black tabular-nums">
+            {liberadas.length}
+            <span className="text-[0.55em] font-bold text-white/80"> de {total}</span>
+          </span>
+          {evento?.autoAtivo && !evento.encerrado && (
+            <span className="inline-flex items-center gap-1.5 text-[clamp(0.85rem,1.8vh,1.3rem)] font-bold tabular-nums">
+              <Icone nome="relogio" className="size-[1.1em]" />
+              {proximaAuto !== null ? relogio(Math.max(proximaAuto, esperarAte + offset.current) - agoraServidor) : 'esperando'}
+            </span>
+          )}
+        </p>
+      </section>
+
+      {emRevisao && evento && !festaImpressa && (
+        <Revisao
+          impressa={impressa}
+          bolas={liberadas}
+          total={total}
+          atrasados={atrasados.length}
+          padroes={evento.padroes}
+          aoContinuar={() => void acao('retomar')}
+          aoBingo={() => {
+            setFestaImpressa(true);
+            somVitoria();
+          }}
+        />
       )}
 
       {temBingoNaTela && (
-        <div
-          role="alertdialog"
-          aria-modal="true"
-          aria-labelledby="titulo-bingo"
-          className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-vermelho p-6"
-        >
-          <Confete quantidade={160} />
-          <div className="bingo-pulo relative grid items-center gap-10 lg:grid-cols-[minmax(0,auto)_minmax(0,24rem)]">
-            <div className="text-center lg:text-left">
-              <p id="titulo-bingo" className="text-[clamp(5rem,16vw,13rem)] leading-[0.85] font-black">
-                BINGO!
-              </p>
-              <p className="mt-6 text-[clamp(1.6rem,4vw,3.4rem)] leading-tight font-black">
-                {listaNomes(vencedores.map((v) => v.nome))}
-              </p>
-              {decisiva && (
-                <p className="mt-3 text-[clamp(1.1rem,1.8vw,1.8rem)] font-bold">
-                  Fechou com a {decisiva.ordem}ª bola, o {letraDo(decisiva.numero, total)}-{decisiva.numero}.
-                </p>
-              )}
-              <div className="mt-10 flex flex-wrap justify-center gap-3 lg:justify-start">
-                <Link href={`/eventos/${slug}/central`} target="_blank" className="botao botao-branco px-6 py-3">
-                  Conferir na central
-                </Link>
-                <button
-                  type="button"
-                  autoFocus
-                  className="botao bg-vermelho-escuro px-6 py-3 text-white hover:bg-tinta"
-                  onClick={dispensarBingo}
-                >
-                  Voltar ao sorteio
-                </button>
-              </div>
-            </div>
-            {primeiro && (
-              <div className="mx-auto w-[min(80vw,24rem,52vh)] -rotate-2 rounded-[24px] bg-white p-3 shadow-[0_30px_60px_-20px_rgb(0_0_0/0.6)]">
-                <Cartela
-                  numeros={primeiro.numeros}
-                  marcados={new Set(primeiro.numeros.filter((n) => sorteados.has(n)))}
-                  destaque={new Set(primeiro.grupo)}
-                />
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {controles && evento && (
-        <Controles
-          evento={evento}
-          temCartelas={(dados?.jogadores.length ?? 0) > 0}
-          bolasNaRodada={bolas.length}
-          aoMudar={mudar}
-          aoAcao={acao}
-          aoFechar={() => {
-            setControles(false);
-            botaoControles.current?.focus();
-          }}
+        <FestaBingo
+          vencedores={vencedores}
+          bolas={liberadas}
+          total={total}
+          aoVoltar={fecharBingo}
+          aoNovaRodada={() => void acao('nova-rodada')}
         />
       )}
     </main>

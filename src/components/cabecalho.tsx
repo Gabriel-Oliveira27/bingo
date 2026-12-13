@@ -1,51 +1,62 @@
 import Link from 'next/link';
+import { modoValido } from '@/domain/jogo';
 import { BotaoSair } from './botao-sair';
+import { Icone, type NomeIcone } from './icones';
 import { Marca } from './marca';
+
+type Tela = 'configurar' | 'cartelas' | 'sorteio' | 'central';
 
 type Props = {
   usuario: string;
   /** Evento aberto: mostra o nome e os atalhos entre as telas dele. */
-  evento?: { slug: string; nome: string };
-  atual?: 'cartelas' | 'sorteio' | 'central';
+  evento?: { slug: string; nome: string; modo: string };
+  atual?: Tela;
 };
 
-const TELAS = [
-  { chave: 'cartelas', rotulo: 'Cartelas' },
-  { chave: 'sorteio', rotulo: 'Sorteador' },
-  { chave: 'central', rotulo: 'Central' },
-] as const;
+const TELAS: { chave: Tela; rotulo: string; icone: NomeIcone }[] = [
+  { chave: 'configurar', rotulo: 'Configurar', icone: 'ajustes' },
+  { chave: 'cartelas', rotulo: 'Cartelas', icone: 'cartela' },
+  { chave: 'sorteio', rotulo: 'Sorteador', icone: 'globo' },
+  { chave: 'central', rotulo: 'Central', icone: 'central' },
+];
 
-/** Cabeçalho das telas de operação: fita de Natal sobre a barra azul da Zenir, logo, evento, atalhos e quem está logado. */
+/** Barra fina das telas de operação. Usa a mesma largura do conteúdo, para as bordas baterem em qualquer monitor. */
 export function Cabecalho({ usuario, evento, atual }: Props) {
+  const telas = TELAS.filter((t) => t.chave !== 'cartelas' || modoValido(evento?.modo) === 'celular');
   return (
-    <header className="no-vermelho mb-6 bg-azul text-white">
-      <div className="fita" />
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3 sm:px-6">
-        <Marca altura={26} selo />
+    <header className="no-vermelho bg-azul text-white">
+      <div className="fita h-1.5" />
+      <div className="conteudo flex h-9.5 items-center gap-4 text-sm">
+        <Marca altura={20} />
         {evento && (
           <>
-            <p className="min-w-0 truncate text-lg font-black">{evento.nome}</p>
-            <nav className="flex gap-1" aria-label="Telas do evento">
-              {TELAS.map((t) => (
+            <p className="min-w-0 truncate font-extrabold">{evento.nome}</p>
+            <nav className="flex flex-none gap-0.5" aria-label="Telas do evento">
+              {telas.map((t) => (
                 <Link
                   key={t.chave}
                   href={`/eventos/${evento.slug}/${t.chave}`}
                   aria-current={atual === t.chave ? 'page' : undefined}
-                  className={`rounded-lg px-3 py-1.5 text-sm font-bold ${
+                  title={t.rotulo}
+                  className={`flex items-center gap-1.5 rounded-[7px] px-2 py-1 font-bold ${
                     atual === t.chave ? 'bg-white text-azul' : 'text-white/85 hover:bg-white/15 hover:text-white'
                   }`}
                 >
-                  {t.rotulo}
+                  <Icone nome={t.icone} className="size-4" />
+                  <span className="max-md:sr-only">{t.rotulo}</span>
                 </Link>
               ))}
             </nav>
           </>
         )}
-        <div className="ml-auto flex items-center gap-4 text-sm text-white/75">
-          <span>
-            Conectado como <b className="text-white">{usuario}</b>
-          </span>
-          <BotaoSair className="rounded-lg bg-white/15 px-3 py-1.5 text-white hover:bg-white/25" />
+        <div className="ml-auto flex flex-none items-center gap-3">
+          {process.env.DB_LOCAL && (
+            <span title="Rodando neste computador, sem internet. O que acontecer aqui fica só nele." className="rounded-[6px] bg-ouro px-2 py-0.5 font-extrabold text-tinta">
+              Off-line
+            </span>
+          )}
+          <span className="font-semibold text-white/85 max-sm:hidden">{usuario}</span>
+          <BotaoSair className="rounded-[7px] px-2 py-1 hover:bg-white/15" />
         </div>
       </div>
     </header>

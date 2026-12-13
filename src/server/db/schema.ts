@@ -52,8 +52,12 @@ export const eventos = pgTable('bingo_eventos', {
   nome: text('nome').notNull(),
   rodada: integer('rodada').notNull().default(1),
   encerrado: boolean('encerrado').notNull().default(false),
-  /** Se novas cartelas podem ser pegas pelo QR code. */
-  inscricoesAbertas: boolean('inscricoes_abertas').notNull().default(true),
+  /** 'celular': cartelas pelo QR code. 'impressa': cartelas de papel, o sistema só sorteia (ver MODOS em domain). */
+  modo: text('modo').notNull().default('celular'),
+  /** Se novas cartelas podem ser pegas pelo QR code. Começa fechada: abrir é o "iniciar distribuição". */
+  inscricoesAbertas: boolean('inscricoes_abertas').notNull().default(false),
+  /** Quantas cartelas já foram entregues; dá o número de cada uma (Cartela 1, 2, 3…), mesmo que alguma seja removida. */
+  cartelasEmitidas: integer('cartelas_emitidas').notNull().default(0),
   /** 50 a 100, de 5 em 5. Só muda enquanto não há cartelas. */
   totalBolas: integer('total_bolas').notNull().default(50),
   /** Formas de ganhar marcadas (ver PADROES em src/domain/bingo.ts). */
@@ -61,16 +65,24 @@ export const eventos = pgTable('bingo_eventos', {
   narrar: boolean('narrar').notNull().default(true),
   /** Quanto tempo o globo gira antes de mostrar a bola. */
   tempoGiroMs: integer('tempo_giro_ms').notNull().default(3000),
+  /** 'calma' | 'normal' | 'rapida': rotação do globo durante o giro. */
+  velocidadeGiro: text('velocidade_giro').notNull().default('normal'),
   /** Depois de mostrada, quanto tempo até a bola ir para o histórico (e aparecer para os jogadores). */
   tempoHistoricoMs: integer('tempo_historico_ms').notNull().default(1500),
   autoAtivo: boolean('auto_ativo').notNull().default(false),
   autoIntervaloS: integer('auto_intervalo_s').notNull().default(60),
+  /** Teclas do telão (KeyboardEvent.code): sortear uma bola e ligar ou pausar o automático. */
+  teclaSortear: text('tecla_sortear').notNull().default('Space'),
+  teclaAuto: text('tecla_auto').notNull().default('KeyA'),
+  revisaoAtiva: boolean('revisao_ativa').notNull().default(true),
   /** Quantas pessoas sem marcar disparam a sugestão de revisão. */
   limiteRevisao: integer('limite_revisao').notNull().default(3),
   /** 'revisao' enquanto o telão mostra a revisão; sorteio fica bloqueado. */
   pausa: text('pausa'),
   criadoPor: integer('criado_por').references(() => usuarios.id, { onDelete: 'set null' }),
   criadoEm: timestamp('criado_em', { withTimezone: true }).notNull().defaultNow(),
+  /** Primeira vez que alguém abriu uma tela do evento. Enquanto nulo, ele aparece como "Novo". */
+  acessadoEm: timestamp('acessado_em', { withTimezone: true }),
 });
 
 export const cartelas = pgTable(
@@ -80,6 +92,8 @@ export const cartelas = pgTable(
     eventoId: integer('evento_id')
       .notNull()
       .references(() => eventos.id, { onDelete: 'cascade' }),
+    /** Número da cartela no evento (Cartela 1, 2, 3…): identifica a pessoa na central sem mostrar o nome. */
+    codigo: integer('codigo').notNull().default(0),
     nome: text('nome').notNull(),
     /** 25 números em ordem de linha; o centro (índice 12) é 0, o espaço livre da Zenir. */
     numeros: jsonb('numeros').$type<number[]>().notNull(),

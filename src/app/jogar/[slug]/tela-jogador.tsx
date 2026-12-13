@@ -9,36 +9,11 @@ import { PainelNumeros } from '@/components/painel-numeros';
 import { SeloBingo } from '@/components/selo-bingo';
 import { liberarAudio, somVitoria } from '@/components/sons';
 import { useConsulta } from '@/components/use-consulta';
+import { useTelaAcesa } from '@/components/use-tela-acesa';
 import { letraDo, NOME_PADRAO } from '@/domain/bingo';
 import type { EstadoJogador } from '@/server/jogador';
 
 type Bloqueio = { ate: number; motivo: 'toques' | 'erros' };
-
-/** Mantém a tela acesa enquanto a cartela está aberta (onde o navegador deixa). */
-function useTelaAcesa(ligada: boolean) {
-  useEffect(() => {
-    if (!ligada || !('wakeLock' in navigator)) return;
-    let trava: WakeLockSentinel | null = null;
-    let ativo = true;
-    const pedir = () => {
-      if (document.visibilityState !== 'visible') return;
-      navigator.wakeLock
-        .request('screen')
-        .then((t) => {
-          if (ativo) trava = t;
-          else void t.release();
-        })
-        .catch(() => {});
-    };
-    pedir();
-    document.addEventListener('visibilitychange', pedir);
-    return () => {
-      ativo = false;
-      document.removeEventListener('visibilitychange', pedir);
-      void trava?.release();
-    };
-  }, [ligada]);
-}
 
 export function TelaJogador({ slug }: { slug: string }) {
   const { dados, status, semConexao, recarregar } = useConsulta<EstadoJogador>(`/api/jogar/${slug}`, 2000);
@@ -270,7 +245,7 @@ export function TelaJogador({ slug }: { slug: string }) {
       <div className="no-vermelho bg-azul text-white">
         <div className="fita" />
         <header className="mx-auto flex max-w-md items-center justify-between gap-3 px-4 pt-2.5">
-          <Marca altura={20} link={false} selo />
+          <Marca altura={22} link={false} />
           <div className="min-w-0 text-right">
             <p className="truncate text-sm font-extrabold">{cartela.nome}</p>
             <p className="truncate text-xs text-white/80">
@@ -409,7 +384,7 @@ function Palco({ children }: { children: React.ReactNode }) {
     <main className="no-vermelho min-h-dvh bg-azul text-white">
       <div className="fita" />
       <div className="mx-auto max-w-md px-4 py-5">
-        <Marca altura={24} link={false} selo />
+        <Marca altura={28} link={false} />
         <SeloBingo largura="100%" className="mt-6" />
         {children}
       </div>
@@ -461,7 +436,11 @@ function PegarCartela({ slug, evento, aoPegar }: { slug: string; evento: EstadoJ
       <p className="mt-4 text-center text-lg font-bold text-white">{evento.nome}</p>
       {fechado ? (
         <p className="mt-6 rounded-[24px] bg-white p-5 text-center font-semibold text-azul">
-          {evento.encerrado ? 'Este bingo já terminou.' : 'A distribuição de cartelas está fechada agora. Peça para o sorteador abrir.'}
+          {evento.encerrado
+            ? 'Este bingo já terminou.'
+            : evento.modo === 'impressa'
+              ? 'Este bingo usa cartelas impressas. Acompanhe o sorteio no telão.'
+              : 'A distribuição de cartelas está fechada agora. Peça para o sorteador abrir.'}
         </p>
       ) : (
         <form onSubmit={enviar} className="no-claro mt-6 grid gap-3 rounded-[24px] bg-white p-5 text-tinta">

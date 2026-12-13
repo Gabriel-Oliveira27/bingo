@@ -1,8 +1,8 @@
 # Bingo de Natal Zenir
 
-Bingo sem papel: o sorteio roda no telão, cada pessoa marca a própria cartela no celular e a central mostra quem está
-perto de ganhar. Cada setor tem o seu evento, com cartelas, rodadas e placar separados. Next.js 15 + Drizzle + Neon
-(Postgres).
+O sorteio roda no telão, cada pessoa marca a própria cartela no celular (ou numa cartela impressa) e a central mostra
+quanto falta para o BINGO. Cada setor tem o seu evento, com cartelas, rodadas e placar separados. Funciona pela internet
+ou [sem internet](#sem-internet), na rede do local. Next.js 15 + Drizzle + Postgres (Neon, ou local no modo off-line).
 
 ## Acesso
 
@@ -19,25 +19,50 @@ login o sistema pede uma senha nova; depois disso a provisória não vale mais e
 
 ## Telas
 
-| Caminho                    | Para quê                                                                                                  |
-| -------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `/entrar`                  | Login. Depois de entrar, a tela inicial toca a abertura do jogo.                                          |
-| `/`                        | Eventos: criar, renomear, excluir e abrir as três telas de cada um.                                       |
-| `/eventos/:slug/cartelas`  | QR code e link para os jogadores (tela cheia para projetar), abrir/fechar a distribuição, remover cartela. |
-| `/eventos/:slug/sorteio`   | Telão: abertura, globo com física, bola grande, painel e histórico. Mouse parado esconde os botões.       |
-| `/eventos/:slug/central`   | Placar com mini cartelas, conferência de cada cartela (ordem das bolas) e o raio-x da rodada.             |
-| `/jogar/:slug`             | O jogador põe o nome, recebe uma cartela única e marca no celular.                                        |
+| Caminho                     | Para quê                                                                                             |
+| --------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `/entrar`                   | Login.                                                                                               |
+| `/`                         | Jogos disponíveis e eventos: criar, renomear, excluir e abrir as telas de cada um.                   |
+| `/eventos/:slug/configurar` | Configuração em quatro passos, com uma demonstração do globo ao vivo.                                 |
+| `/eventos/:slug/cartelas`   | QR code e link para os jogadores (tela cheia para projetar), encerrar a distribuição, remover cartela. |
+| `/eventos/:slug/sorteio`    | Telão: só o globo, a bola da vez e o histórico. Mouse parado esconde o menu "⋯".                      |
+| `/eventos/:slug/central`    | Andamento, quanto falta para o BINGO, chance na próxima bola, cartelas e comandos da rodada.         |
+| `/jogar/:slug`              | O jogador põe o nome, recebe uma cartela única e marca no celular.                                   |
 
-### Controles do sorteador
+### Caminho de um evento
 
-Quantidade de bolas (50 a 100, antes da primeira cartela), formas de ganhar (linha, coluna, diagonal, quatro cantos,
-cartela cheia; só mudam antes da primeira bola da rodada), narração, tempo de giro (2 a 10 s), tempo da bola em
-destaque antes do histórico (0,5 a 10 s), sorteio automático a cada 1 ou 2 minutos e sugestão de revisão quando 2 ou
-3 pessoas que estão jogando têm números sorteados sem marcar.
-Atalhos: espaço sorteia, C abre os controles, R começa ou termina a revisão, Esc fecha.
+1. **Criar.** O presente abre e pergunta: configurar o jogo ou já liberar as cartelas (50 bolas, cartela cheia).
+2. **Configurar.** Cartelas e bolas; formas de ganhar; ritmo do globo; narração, revisão e automático; e a revisão final.
+3. **Distribuir.** Cada pessoa pega a cartela pelo QR code. Ao encerrar, a tela já leva para o sorteio.
+4. **Sortear.** No telão. Quem quiser acompanhar ou comandar de outro computador usa a central.
+
+### O que dá para configurar
+
+| Item                | Opções                                                                                                    |
+| ------------------- | --------------------------------------------------------------------------------------------------------- |
+| Cartelas            | No celular ou impressas. Só muda antes da primeira cartela ou bola.                                       |
+| Bolas               | 50 a 100. Só muda antes da primeira cartela ou bola.                                                      |
+| Formas de ganhar    | Linha, coluna, diagonal, quatro cantos, cartela cheia. Só mudam antes da primeira bola da rodada.         |
+| Globo               | Velocidade (calma, normal, rápida), tempo de giro (2 a 10 s), bola em destaque (0,5 a 10 s).              |
+| Narração            | Uma voz fala a letra e o número.                                                                          |
+| Sugestão de revisão | Aviso no canto do telão quando 2 ou 3 pessoas que estão jogando têm números sorteados sem marcar.         |
+| Automático          | Uma bola a cada 1 ou 2 minutos.                                                                           |
+| Teclas              | Sortear (espaço) e ligar ou pausar o automático (A). Page Down, dos passadores de slides, sempre sorteia. |
+
+R começa e termina a revisão. Esc fecha menus e avisos.
 
 O sorteio automático espera durante a abertura, o BINGO na tela, a revisão e a sugestão de revisão, e recomeça a
 contagem do zero quando volta. Se o sorteio falhar, ele espera alguns segundos antes de tentar de novo.
+
+### Cartelas impressas
+
+O sistema só sorteia: não há QR code nem placar de cartelas. Quando alguém gritar, use "Gritaram BINGO" no telão: o
+sorteio para e mostra todas as bolas que saíram, para conferir no olho. Dali, ou é BINGO ou o sorteio continua.
+
+### Nomes
+
+Na central e na lista de cartelas os nomes ficam desligados: aparece "Cartela 12". O botão "Mostrar nomes" liga, só
+naquele navegador e até fechar a aba. No BINGO, o telão mostra o nome de quem ganhou.
 
 ## Quem decide é o servidor
 
@@ -61,11 +86,14 @@ contagem do zero quando volta. Se o sorteio falhar, ele espera alguns segundos a
 ## Estrutura
 
 - `src/domain/`: regras puras (cartela, sorteio, formas de ganhar, estatísticas), testadas em `src/domain/__tests__`.
+- `src/domain/jogo.ts`: modos, limites, teclas e etapas de um evento.
 - `src/server/`: banco (`db/schema.ts`), sessões e senhas, limites de tentativa, eventos e jogador.
 - `src/app/api/*`: rotas finas sobre `src/server`.
 - `src/components/cartela.tsx`: a cartela desenhada igual ao PDF (medidas em `cqw`, escala em qualquer tela).
-- `src/components/globo.tsx`: o globo, uma simulação 2D em canvas (gaiola sextavada girando, gravidade, choques e
-  atrito); os números das bolas ficam sempre de pé.
+- `src/components/globo-fisica.ts`: a física do globo em 3D (gravidade, choques, atrito, bolas que rolam), num passo
+  fixo. O globo gira, para com a boca para baixo, a portinhola abre e a bola cai no copinho.
+- `src/components/globo.tsx`: o desenho em canvas. `palco-globo.tsx` junta o globo, a bola em destaque e os sons.
+- `offline/` e `scripts/copiar-banco.mjs`: o modo sem internet.
 - `server.mjs`: o servidor (Next por trás de um http que usa o IP real da conexão).
 - `src/components/sons.ts`: sons sintetizados com Web Audio (abertura, giro, bola saindo, BINGO) e narração.
 
@@ -77,8 +105,9 @@ npm run db:push   # cria as tabelas bingo_* no banco do .env (DB / DB_POOLER)
 npm run dev       # desenvolvimento, http://localhost:3500
 ```
 
-**No dia da festa, use o build de produção.** Com 75 celulares consultando ao mesmo tempo, o modo de desenvolvimento
-responde em cerca de 1,7 s; o de produção, em cerca de 0,5 s.
+**No dia da festa, use o build de produção**; o de desenvolvimento é bem mais lento. Medido com o servidor e os
+celulares simulados no mesmo computador: 120 celulares pela internet, 95% das consultas em até 0,18 s; 150 celulares no
+modo sem internet, em até 0,02 s. O Wi-Fi do local entra por cima disso.
 
 ```powershell
 npm run build
@@ -88,6 +117,51 @@ npm start         # produção, http://localhost:3500
 Celulares na mesma rede Wi-Fi entram pelo QR code (o link usa o IP da máquina na rede). Adaptadores virtuais
 (Hyper-V, VPN, Docker) são ignorados. Confira o endereço na tela de cartelas; se a máquina tiver mais de uma rede, fixe
 o certo no `.env.local` com `ENDERECO_CELULAR=192.168.0.20:3500`.
+
+## Sem internet
+
+Um notebook (Windows ou Linux) vira o servidor: o banco é copiado para ele e os celulares entram pela rede do local, sem
+internet. Precisa de Node.js 20 ou mais novo, Git, a pasta do projeto e o `.env`.
+
+**Antes, com internet** (de preferência no dia, com os eventos já configurados):
+
+```bash
+bash offline/preparar.sh
+```
+
+Confere o Node.js, instala o PostgreSQL se faltar (pergunta antes), copia o banco inteiro, confere tabela por tabela e
+monta o sistema. Pode repetir quantas vezes quiser: a cópia nova entra no lugar e a anterior fica guardada com a data
+(`bingo_antes_AAAAMMDD_HHMMSS`).
+
+**Na festa, sem internet:** ligue o roteador, conecte o notebook nele e rode:
+
+```bash
+bash offline/iniciar.sh
+```
+
+Ele mostra o endereço para os celulares, e o QR code já sai com esse endereço. Deixe a janela aberta; Ctrl+C desliga.
+As telas mostram a etiqueta "Off-line" no topo.
+
+No Windows, use o Git Bash. No PowerShell, `bash` sozinho costuma ser o do WSL; chame o do Git:
+
+```powershell
+& "C:\Program Files\Git\bin\bash.exe" offline/iniciar.sh
+```
+
+O que saber antes:
+
+- **O que acontece off-line fica no notebook.** Não volta para o banco da internet. O preparo seguinte guarda esses dados,
+  mas não os junta.
+- **Distribua as cartelas já na rede da festa.** A cartela fica presa ao endereço em que foi pega: quem pegou pela
+  internet não a encontra no endereço do notebook.
+- **Roteador de celular aceita poucos aparelhos** (varia com o modelo). Para muita gente, use um roteador Wi-Fi, mesmo sem
+  internet.
+- Peça para desligarem os dados móveis: alguns celulares largam o Wi-Fi que não tem internet.
+- O firewall pode barrar os celulares. O script pergunta se pode liberar a porta, só para a rede local.
+- O banco local fica em `offline/dados` (fora do git), só atende o próprio notebook e tem senha própria.
+- Para mexer no banco local, com o modo ligado: `npm run acesso -- fulano --local`.
+
+## Validar
 
 `npm test`, `npm run typecheck`, `npm run lint` validam. `npm run bingo:zerar -- --apagar-tudo` apaga todos os
 eventos e cartelas (inclusive os de verdade; sem a opção, só avisa).

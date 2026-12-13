@@ -10,6 +10,8 @@ type Jogador = EstadoEvento['jogadores'][number];
 
 type Props = {
   jogador: Jogador;
+  /** Como a pessoa aparece na central: o nome, ou só o número da cartela. */
+  nome: string;
   bolas: { numero: number; ordem: number }[];
   total: number;
   posicao: number;
@@ -22,7 +24,7 @@ type Props = {
  * Conferência de uma cartela: o carimbo mostra o que a pessoa marcou no celular, o contorno vermelho mostra o que saiu
  * e ela não marcou, o número pequeno é a ordem da bola e a borda dourada é o grupo que fechou o BINGO.
  */
-export function Conferencia({ jogador: j, bolas, total, posicao, aoFechar, aoRemover }: Props) {
+export function Conferencia({ jogador: j, nome, bolas, total, posicao, aoFechar, aoRemover }: Props) {
   const ordens = useMemo(() => new Map(bolas.map((b) => [b.numero, b.ordem])), [bolas]);
   const naCartela = useMemo(() => new Set(j.numeros.filter((n) => n && ordens.has(n))), [j.numeros, ordens]);
   const marcados = useMemo(() => new Set(j.marcados.filter((n) => naCartela.has(n))), [j.marcados, naCartela]);
@@ -106,7 +108,7 @@ export function Conferencia({ jogador: j, bolas, total, posicao, aoFechar, aoRem
                 {j.ganhou ? 'BINGO' : 'Ainda jogando'}
               </p>
               <h2 id="titulo-conferencia" className="mt-2 text-3xl font-extrabold text-azul">
-                {j.nome}
+                {nome}
               </h2>
             </div>
             <button ref={botaoFechar} type="button" className="botao botao-rosa px-3 py-2 text-sm" onClick={aoFechar}>
@@ -164,7 +166,7 @@ export function Conferencia({ jogador: j, bolas, total, posicao, aoFechar, aoRem
             ) : (
               <div className="superficie p-4" role="group" aria-label="Confirmar remoção">
                 <p className="text-sm font-semibold">
-                  A cartela de {j.nome} sai do placar e o celular dessa pessoa volta para a tela de pegar cartela.
+                  Esta cartela sai do placar e o celular da pessoa volta para a tela de pegar cartela.
                 </p>
                 {erro && (
                   <p role="alert" className="mt-2 text-sm font-semibold text-vermelho-escuro">

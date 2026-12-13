@@ -8,6 +8,8 @@ const ipsLocais = Object.values(os.networkInterfaces())
   .map((i) => i!.address);
 
 const nextConfig: NextConfig = {
+  // O modo off-line monta em outra pasta (offline/comum.sh), para não atropelar o .next de quem está desenvolvendo.
+  distDir: process.env.NEXT_DIST_DIR || '.next',
   allowedDevOrigins: ipsLocais,
   poweredByHeader: false,
   async headers() {

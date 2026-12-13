@@ -2,9 +2,11 @@ import 'server-only';
 import { and, eq, gt, sql } from 'drizzle-orm';
 import { cookies } from 'next/headers';
 import { assinaturaCartela, avaliarCartela, gerarCartela, padroesValidos } from '@/domain/bingo';
+import { modoValido } from '@/domain/jogo';
 import { db, schema } from './db';
 import { buscarEvento, eventoComBolas, marcacoesDa, restricaoVioladaUnica, UUID } from './eventos';
 import { bloquearPor, contarTentativa } from './limites';
+import { marcarPresenca } from './presenca';
 import { hashToken, novoToken } from './senha';
 import { cookieSeguro, ipDoCliente } from './sessao';
 
@@ -67,9 +69,11 @@ export async function estadoDoJogador(slug: string) {
 
   let minha = null;
   if (cartela) {
+    marcarPresenca(cartela.id);
     const p = avaliarCartela(cartela.numeros, new Map(bolas.map((b) => [b.numero, b.ordem])), padroes);
     const bloqueio: Bloqueio | null = cartela.pausadaPorMs > 0 ? { bloqueadoPorMs: cartela.pausadaPorMs, motivo: 'erros' } : null;
     minha = {
+      codigo: cartela.codigo,
       nome: cartela.nome,
       numeros: cartela.numeros,
       marcados: marcacoesDa(cartela, evento.rodada),
@@ -84,6 +88,7 @@ export async function estadoDoJogador(slug: string) {
   return {
     evento: {
       nome: evento.nome,
+      modo: modoValido(evento.modo),
       rodada: evento.rodada,
       totalBolas: evento.totalBolas,
       padroes,
@@ -142,8 +147,8 @@ export async function pegarCartela(
     }
   }
 
-  if (evento.encerrado || !evento.inscricoesAbertas)
-    return { ok: false, erro: 'As cartelas deste bingo não estão sendo distribuídas agora.', status: 409 };
+  const FECHADA = { ok: false, erro: 'As cartelas deste bingo não estão sendo distribuídas agora.', status: 409 } as const;
+  if (evento.encerrado || !evento.inscricoesAbertas || evento.modo === 'impressa') return FECHADA;
 
   const nome = limparNome(nomeBruto);
   if ((nome.match(/\p{L}/gu) ?? []).length < 2) return { ok: false, erro: 'Escreva seu nome (pelo menos 2 letras).', status: 400 };
@@ -151,13 +156,23 @@ export async function pegarCartela(
   const t = await contarTentativa(`nova-cartela:${evento.id}:${await ipDoCliente()}`, 60_000);
   if (t.contagem > 20) return { ok: false, erro: 'Muitas cartelas pedidas deste aparelho. Espere um minuto.', status: 429 };
 
+  // Reserva o número da cartela (Cartela 1, 2, 3…) e confere de novo se a distribuição continua aberta: fechar no
+  // telão vale na hora, mesmo para quem tocou em "Pegar" no mesmo segundo.
+  const [vaga] = await db
+    .update(schema.eventos)
+    .set({ cartelasEmitidas: sql`${schema.eventos.cartelasEmitidas} + 1` })
+    .where(and(eq(schema.eventos.id, evento.id), eq(schema.eventos.inscricoesAbertas, true), eq(schema.eventos.encerrado, false)))
+    .returning({ codigo: schema.eventos.cartelasEmitidas, totalBolas: schema.eventos.totalBolas });
+  if (!vaga) return FECHADA;
+
   for (let tentativa = 0; tentativa < 10; tentativa++) {
-    const numeros = gerarCartela(evento.totalBolas);
+    const numeros = gerarCartela(vaga.totalBolas);
     try {
       const [c] = await db
         .insert(schema.cartelas)
         .values({
           eventoId: evento.id,
+          codigo: vaga.codigo,
           nome,
           numeros,
           assinatura: assinaturaCartela(numeros),
