@@ -10,7 +10,7 @@ import { CHOQUE_MINIMO, type Choque } from './globo-fisica';
 
 /** Frequência (Hz), tempo para sumir (s) e volume de cada modo. */
 type Modo = [freq: number, queda: number, volume: number];
-type Timbre = 'bola' | 'arame' | 'copinho' | 'guizo' | 'trinco' | 'papelao' | 'prato' | 'ar';
+type Timbre = 'bola' | 'arame' | 'copinho' | 'guizo' | 'trinco' | 'papelao' | 'prato' | 'ar' | 'carta' | 'neve' | 'vidro';
 
 /** Os timbres são fabricados no primeiro uso: o celular, que só toca o BINGO, não paga pelo globo. */
 export type Mesa = { c: BaseAudioContext; volume: GainNode; seco: GainNode; eco: GainNode; amostras: Partial<Record<Timbre, AudioBuffer[]>> };
@@ -125,6 +125,31 @@ const RECEITAS = {
         somarModos(d, taxa, varios(24, (): Modo => [sorteio(2600, 11000), sorteio(0.2, 0.6), sorteio(0.02, 0.06)]));
       }),
     ),
+  // Uma carta que desliza e bate na mesa: quase só o estalo do papel.
+  carta: (c: BaseAudioContext) =>
+    varios(4, () =>
+      fabricar(c, 0.12, (d, taxa) => {
+        somarChiado(d, taxa, 0.5, 0.018, 0.6, 0.012);
+        somarModos(d, taxa, [[sorteio(380, 460), 0.008, 0.5], [sorteio(1500, 1900), 0.004, 0.3]], 0.016);
+      }),
+    ),
+  // Neve pisada: vários grãos que cedem um atrás do outro.
+  neve: (c: BaseAudioContext) =>
+    varios(5, () =>
+      fabricar(c, 0.16, (d, taxa) => {
+        for (let i = 0; i < 26; i++) somarModos(d, taxa, [[sorteio(900, 3600), 0.0025, sorteio(0.2, 1)]], Math.random() ** 1.4 * 0.11);
+        somarChiado(d, taxa, 0.12, 0.035, 0.9, 0.01);
+      }),
+    ),
+  // Enfeite de vidro fino quebrando: o estouro e os cacos que caem depois.
+  vidro: (c: BaseAudioContext) =>
+    varios(3, () =>
+      fabricar(c, 0.9, (d, taxa) => {
+        somarChiado(d, taxa, 0.9, 0.006, 1);
+        somarModos(d, taxa, varios(14, (): Modo => [sorteio(2400, 9800), sorteio(0.03, 0.12), sorteio(0.1, 0.4)]));
+        for (let i = 0; i < 16; i++) somarModos(d, taxa, [[sorteio(3800, 11500), sorteio(0.012, 0.05), sorteio(0.06, 0.28)]], 0.05 + Math.random() ** 1.6 * 0.6);
+      }),
+    ),
   // Ar em movimento, para o zunido da gaiola e o voo da bola.
   ar: (c: BaseAudioContext) => varios(1, () => fabricar(c, 2, (d, taxa) => somarChiado(d, taxa, 0.25, 1e6, 1))),
 };
@@ -173,9 +198,17 @@ function amostra(m: Mesa, qual: Timbre) {
   return versoes[Math.floor(Math.random() * versoes.length)];
 }
 
+export type Cena = 'globo' | 'presente' | 'campo-minado' | 'paciencia' | 'casa-cheia';
+
 /** Fabrica antes os timbres de uma cena, para o primeiro som dela não engasgar a animação. */
-export function aquecer(m: Mesa, cena: 'globo' | 'presente') {
-  const timbres = { globo: ['bola', 'arame', 'copinho', 'trinco', 'ar'], presente: ['papelao', 'guizo', 'prato', 'ar'] } as const;
+export function aquecer(m: Mesa, cena: Cena) {
+  const timbres: Record<Cena, Timbre[]> = {
+    globo: ['bola', 'arame', 'copinho', 'trinco', 'ar'],
+    presente: ['papelao', 'guizo', 'prato', 'ar'],
+    'campo-minado': ['neve', 'vidro', 'trinco', 'guizo'],
+    paciencia: ['carta', 'trinco', 'guizo'],
+    'casa-cheia': ['papelao', 'copinho', 'trinco', 'ar', 'guizo'],
+  };
   for (const qual of timbres[cena]) amostra(m, qual);
 }
 
@@ -496,4 +529,55 @@ export function presenteAbre(m: Mesa, t: number) {
   metais(m, chega, ['C4', 'G4', 'C5', 'E5'], 0.55, 0.2);
   for (let i = 0; i < 6; i++) guizos(m, t + 0.22 + i * 0.1, 0.12);
   tocar(m, chega, 'prato', { volume: 0.08, eco: 0.3 });
+}
+
+/* ─────────────── Os jogos de passar o tempo ─────────────── */
+
+/** Campo minado: a neve sai. Quanto mais casas abrem de uma vez, mais comprido. */
+export function neve(m: Mesa, t: number, casas: number) {
+  const vezes = Math.min(7, 1 + Math.floor(Math.sqrt(casas) / 1.6));
+  for (let i = 0; i < vezes; i++) tocar(m, t + i * 0.045, 'neve', { volume: 0.34 * 0.86 ** i, tom: sorteio(0.85, 1.15), lado: sorteio(-0.3, 0.3), eco: 0.06 });
+}
+
+/** Campo minado: a bandeira finca na neve, ou sai dela. */
+export function bandeira(m: Mesa, t: number, pondo: boolean) {
+  tocar(m, t, 'neve', { volume: 0.2, tom: pondo ? 0.8 : 1.3, eco: 0.05 });
+  tocar(m, t + 0.02, 'trinco', { volume: 0.12, tom: pondo ? 0.9 : 1.2, eco: 0.1 });
+}
+
+/** Campo minado: um enfeite quebra, e os outros vão atrás. */
+export function quebrar(m: Mesa, t: number) {
+  tocar(m, t, 'vidro', { volume: 0.5, eco: 0.3 });
+  for (let i = 0; i < 5; i++) tocar(m, t + 0.28 + i * 0.13, 'vidro', { volume: 0.17 * 0.85 ** i, tom: sorteio(1.05, 1.4), lado: sorteio(-0.6, 0.6), eco: 0.35 });
+}
+
+/** Paciência: uma carta pousa. Comprar três soa como três. */
+export function carta(m: Mesa, t: number, quantas = 1) {
+  for (let i = 0; i < quantas; i++) tocar(m, t + i * 0.055, 'carta', { volume: 0.4, tom: sorteio(0.92, 1.1), eco: 0.05 });
+}
+
+const ESCALA = ['C5', 'D5', 'E5', 'F5', 'G5', 'A5', 'B5', 'C6', 'D6', 'E6', 'F6', 'G6', 'A6'];
+
+/** Paciência: a carta chega na base. Cada valor tem a sua nota, então a base sobe de ouvido. */
+export function naBase(m: Mesa, t: number, valor: number) {
+  carta(m, t);
+  sino(m, t + 0.05, ESCALA[valor - 1] ?? 'C6', 0.13, 0.7);
+}
+
+/** Casa cheia: os produtos deslizam no chão. */
+export function deslizar(m: Mesa, t: number) {
+  sopro(m, t, 0.13, 260, 620, 0.16);
+}
+
+/** Casa cheia: dois viram um. Quanto maior o produto, mais peso na batida e mais alta a nota. */
+export function juntar(m: Mesa, t: number, nivel: number) {
+  tocar(m, t + 0.09, 'copinho', { volume: 0.3, tom: 1.25 - nivel * 0.05, eco: 0.12 });
+  if (nivel >= 5) grave(m, t + 0.09, 150, 70, 0.16, 0.1 + nivel * 0.025);
+  sino(m, t + 0.1, ESCALA[nivel] ?? 'C6', 0.1 + nivel * 0.008, 0.6 + nivel * 0.05);
+}
+
+/** Acabou sem ganhar: duas notas que descem, sem drama. */
+export function acabou(m: Mesa, t: number) {
+  sino(m, t, 'G5', 0.14, 0.7);
+  sino(m, t + 0.2, 'D5', 0.14, 1.1);
 }

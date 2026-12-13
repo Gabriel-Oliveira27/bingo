@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { Montserrat } from 'next/font/google';
 import './globals.css';
 import './animacoes.css';
+import './jogos/jogos.css';
 
 // Mesma família da cartela do PDF (Montserrat Black nos números e no "Bingo", Bold no "de natal").
 const montserrat = Montserrat({

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { CHAVES_JOGOS, JOGOS, type ChaveJogo } from '@/app/jogos/catalogo';
 import { modoValido } from '@/domain/jogo';
 import { BotaoSair } from './botao-sair';
 import { Icone, type NomeIcone } from './icones';
@@ -12,6 +13,8 @@ type Props = {
   /** Evento aberto: mostra o nome e os atalhos entre as telas dele. */
   evento?: { slug: string; nome: string; modo: string };
   atual?: Tela;
+  /** Um jogo de passar o tempo aberto: os atalhos são os outros jogos. */
+  jogo?: ChaveJogo;
 };
 
 const TELAS: { chave: Tela; rotulo: string; icone: NomeIcone }[] = [
@@ -22,33 +25,39 @@ const TELAS: { chave: Tela; rotulo: string; icone: NomeIcone }[] = [
 ];
 
 /** Barra fina das telas de operação. Usa a mesma largura do conteúdo, para as bordas baterem em qualquer monitor. */
-export function Cabecalho({ usuario, evento, atual }: Props) {
-  const telas = TELAS.filter((t) => t.chave !== 'cartelas' || modoValido(evento?.modo) === 'celular');
+export function Cabecalho({ usuario, evento, atual, jogo }: Props) {
+  const atalhos = evento
+    ? TELAS.filter((t) => t.chave !== 'cartelas' || modoValido(evento.modo) === 'celular').map((t) => ({
+        ...t,
+        href: `/eventos/${evento.slug}/${t.chave}`,
+        aqui: atual === t.chave,
+      }))
+    : jogo
+      ? CHAVES_JOGOS.map((chave) => ({ chave, href: `/jogos/${chave}`, rotulo: JOGOS[chave].nome, icone: JOGOS[chave].icone, aqui: jogo === chave }))
+      : [];
   return (
     <header className="no-vermelho bg-azul text-white">
       <div className="fita h-1.5" />
       <div className="conteudo flex h-9.5 items-center gap-4 text-sm">
         <Marca altura={20} />
-        {evento && (
-          <>
-            <p className="min-w-0 truncate font-extrabold">{evento.nome}</p>
-            <nav className="flex flex-none gap-0.5" aria-label="Telas do evento">
-              {telas.map((t) => (
-                <Link
-                  key={t.chave}
-                  href={`/eventos/${evento.slug}/${t.chave}`}
-                  aria-current={atual === t.chave ? 'page' : undefined}
-                  title={t.rotulo}
-                  className={`flex items-center gap-1.5 rounded-[7px] px-2 py-1 font-bold ${
-                    atual === t.chave ? 'bg-white text-azul' : 'text-white/85 hover:bg-white/15 hover:text-white'
-                  }`}
-                >
-                  <Icone nome={t.icone} className="size-4" />
-                  <span className="max-md:sr-only">{t.rotulo}</span>
-                </Link>
-              ))}
-            </nav>
-          </>
+        {evento && <p className="min-w-0 truncate font-extrabold">{evento.nome}</p>}
+        {atalhos.length > 0 && (
+          <nav className="flex flex-none gap-0.5" aria-label={evento ? 'Telas do evento' : 'Jogos'}>
+            {atalhos.map((t) => (
+              <Link
+                key={t.chave}
+                href={t.href}
+                aria-current={t.aqui ? 'page' : undefined}
+                title={t.rotulo}
+                className={`flex items-center gap-1.5 rounded-[7px] px-2 py-1 font-bold ${
+                  t.aqui ? 'bg-white text-azul' : 'text-white/85 hover:bg-white/15 hover:text-white'
+                }`}
+              >
+                <Icone nome={t.icone} className="size-4" />
+                <span className="max-md:sr-only">{t.rotulo}</span>
+              </Link>
+            ))}
+          </nav>
         )}
         <div className="ml-auto flex flex-none items-center gap-3">
           {process.env.DB_LOCAL && (

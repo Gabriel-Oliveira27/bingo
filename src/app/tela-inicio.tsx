@@ -8,6 +8,7 @@ import type { Padrao } from '@/domain/bingo';
 import type { Etapa, Modo } from '@/domain/jogo';
 import { CartaoEvento } from './cartao-evento';
 import { NovoEvento } from './novo-evento';
+import { Passatempos } from './passatempos';
 import { CartaoPresente } from './presente';
 
 export type EventoResumo = {
@@ -45,7 +46,7 @@ export function TelaInicio({ eventos }: { eventos: EventoResumo[] }) {
   }
 
   return (
-    <main className="conteudo grid overflow-x-clip items-start gap-x-12 gap-y-10 pt-8 pb-16 lg:grid-cols-[minmax(17rem,22rem)_minmax(0,1fr)]">
+    <main className="conteudo grid overflow-x-clip items-start gap-x-12 gap-y-10 pt-8 pb-16 lg:grid-cols-[minmax(17rem,22rem)_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
       <section aria-labelledby="t-jogos">
         <h2 id="t-jogos" className="text-xl font-extrabold text-azul">
           Jogos disponíveis
@@ -77,7 +78,7 @@ export function TelaInicio({ eventos }: { eventos: EventoResumo[] }) {
         </div>
       </section>
 
-      <section aria-labelledby="t-eventos" className="min-w-0">
+      <section aria-labelledby="t-eventos" className="min-w-0 lg:row-span-2">
         <h1 id="t-eventos" className="text-xl font-extrabold text-azul">
           Eventos
         </h1>
@@ -118,6 +119,9 @@ export function TelaInicio({ eventos }: { eventos: EventoResumo[] }) {
           </>
         )}
       </section>
+
+      {/* No celular ficam por último: quem abre esta tela quase sempre veio pelos eventos. */}
+      <Passatempos className="min-w-0" />
     </main>
   );
 }

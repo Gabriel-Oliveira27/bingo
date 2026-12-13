@@ -2,7 +2,7 @@
 
 import type { Choque } from './globo-fisica';
 import * as timbres from './timbres';
-import type { Mesa } from './timbres';
+import type { Cena, Mesa } from './timbres';
 
 /**
  * Toca os sons de `timbres.ts` no navegador e fala as bolas. O navegador só libera áudio depois de um clique ou toque:
@@ -76,7 +76,7 @@ export function liberarAudio() {
 }
 
 /** Num clique ou toque, antes da cena começar: libera o áudio e deixa os sons dela prontos. */
-export function prepararSons(cena: 'globo' | 'presente') {
+export function prepararSons(cena: Cena) {
   liberarAudio();
   const a = contexto();
   if (a) timbres.aquecer(a.mesa, cena);
@@ -122,6 +122,16 @@ export const somPresenteChega = () => tocar(timbres.presenteChega);
 /** `golpes`: em que segundos a caixa balança. */
 export const somPresenteBalanca = (golpes: number[]) => tocar((m, t) => timbres.presenteBalanca(m, t, golpes));
 export const somPresenteAbre = () => tocar(timbres.presenteAbre);
+
+/* Os jogos de passar o tempo. */
+export const somNeve = (casas: number) => tocar((m, t) => timbres.neve(m, t, casas));
+export const somBandeira = (pondo: boolean) => tocar((m, t) => timbres.bandeira(m, t, pondo));
+export const somQuebrar = () => tocar(timbres.quebrar);
+export const somCarta = (quantas = 1) => tocar((m, t) => timbres.carta(m, t, quantas));
+export const somNaBase = (valor: number) => tocar((m, t) => timbres.naBase(m, t, valor));
+export const somDeslizar = () => tocar(timbres.deslizar);
+export const somJuntar = (nivel: number) => tocar((m, t) => timbres.juntar(m, t, nivel));
+export const somAcabou = () => tocar(timbres.acabou);
 
 /** A melhor voz em português do aparelho. As "naturais" do navegador precisam de internet: sem ela, usa a instalada. */
 function melhorVoz() {
