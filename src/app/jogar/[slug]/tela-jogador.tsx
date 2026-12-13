@@ -7,7 +7,7 @@ import { Confete } from '@/components/enfeites';
 import { Marca } from '@/components/marca';
 import { PainelNumeros } from '@/components/painel-numeros';
 import { SeloBingo } from '@/components/selo-bingo';
-import { liberarAudio, somVitoria } from '@/components/sons';
+import { liberarAudio, somGanhou } from '@/components/sons';
 import { useConsulta } from '@/components/use-consulta';
 import { useTelaAcesa } from '@/components/use-tela-acesa';
 import { letraDo, NOME_PADRAO } from '@/domain/bingo';
@@ -95,7 +95,7 @@ export function TelaJogador({ slug }: { slug: string }) {
       sessionStorage.setItem(chave, '1');
     } catch {}
     setComemorando(true);
-    somVitoria();
+    somGanhou();
     navigator.vibrate?.([200, 100, 200, 100, 400]);
   }, [cartela?.ganhou, evento, slug]);
 

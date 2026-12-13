@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Bola } from './bola';
 import { SeloBingo } from './selo-bingo';
-import { liberarAudio, somAbertura } from './sons';
+import { liberarAudio } from './sons';
 
 const ENFEITES = [
   { numero: 7, x: 11, fio: 15, tam: 14, atraso: 0 },
@@ -50,7 +50,6 @@ export function Abertura({ quando, evento, rotulo = 'Começar', aoComecar }: Pro
     if (comecou.current) return;
     comecou.current = true;
     liberarAudio();
-    somAbertura();
     aoComecar?.();
     setEstado('saindo');
     setTimeout(() => setEstado('oculta'), 560);

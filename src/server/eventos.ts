@@ -57,16 +57,19 @@ export async function listarEventos() {
     .leftJoin(cartelas, eq(cartelas.eventoId, eventos.id))
     .groupBy(eventos.id)
     .orderBy(asc(eventos.encerrado), desc(eventos.criadoEm));
-  return lista.map(({ acessadoEm, modo, ...e }) => ({
-    ...e,
-    modo: modoValido(modo),
-    etapa: etapaDoEvento(e),
-    /** Ninguém abriu nenhuma tela dele ainda. */
-    novo: acessadoEm === null,
-  }));
+  return lista.map(({ acessadoEm, modo, ...e }) => {
+    const etapa = etapaDoEvento(e);
+    return {
+      ...e,
+      modo: modoValido(modo),
+      etapa,
+      /** Ainda é um presente fechado na lista: ninguém abriu o presente nem uma tela do evento. */
+      fechado: acessadoEm === null && etapa === 'nao-iniciado',
+    };
+  });
 }
 
-/** Guarda a primeira vez que alguém abriu uma tela do evento (ele deixa de aparecer como "Novo"). */
+/** Guarda o primeiro acesso ao evento: abrir o presente na lista ou, direto, uma das telas dele. */
 export async function registrarAcesso(evento: schema.Evento) {
   if (evento.acessadoEm) return;
   await db
@@ -319,7 +322,16 @@ export async function sortearBola(evento: schema.Evento): Promise<ResultadoSorte
   return { ok: false, erro: 'O sorteio ficou ocupado. Tente de novo.', status: 503 };
 }
 
-export const ACOES = ['nova-rodada', 'encerrar', 'reabrir', 'revisao', 'retomar', 'abrir-inscricoes', 'fechar-inscricoes'] as const;
+export const ACOES = [
+  'abrir-presente',
+  'nova-rodada',
+  'encerrar',
+  'reabrir',
+  'revisao',
+  'retomar',
+  'abrir-inscricoes',
+  'fechar-inscricoes',
+] as const;
 export type Acao = (typeof ACOES)[number];
 
 /** Executa a ação. Retorna a mensagem de erro, ou null. */
@@ -329,6 +341,7 @@ export async function executarAcao(evento: schema.Evento, acao: Acao): Promise<s
     if (evento.modo === 'impressa') return 'Este evento usa cartelas impressas. Não há cartelas para liberar no celular.';
   }
   const set: Partial<schema.Evento> = {
+    'abrir-presente': { acessadoEm: evento.acessadoEm ?? new Date() },
     'nova-rodada': { rodada: evento.rodada + 1, pausa: null, autoAtivo: false },
     encerrar: { encerrado: true, inscricoesAbertas: false, pausa: null, autoAtivo: false },
     reabrir: { encerrado: false },

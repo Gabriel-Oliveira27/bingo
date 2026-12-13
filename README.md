@@ -31,7 +31,8 @@ login o sistema pede uma senha nova; depois disso a provisória não vale mais e
 
 ### Caminho de um evento
 
-1. **Criar.** O presente abre e pergunta: configurar o jogo ou já liberar as cartelas (50 bolas, cartela cheia).
+1. **Criar.** O evento aparece na lista como um presente fechado. Clicar nele abre a caixa e pergunta por onde começar:
+   configurar o jogo ou já liberar as cartelas (50 bolas, cartela cheia).
 2. **Configurar.** Cartelas e bolas; formas de ganhar; ritmo do globo; narração, revisão e automático; e a revisão final.
 3. **Distribuir.** Cada pessoa pega a cartela pelo QR code. Ao encerrar, a tela já leva para o sorteio.
 4. **Sortear.** No telão. Quem quiser acompanhar ou comandar de outro computador usa a central.
@@ -45,6 +46,7 @@ login o sistema pede uma senha nova; depois disso a provisória não vale mais e
 | Formas de ganhar    | Linha, coluna, diagonal, quatro cantos, cartela cheia. Só mudam antes da primeira bola da rodada.         |
 | Globo               | Velocidade (calma, normal, rápida), tempo de giro (2 a 10 s), bola em destaque (0,5 a 10 s).              |
 | Narração            | Uma voz fala a letra e o número.                                                                          |
+| Volume              | No menu "⋯" do telão ou no ícone de som do topo. Fica guardado em cada aparelho.                          |
 | Sugestão de revisão | Aviso no canto do telão quando 2 ou 3 pessoas que estão jogando têm números sorteados sem marcar.         |
 | Automático          | Uma bola a cada 1 ou 2 minutos.                                                                           |
 | Teclas              | Sortear (espaço) e ligar ou pausar o automático (A). Page Down, dos passadores de slides, sempre sorteia. |
@@ -95,7 +97,8 @@ naquele navegador e até fechar a aba. No BINGO, o telão mostra o nome de quem 
 - `src/components/globo.tsx`: o desenho em canvas. `palco-globo.tsx` junta o globo, a bola em destaque e os sons.
 - `offline/` e `scripts/copiar-banco.mjs`: o modo sem internet.
 - `server.mjs`: o servidor (Next por trás de um http que usa o IP real da conexão).
-- `src/components/sons.ts`: sons sintetizados com Web Audio (abertura, giro, bola saindo, BINGO) e narração.
+- `src/components/timbres.ts`: os sons, sintetizados com Web Audio. No giro, cada batida vem de um choque da física.
+  `sons.ts` toca na hora certa, narra as bolas e guarda o volume escolhido no aparelho.
 
 ## Rodar
 

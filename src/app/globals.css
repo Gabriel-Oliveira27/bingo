@@ -51,6 +51,10 @@ body {
   outline: 3px solid var(--color-azul);
   outline-offset: 2px;
 }
+/* Títulos só recebem o foco por código, para o leitor de tela: sem anel. */
+:is(h1, h2):focus-visible {
+  outline: none;
+}
 .no-vermelho :focus-visible {
   outline-color: #fff;
 }

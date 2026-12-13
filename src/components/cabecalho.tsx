@@ -3,6 +3,7 @@ import { modoValido } from '@/domain/jogo';
 import { BotaoSair } from './botao-sair';
 import { Icone, type NomeIcone } from './icones';
 import { Marca } from './marca';
+import { BotaoVolume } from './volume';
 
 type Tela = 'configurar' | 'cartelas' | 'sorteio' | 'central';
 
@@ -56,6 +57,8 @@ export function Cabecalho({ usuario, evento, atual }: Props) {
             </span>
           )}
           <span className="font-semibold text-white/85 max-sm:hidden">{usuario}</span>
+          {/* No celular, dentro de um evento, os atalhos das telas já ocupam a barra. */}
+          <BotaoVolume className={evento ? 'max-sm:hidden' : ''} />
           <BotaoSair className="rounded-[7px] px-2 py-1 hover:bg-white/15" />
         </div>
       </div>

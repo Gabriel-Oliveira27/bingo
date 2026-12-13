@@ -22,7 +22,7 @@ export default async function Inicio() {
           rodada: e.rodada,
           modo: e.modo,
           etapa: e.etapa,
-          novo: e.novo,
+          fechado: e.fechado,
           totalBolas: e.totalBolas,
           padroes: padroesValidos(e.padroes),
           cartelas: e.cartelas,

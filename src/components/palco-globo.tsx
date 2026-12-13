@@ -1,6 +1,6 @@
 'use client';
 
-import { useLayoutEffect, useRef, type RefObject } from 'react';
+import { useLayoutEffect, useRef, type ComponentProps, type RefObject } from 'react';
 import { letraDo } from '@/domain/bingo';
 import { Bola } from './bola';
 import { Globo, type GloboApi, type SorteioNoGlobo } from './globo';
@@ -26,9 +26,10 @@ type Props = {
   fase: FasePalco;
   /** Lugar do histórico onde a bola pousa. */
   destino: RefObject<HTMLElement | null>;
+  aoGirar?: ComponentProps<typeof Globo>['aoGirar'];
 };
 
-export function PalcoGlobo({ numeros, total, fase, destino }: Props) {
+export function PalcoGlobo({ numeros, total, fase, destino, aoGirar }: Props) {
   const globo = useRef<GloboApi>(null);
   const bola = useRef<HTMLDivElement>(null);
   const numero = fase.tipo === 'destaque' || fase.tipo === 'indo' ? fase.numero : null;
@@ -73,7 +74,7 @@ export function PalcoGlobo({ numeros, total, fase, destino }: Props) {
   return (
     <div className="palco">
       <div className="palco-globo">
-        <Globo ref={globo} numeros={numeros} total={total} sorteio={fase.tipo === 'girando' ? fase.sorteio : null} />
+        <Globo ref={globo} numeros={numeros} total={total} sorteio={fase.tipo === 'girando' ? fase.sorteio : null} aoGirar={aoGirar} />
       </div>
       {numero !== null && (
         <div key={numero} ref={bola} className={`palco-bola ${fase.tipo === 'destaque' && !fase.doCopinho ? 'surgir' : ''}`}>

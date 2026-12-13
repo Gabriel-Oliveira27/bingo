@@ -6,7 +6,7 @@ import { Abertura } from '@/components/abertura';
 import { Bola } from '@/components/bola';
 import { Icone } from '@/components/icones';
 import { IDA_MS, PalcoGlobo, type FasePalco } from '@/components/palco-globo';
-import { liberarAudio, narrar, somGiro, somQueda, somRevelar, somVitoria } from '@/components/sons';
+import { liberarAudio, narrar, prepararSons, somDoGlobo, somPortinhola, somPouso, somQueda, somRevelar, somVitoria } from '@/components/sons';
 import { useConsulta } from '@/components/use-consulta';
 import { useTelaAcesa } from '@/components/use-tela-acesa';
 import { letraDo } from '@/domain/bingo';
@@ -141,8 +141,9 @@ export function TelaSorteio({ slug, nome }: { slug: string; nome: string }) {
       setTimeout(() => {
         if (fase.tipo === 'girando') {
           const { numero } = fase.sorteio;
-          somRevelar();
-          if (narrarBolas) narrar(`${letraDo(numero, total)}... ${numero}`);
+          const letra = letraDo(numero, total);
+          somRevelar('BINGO'.indexOf(letra));
+          if (narrarBolas) narrar(`${letra}... ${numero}`, 480);
           setCena({
             fase: { tipo: 'destaque', numero, duranteMs: cena.destaqueMs, doCopinho: true },
             ate: cena.ate + cena.destaqueMs,
@@ -151,10 +152,16 @@ export function TelaSorteio({ slug, nome }: { slug: string; nome: string }) {
         } else if (fase.tipo === 'destaque') {
           setCena({ fase: { tipo: 'indo', numero: fase.numero }, ate: performance.now() + IDA_MS, destaqueMs: 0 });
           void recarregar();
-        } else setCena(PARADO);
+        } else {
+          somPouso();
+          setCena(PARADO);
+        }
       }, falta),
     ];
-    if (fase.tipo === 'girando') timers.push(setTimeout(somQueda, Math.max(0, falta - QUEDA_MS + BATIDA_MS)));
+    if (fase.tipo === 'girando') {
+      timers.push(setTimeout(somPortinhola, Math.max(0, falta - QUEDA_MS)));
+      timers.push(setTimeout(somQueda, Math.max(0, falta - QUEDA_MS + BATIDA_MS)));
+    }
     return () => timers.forEach(clearTimeout);
   }, [cena, fase, narrarBolas, total, recarregar]);
 
@@ -178,7 +185,6 @@ export function TelaSorteio({ slug, nome }: { slug: string; nome: string }) {
       }
       const inicio = performance.now();
       revelada.current = `${evento.rodada}:${corpo.numero}`;
-      somGiro(corpo.giroMs);
       setCena({
         fase: { tipo: 'girando', sorteio: { numero: corpo.numero, inicio, giroMs: corpo.giroMs, velocidade: evento.velocidadeGiro } },
         ate: inicio + corpo.giroMs + QUEDA_MS,
@@ -251,6 +257,7 @@ export function TelaSorteio({ slug, nome }: { slug: string; nome: string }) {
   }, [dados, faseTipo]);
 
   const comecarSorteio = useCallback(() => {
+    prepararSons('globo');
     setAbertura(false);
     setRetomadoEm(Date.now() + offset.current);
   }, []);
@@ -385,7 +392,7 @@ export function TelaSorteio({ slug, nome }: { slug: string; nome: string }) {
       )}
 
       <div className="relative min-h-0 flex-1 px-[2vw] pt-2">
-        {dados && <PalcoGlobo numeros={noGlobo} total={total} fase={fase} destino={destino} />}
+        {dados && <PalcoGlobo numeros={noGlobo} total={total} fase={fase} destino={destino} aoGirar={somDoGlobo} />}
 
         {evento?.encerrado && fase.tipo === 'parado' && (
           <p className="absolute top-1/2 left-[4vw] max-w-[18vw] -translate-y-1/2 text-[clamp(1.4rem,2.6vw,3.2rem)] leading-tight font-black">

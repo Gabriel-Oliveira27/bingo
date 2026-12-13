@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { type AcaoRodada, CONFIRMAR } from '@/components/acoes-rodada';
 import { Icone, type NomeIcone } from '@/components/icones';
+import { ControleVolume } from '@/components/volume';
 import type { EstadoEvento } from '@/server/eventos';
 
 type Props = {
@@ -34,16 +35,19 @@ export function MenuTelao({ evento, aberto, aoAbrir, podeConferir, aoConferir, a
       if (e.key !== 'Escape') return;
       e.stopPropagation();
       aoAbrir(false);
-      botao.current?.focus();
     };
     const fora = (e: PointerEvent) => {
       if (!caixa.current?.contains(e.target as Node)) aoAbrir(false);
     };
     window.addEventListener('keydown', tecla, true);
     window.addEventListener('pointerdown', fora);
+    const b = botao.current;
     return () => {
       window.removeEventListener('keydown', tecla, true);
       window.removeEventListener('pointerdown', fora);
+      // Sem foco no botão: o próximo Espaço tem que sortear, não reabrir o menu. O Tab continua daqui.
+      b?.focus();
+      b?.blur();
     };
   }, [aberto, aoAbrir]);
 
@@ -108,6 +112,8 @@ export function MenuTelao({ evento, aberto, aoAbrir, podeConferir, aoConferir, a
             </div>
           ) : (
             <>
+              <ControleVolume className="px-3 pt-2 pb-2.5" />
+              <div className="mb-1.5 border-t-2 border-azul-claro" />
               {item('telaCheia', document.fullscreenElement ? 'Sair da tela cheia' : 'Tela cheia', () => {
                 if (document.fullscreenElement) void document.exitFullscreen();
                 else void document.documentElement.requestFullscreen?.().catch(() => {});

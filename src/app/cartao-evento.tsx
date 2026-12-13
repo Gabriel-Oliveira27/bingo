@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Icone, type NomeIcone } from '@/components/icones';
 import { NOME_PADRAO } from '@/domain/bingo';
 import { NOME_ETAPA, type Etapa } from '@/domain/jogo';
@@ -21,7 +21,6 @@ function proximoPasso(e: EventoResumo): Tela {
   if (e.etapa === 'encerrado') return 'central';
   if (e.etapa === 'pronto' || e.etapa === 'sorteando') return 'sorteio';
   if (e.etapa === 'distribuindo') return 'cartelas';
-  if (e.novo) return 'configurar';
   return e.modo === 'impressa' ? 'sorteio' : 'cartelas';
 }
 
@@ -47,7 +46,21 @@ function detalhe(e: EventoResumo) {
   return partes.join(', ');
 }
 
-export function CartaoEvento({ evento: e, aoMudar }: { evento: EventoResumo; aoMudar: () => void }) {
+type Props = {
+  evento: EventoResumo;
+  /** Acabou de sair do presente: aparece com uma animação e recebe o foco. */
+  recem?: boolean;
+  aoMudar: () => void;
+};
+
+export function CartaoEvento({ evento: e, recem = false, aoMudar }: Props) {
+  const titulo = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (!recem) return;
+    titulo.current?.focus({ preventScroll: true });
+    // O cartão aberto é mais alto que o presente: garante que o começo dele fique à vista.
+    titulo.current?.closest('li')?.scrollIntoView({ block: 'nearest' });
+  }, [recem]);
   const [modo, setModo] = useState<'nada' | 'renomear' | 'excluir'>('nada');
   const [nome, setNome] = useState(e.nome);
   const [erro, setErro] = useState<string | null>(null);
@@ -82,7 +95,7 @@ export function CartaoEvento({ evento: e, aoMudar }: { evento: EventoResumo; aoM
   const botaoIcone = 'grid size-9 flex-none place-items-center rounded-[10px] text-azul hover:bg-azul-claro';
 
   return (
-    <li className="flex flex-col rounded-[24px] border-2 border-azul-claro bg-white p-5">
+    <li className={`@container flex scroll-my-4 flex-col rounded-[24px] border-2 border-azul-claro bg-white p-5 ${recem ? 'surgir' : ''}`}>
       {modo === 'renomear' ? (
         <form
           className="grid gap-2"
@@ -117,13 +130,15 @@ export function CartaoEvento({ evento: e, aoMudar }: { evento: EventoResumo; aoM
       ) : (
         <div className="flex items-start gap-2">
           <div className="min-w-0 flex-1">
-            <h2 className="flex items-center gap-2.5 text-xl leading-tight font-extrabold text-azul">
-              <span className="min-w-0 break-words">{e.nome}</span>
-              {e.novo && <SeloNovo />}
+            <h2 ref={titulo} tabIndex={-1} className="text-xl leading-tight font-extrabold break-words text-azul">
+              {e.nome}
             </h2>
             <p className="mt-1.5 flex items-center gap-2 text-sm font-bold">
-              <span className={`size-2.5 flex-none rounded-full ${COR_ETAPA[e.etapa]}`} aria-hidden />
-              {NOME_ETAPA[e.etapa]}
+              {e.etapa === 'nao-iniciado' && <SeloNovo />}
+              <span className="flex items-center gap-2 whitespace-nowrap">
+                <span className={`size-2.5 flex-none rounded-full ${COR_ETAPA[e.etapa]}`} aria-hidden />
+                {NOME_ETAPA[e.etapa]}
+              </span>
             </p>
           </div>
           <button type="button" aria-label={`Renomear ${e.nome}`} title="Renomear" className={botaoIcone} onClick={() => trocar('renomear')}>
@@ -166,14 +181,14 @@ export function CartaoEvento({ evento: e, aoMudar }: { evento: EventoResumo; aoM
           <p className="mt-3 mb-4 text-sm text-tinta/80">
             {e.totalBolas} bolas, {detalhe(e)}. Vale {e.padroes.map((p) => NOME_PADRAO[p].toLowerCase()).join(', ')}.
           </p>
-          <nav aria-label={`Telas de ${e.nome}`} className="mt-auto grid grid-cols-2 gap-2">
+          <nav aria-label={`Telas de ${e.nome}`} className="mt-auto grid gap-2 @min-[26rem]:grid-cols-2">
             {ABAS.filter((a) => a.tela !== 'cartelas' || e.modo === 'celular').map((a) => (
               <Link
                 key={a.tela}
                 href={`/eventos/${e.slug}/${a.tela}`}
                 className={`flex items-center gap-3 rounded-[10px] px-3.5 py-3 text-sm leading-tight font-bold ${
                   a.tela === proximo ? 'botao-vermelho' : 'botao-claro'
-                } ${e.modo === 'impressa' && a.tela === 'central' ? 'col-span-2' : ''}`}
+                } ${e.modo === 'impressa' && a.tela === 'central' ? '@min-[26rem]:col-span-2' : ''}`}
               >
                 <Icone nome={a.icone} className="size-5.5" />
                 {a.rotulo}

@@ -197,7 +197,7 @@ type Passo = { c: ConfigJogo; mudar: (m: Partial<ConfigJogo>) => void; titulo: R
 
 function Titulo({ ref, children }: { ref: Passo['titulo']; children: React.ReactNode }) {
   return (
-    <h1 ref={ref} tabIndex={-1} className="text-3xl font-extrabold text-azul outline-none">
+    <h1 ref={ref} tabIndex={-1} className="text-3xl font-extrabold text-azul">
       {children}
     </h1>
   );

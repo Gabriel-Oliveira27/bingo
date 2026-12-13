@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Icone } from '@/components/icones';
 import { useNomes } from '@/components/nomes';
 import { PainelNumeros } from '@/components/painel-numeros';
-import { liberarAudio, somVitoria } from '@/components/sons';
+import { liberarAudio, somGanhou } from '@/components/sons';
 import { useConsulta } from '@/components/use-consulta';
 import { NOME_PADRAO } from '@/domain/bingo';
 import type { EstadoEvento } from '@/server/eventos';
@@ -41,7 +41,7 @@ export function TelaCentral({ slug }: { slug: string }) {
       vistos.current = new Set(agora.map((j) => chave(j.id)));
       return;
     }
-    if (agora.some((j) => !vistos.current!.has(chave(j.id)))) somVitoria();
+    if (agora.some((j) => !vistos.current!.has(chave(j.id)))) somGanhou();
     agora.forEach((j) => vistos.current!.add(chave(j.id)));
   }, [dados]);
 

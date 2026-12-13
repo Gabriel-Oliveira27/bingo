@@ -19,6 +19,7 @@ const DESENHOS = {
   direita: 'M5 12h14M13 6l6 6-6 6',
   esquerda: 'M19 12H5M11 6l-6 6 6 6',
   som: 'M4 9.5v5h3.5L12 19V5L7.5 9.5zM15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11',
+  mudo: 'M4 9.5v5h3.5L12 19V5L7.5 9.5zM16 9.5l5 5M21 9.5l-5 5',
   relogio: 'M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 7.5V12l3 2',
   jogar: 'M7 4.5v15l12-7.5z',
   pausa: 'M8 5v14M16 5v14',

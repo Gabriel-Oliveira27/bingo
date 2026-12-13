@@ -4,7 +4,7 @@ import { usuarioDaApi } from '@/server/sessao';
 
 export const dynamic = 'force-dynamic';
 
-/** POST /api/eventos/:slug/acao { acao }: nova rodada, revisão, inscrições, encerrar. */
+/** POST /api/eventos/:slug/acao { acao }: abrir o presente, nova rodada, revisão, inscrições, encerrar. */
 export async function POST(req: Request, { params }: { params: Promise<{ slug: string }> }) {
   const u = await usuarioDaApi();
   if (u instanceof NextResponse) return u;
