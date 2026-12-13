@@ -28,6 +28,7 @@ login o sistema pede uma senha nova; depois disso a provisória não vale mais e
 | `/eventos/:slug/sorteio`    | Telão: só o globo, a bola da vez e o histórico. Mouse parado esconde o menu "⋯".                      |
 | `/eventos/:slug/central`    | Andamento, quanto falta para o BINGO, chance na próxima bola, cartelas e comandos da rodada.         |
 | `/jogar/:slug`              | O jogador põe o nome, recebe uma cartela única e marca no celular.                                   |
+| `/jogos/:jogo`              | Jogos de passar o tempo: `campo-minado`, `paciencia` e `casa-cheia`.                                 |
 
 ### Caminho de um evento
 
@@ -66,6 +67,17 @@ sorteio para e mostra todas as bolas que saíram, para conferir no olho. Dali, o
 Na central e na lista de cartelas os nomes ficam desligados: aparece "Cartela 12". O botão "Mostrar nomes" liga, só
 naquele navegador e até fechar a aba. No BINGO, o telão mostra o nome de quem ganhou.
 
+### Jogos de passar o tempo
+
+Ficam na tela inicial, com o mesmo login. Rodam inteiros no navegador, sem tocar no banco, e funcionam no modo sem
+internet. A partida da paciência e a da casa cheia continuam de onde pararam; os recordes ficam guardados em cada aparelho.
+
+- **Campo minado:** enfeites de vidro escondidos na neve. A primeira casa nunca quebra. Botão direito, F ou segurar o dedo
+  põe a bandeira. No celular em pé os campos são mais estreitos e têm recorde próprio.
+- **Paciência:** compra de uma ou de três. Clicar leva a carta para o melhor lugar; também dá para arrastar. C compra, Z
+  desfaz (até um "Novo jogo" sem querer), H dá uma dica, e 1 a 7 levam a carta escolhida para a coluna.
+- **Casa cheia:** um 2048 com os produtos da loja, do ventilador até a casa pronta. Setas, WASD ou deslizar o dedo.
+
 ## Quem decide é o servidor
 
 - Ganhar é calculado pelas bolas sorteadas, não pelas marcações: quem esqueceu de marcar ganha do mesmo jeito.
@@ -89,6 +101,9 @@ naquele navegador e até fechar a aba. No BINGO, o telão mostra o nome de quem 
 
 - `src/domain/`: regras puras (cartela, sorteio, formas de ganhar, estatísticas), testadas em `src/domain/__tests__`.
 - `src/domain/jogo.ts`: modos, limites, teclas e etapas de um evento.
+- `src/domain/jogos/`: as regras dos jogos de passar o tempo. As telas ficam em `src/app/jogos/`.
+- `src/components/titulo.tsx`: os títulos desses jogos na letra do logotipo (Rimouski). A licença gratuita só permite imagens
+  prontas: não embuta a fonte no site nem ponha o arquivo dela no repositório.
 - `src/server/`: banco (`db/schema.ts`), sessões e senhas, limites de tentativa, eventos e jogador.
 - `src/app/api/*`: rotas finas sobre `src/server`.
 - `src/components/cartela.tsx`: a cartela desenhada igual ao PDF (medidas em `cqw`, escala em qualquer tela).

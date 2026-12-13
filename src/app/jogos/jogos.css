@@ -1,0 +1,630 @@
+/*
+ * Os jogos de passar o tempo. O palco é sempre o azul da Zenir; o que muda é o material de cada jogo: a neve, as cartas
+ * e a casa. As animações respondem a uma jogada, e quem pediu menos movimento vê tudo parado (regra em animacoes.css).
+ */
+@layer components {
+  .pagina-jogo {
+    display: flex;
+    flex-direction: column;
+    /* Altura certa, e não só mínima: sem ela o 100cqh dos palcos vale zero. A partida inteira cabe na janela. */
+    height: max(100dvh, 34rem);
+    background: var(--color-azul);
+    color: #fff;
+  }
+  /* Puxar a tela para baixo no meio de uma jogada não pode recarregar a página. */
+  html:has(.pagina-jogo) {
+    overscroll-behavior-y: contain;
+  }
+  /* Só o campo minado em pé, no celular, passa da altura da tela e rola. */
+  .pagina-jogo:has(.campo-palco[data-em-pe='true']) {
+    height: auto;
+    min-height: 100dvh;
+  }
+
+  /* Desligado sobre o azul: apaga, em vez de virar o botão mais claro da tela. */
+  .pagina-jogo .botao-vidro:disabled {
+    background: rgb(255 255 255 / 0.07) !important;
+    color: rgb(255 255 255 / 0.45) !important;
+  }
+
+  /* Ajuda de mouse e teclado ou de toque, conforme o aparelho. */
+  .so-toque {
+    display: none;
+  }
+  @media (hover: none) and (pointer: coarse) {
+    .so-toque {
+      display: revert;
+    }
+    .so-mouse {
+      display: none;
+    }
+  }
+
+  /* Escolha de poucas opções lado a lado, sobre o azul. */
+  .trilho {
+    display: flex;
+    border-radius: 10px;
+    background: rgb(255 255 255 / 0.14);
+    padding: 3px;
+    font-weight: 800;
+  }
+  .trilho.so-toque {
+    display: none;
+  }
+  @media (hover: none) and (pointer: coarse) {
+    .trilho.so-toque {
+      display: flex;
+    }
+  }
+  .trilho > label {
+    cursor: pointer;
+    border-radius: 8px;
+    padding: 0.45rem 0.8rem;
+    white-space: nowrap;
+  }
+  .trilho > label:hover {
+    background: rgb(255 255 255 / 0.14);
+  }
+  .trilho > label:has(:checked) {
+    background: #fff;
+    color: var(--color-azul);
+  }
+  .trilho > label:has(:focus-visible) {
+    outline: 3px solid #fff;
+    outline-offset: 2px;
+  }
+
+  /* ───────────────────────── Campo minado ─────────────────────────
+   * A neve cobre o chão azul como um manto só: sem espaço entre as casas, com os cantos redondos onde ela acaba.
+   */
+  .campo-palco {
+    flex: 1;
+    min-height: 0;
+    container-type: size;
+    display: grid;
+    place-items: center;
+  }
+  /* No celular em pé o campo usa a largura toda e a página rola. */
+  .campo-palco[data-em-pe='true'] {
+    flex: none;
+    container-type: inline-size;
+  }
+  .nevada {
+    --lado: min(3.9rem, calc((100cqw - 1.2rem) / var(--colunas)), calc((100cqh - 1.2rem) / var(--linhas)));
+    display: grid;
+    grid-template-columns: repeat(var(--colunas), var(--lado));
+    grid-auto-rows: var(--lado);
+    padding: 0.6rem;
+    border-radius: 16px;
+    background: #231b63;
+    font-size: var(--lado);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: manipulation;
+  }
+  .campo-palco[data-em-pe='true'] .nevada {
+    --lado: min(3.9rem, calc((100cqw - 1.2rem) / var(--colunas)));
+  }
+  .casinha {
+    --raio: 0.34em;
+    position: relative;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    cursor: default;
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* O risco fininho separa as casas sem cortar o chão em azulejos. */
+  .casinha[data-neve='false'] {
+    box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.07);
+  }
+  .casinha[data-neve='true'] {
+    background: #fff;
+    box-shadow: inset 0 0 0 0.5px #d6d2ee;
+    cursor: pointer;
+  }
+  .casinha[data-neve='true'][data-beira='true'] {
+    box-shadow:
+      inset 0 0 0 0.5px #d6d2ee,
+      inset 0 -0.13em 0 #bdb7e0;
+  }
+  /* No toque, o hover ficaria preso na última casa. */
+  @media (hover: hover) {
+    .nevada[data-fim='false'] .casinha[data-neve='true']:hover {
+      background: var(--color-rosa);
+    }
+  }
+  .nevada[data-fim='false'] .casinha[data-neve='true']:active {
+    background: var(--color-rosa-borda);
+  }
+  .nevada[data-fim='true'] .casinha {
+    cursor: default;
+  }
+  .casinha:focus-visible {
+    z-index: 1;
+    outline: 3px solid var(--color-ouro);
+    outline-offset: -3px;
+  }
+  .casinha > span {
+    font-size: 0.54em;
+    font-weight: 900;
+    line-height: 1;
+  }
+  /* Cada número tem a sua cor, todas com bom contraste no chão azul-escuro. */
+  .casinha[data-n='1'] {
+    color: #fff;
+  }
+  .casinha[data-n='2'] {
+    color: #ffd24a;
+  }
+  .casinha[data-n='3'] {
+    color: #ff8b90;
+  }
+  .casinha[data-n='4'] {
+    color: #7fe3c4;
+  }
+  .casinha[data-n='5'] {
+    color: #ffa45c;
+  }
+  .casinha[data-n='6'] {
+    color: #8fd0ff;
+  }
+  .casinha[data-n='7'] {
+    color: #e0b0ff;
+  }
+  .casinha[data-n='8'] {
+    color: #c3bdea;
+  }
+  .casinha-desenho {
+    width: 0.74em;
+    height: 0.74em;
+  }
+  .casinha[data-conteudo='bandeira'] > .casinha-desenho {
+    animation: fincar 0.22s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+  }
+  .casinha-enfeite {
+    animation: achar 0.36s cubic-bezier(0.3, 1.5, 0.5, 1) var(--atraso) both;
+  }
+  .casinha[data-conteudo='quebrado'] {
+    border-radius: 0.2em;
+    background: var(--color-rosa);
+  }
+  .casinha-quebrado {
+    width: 0.9em;
+    height: 0.9em;
+    animation: quebrar 0.32s ease-out both;
+  }
+  .casinha[data-conteudo='engano'] {
+    background: var(--color-rosa-borda);
+  }
+  .casinha[data-conteudo='engano']::after {
+    content: '';
+    position: absolute;
+    width: 0.95em;
+    height: 0.1em;
+    border-radius: 1em;
+    background: var(--color-tinta);
+    rotate: -45deg;
+  }
+
+  /* ───────────────────────── Paciência ─────────────────────────
+   * A carta tem 10em de largura, e o tamanho da letra vem de --c: tudo nela escala junto, do celular ao telão.
+   */
+  .carta,
+  .vaga,
+  .monte {
+    font-size: calc(var(--c) / 10);
+    width: 10em;
+    height: 14em;
+    border-radius: 0.8em;
+  }
+  .mesa {
+    position: relative;
+    flex: 1;
+    min-height: 20rem;
+    margin-top: 0.4rem;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .mesa > * {
+    position: absolute;
+    top: 0;
+    left: 0;
+  }
+  .carta {
+    display: block;
+    padding: 0;
+    text-align: left;
+    cursor: default;
+    /* O mesmo tempo de MOVER_MS em tela-paciencia.tsx. */
+    transition: transform 0.26s cubic-bezier(0.25, 0.9, 0.35, 1);
+    -webkit-tap-highlight-color: transparent;
+  }
+  .carta[data-solta='true'] {
+    cursor: grab;
+  }
+  .carta[data-arrastando='true'] {
+    cursor: grabbing;
+  }
+  .carta-giro {
+    position: absolute;
+    inset: 0;
+    transform-style: preserve-3d;
+    transition: transform 0.26s ease-in-out;
+  }
+  .mesa .carta[data-aberta='false'] .carta-giro {
+    transform: rotateY(180deg);
+  }
+  .carta-frente,
+  .carta-verso {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border-radius: 0.8em;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    box-shadow: 0 0 0 1px rgb(31 25 96 / 0.35);
+  }
+  .carta[data-arrastando='true'] .carta-frente {
+    box-shadow:
+      0 0 0 1px rgb(31 25 96 / 0.35),
+      0 1.2em 2em -0.4em rgb(10 6 50 / 0.6);
+  }
+  .carta-frente {
+    background: #fff;
+    color: var(--color-tinta);
+  }
+  .carta-frente[data-vermelha='true'] {
+    color: var(--color-vermelho);
+  }
+  .carta-canto {
+    position: absolute;
+    top: 0.75em;
+    left: 0.75em;
+    display: flex;
+    align-items: center;
+    gap: 0.45em;
+    height: 3.1em;
+  }
+  .carta-canto > b {
+    font-size: 3.3em;
+    font-weight: 900;
+    line-height: 1;
+    letter-spacing: -0.06em;
+  }
+  .carta-canto-naipe {
+    width: 2.4em;
+    height: 2.4em;
+  }
+  .carta-naipe,
+  .carta-as,
+  .carta-figura {
+    position: absolute;
+    right: 0.9em;
+    bottom: 0.9em;
+    width: 5.6em;
+    height: 5.6em;
+  }
+  .carta-as {
+    width: 7.4em;
+    height: 7.4em;
+  }
+  .carta-figura {
+    right: 0.7em;
+    bottom: 0.7em;
+    width: 8em;
+    height: 8em;
+  }
+  /* Papel de presente: o listrado da fita, em dois vermelhos, com a margem branca do baralho. */
+  .carta-verso {
+    display: grid;
+    place-items: center;
+    border: 0.55em solid #fff;
+    background: repeating-linear-gradient(-45deg, var(--color-vermelho) 0 0.9em, #c40410 0.9em 1.8em);
+  }
+  .mesa .carta-verso {
+    transform: rotateY(180deg);
+  }
+  .carta-verso > img {
+    box-sizing: content-box;
+    width: 5.6em;
+    height: auto;
+    border-radius: 50%;
+    background: #fff;
+    padding: 0.5em 0.6em;
+  }
+  .carta:focus-visible {
+    outline: none;
+  }
+  .carta:focus-visible .carta-frente {
+    box-shadow:
+      0 0 0 1px rgb(31 25 96 / 0.35),
+      0 0 0 4px var(--color-ouro);
+  }
+  .vaga {
+    display: grid;
+    place-items: center;
+    box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.28);
+    color: rgb(255 255 255 / 0.28);
+  }
+  .vaga-naipe {
+    width: 5em;
+    height: 5em;
+  }
+  .vaga-voltar {
+    width: 4.5em;
+    height: 4.5em;
+    color: rgb(255 255 255 / 0.8);
+  }
+  .monte {
+    z-index: 60;
+    cursor: pointer;
+  }
+  .monte:disabled {
+    cursor: default;
+  }
+  .monte:focus-visible {
+    outline: 4px solid var(--color-ouro);
+    outline-offset: 2px;
+  }
+  /* A dica: anel dourado na carta e no lugar para onde ela vai. */
+  .carta[data-pista='true'] .carta-frente,
+  .vaga[data-pista='true'],
+  .monte[data-pista='true'] {
+    animation: pista 0.8s ease-in-out 3;
+  }
+
+  /* ───────────────────────── Casa cheia ─────────────────────────
+   * O tabuleiro é uma casa vista de frente: paredes brancas, dezesseis janelas escuras que acendem com cada produto.
+   */
+  .casa-palco {
+    flex: 1;
+    min-height: 17rem;
+    container-type: size;
+    display: grid;
+    place-items: center;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .casa {
+    --lado: min(94cqw, calc(100cqh / 1.270), 44rem);
+    width: var(--lado);
+  }
+  /* Celular deitado: a página é mais alta que a tela e rola pelos lados da casa e pelo fundo da mesa. */
+  @media (max-height: 33rem) {
+    .casa-palco,
+    .mesa {
+      touch-action: pan-y;
+    }
+    .casa,
+    .carta {
+      touch-action: none;
+    }
+  }
+  .casa-telhado {
+    display: block;
+    width: 108%;
+    margin-inline: -4%;
+    margin-bottom: -0.5%;
+    overflow: visible;
+  }
+  .casa-paredes {
+    border-radius: 0 0 14px 14px;
+    background: #fff;
+    padding: 1.2%;
+  }
+  .casa-quartos {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    aspect-ratio: 1;
+  }
+  .casa-quarto {
+    margin: 5%;
+    border-radius: 10px;
+    background: #231b63;
+  }
+  .peca {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 25%;
+    height: 25%;
+    container-type: inline-size;
+    transition: transform 0.12s ease-out;
+  }
+  .peca[data-sai='true'] {
+    animation: sumir 0.01s linear 0.12s forwards;
+  }
+  .peca-miolo {
+    position: absolute;
+    inset: 4.5%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2cqw;
+    border-radius: 10px;
+    background: var(--fundo);
+    color: var(--color-tinta);
+  }
+  .peca-miolo[data-nova='sorteada'] {
+    animation: chegar 0.16s ease-out 0.1s both;
+  }
+  .peca-miolo[data-nova='junta'] {
+    animation: crescer 0.22s cubic-bezier(0.3, 1.4, 0.5, 1) 0.1s both;
+  }
+  .peca-desenho {
+    width: 60cqw;
+    height: 60cqw;
+  }
+  .peca-nome {
+    font-size: 10cqw;
+    font-weight: 800;
+    line-height: 1;
+    white-space: nowrap;
+  }
+  /* Peça pequena, no celular: o nome ficaria ilegível, então o desenho ocupa tudo. O nome está na vitrine. */
+  @container (max-width: 6.5rem) {
+    .peca-nome {
+      display: none;
+    }
+    .peca-desenho {
+      width: 74cqw;
+      height: 74cqw;
+    }
+  }
+  .peca-miolo[data-nivel='1'] {
+    --fundo: #dedbf3;
+  }
+  .peca-miolo[data-nivel='2'] {
+    --fundo: #fbd5d7;
+  }
+  .peca-miolo[data-nivel='3'] {
+    --fundo: #ffedb3;
+  }
+  .peca-miolo[data-nivel='4'] {
+    --fundo: #bfb9e8;
+  }
+  .peca-miolo[data-nivel='5'] {
+    --fundo: #f9adb1;
+  }
+  .peca-miolo[data-nivel='6'] {
+    --fundo: #ffd75e;
+  }
+  .peca-miolo[data-nivel='7'] {
+    --fundo: #cfe8ff;
+  }
+  .peca-miolo[data-nivel='8'] {
+    --fundo: #f2b705;
+  }
+  .peca-miolo[data-nivel='9'] {
+    --fundo: #a29ae0;
+  }
+  .peca-miolo[data-nivel='10'] {
+    --fundo: #b9ecd6;
+    box-shadow: inset 0 0 0 3cqw var(--color-ouro);
+  }
+  .peca-miolo[data-nivel='11'] {
+    --fundo: #fff;
+    box-shadow: inset 0 0 0 3cqw var(--color-vermelho);
+  }
+  .casa[data-acabou='true'] .peca-miolo {
+    filter: grayscale(0.55);
+    transition: filter 0.6s ease 0.2s;
+  }
+
+  .vitrine {
+    display: flex;
+    justify-content: center;
+    gap: clamp(0.15rem, 1vw, 0.8rem);
+  }
+  .vitrine > li {
+    flex: 0 1 2.9rem;
+    border-radius: 9px;
+    padding: 0.2rem;
+  }
+  .vitrine > li[data-tem='false'] svg {
+    filter: brightness(0) invert(1);
+    opacity: 0.3;
+  }
+  .vitrine > li[data-tem='true'] {
+    background: rgb(255 255 255 / 0.9);
+  }
+  .vitrine > li[aria-current] {
+    background: #fff;
+    box-shadow: 0 0 0 3px var(--color-ouro);
+  }
+
+  /* ───────────────────────── Capas na tela inicial ───────────────────────── */
+  .capa {
+    position: relative;
+    flex: none;
+    width: 6.4rem;
+    height: 5rem;
+  }
+  .capa-campo {
+    display: grid;
+    grid-template-columns: repeat(3, 1.67rem);
+    grid-auto-rows: 1.67rem;
+    justify-content: center;
+    font-size: 1.67rem;
+  }
+  .capa-campo > .casinha {
+    cursor: inherit;
+  }
+  .capa-cartas > .carta {
+    --c: 2.95rem;
+    position: absolute;
+    top: 0.5rem;
+    left: 1.7rem;
+    cursor: inherit;
+    transform-origin: 50% 120%;
+  }
+  .capa-casa {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.25rem;
+    width: 5.2rem;
+    margin-inline: 0.6rem;
+  }
+  .capa-casa > span {
+    display: grid;
+    place-items: center;
+    border-radius: 7px;
+    background: var(--fundo);
+  }
+}
+
+@keyframes fincar {
+  from {
+    transform: translateY(-45%) scale(1.15);
+    opacity: 0;
+  }
+}
+@keyframes achar {
+  from {
+    transform: scale(0);
+  }
+}
+@keyframes quebrar {
+  from {
+    transform: scale(0.5);
+  }
+  60% {
+    transform: scale(1.18);
+  }
+}
+@keyframes pista {
+  50% {
+    box-shadow:
+      0 0 0 1px rgb(31 25 96 / 0.35),
+      0 0 0 5px var(--color-ouro);
+  }
+}
+@keyframes sumir {
+  to {
+    visibility: hidden;
+  }
+}
+@keyframes chegar {
+  from {
+    transform: scale(0.3);
+    opacity: 0;
+  }
+}
+@keyframes crescer {
+  0% {
+    transform: scale(0.7);
+    opacity: 0;
+  }
+  1% {
+    opacity: 1;
+  }
+  55% {
+    transform: scale(1.1);
+  }
+}
