@@ -48,7 +48,7 @@ login o sistema pede uma senha nova; depois disso a provisória não vale mais e
 | O que se ganha      | Opcional, um texto por prêmio ("Fogão 4 bocas"). Dá para corrigir no meio da rodada.                      |
 | Globo               | Velocidade (calma, normal, rápida), tempo de giro (2 a 10 s), bola em destaque (0,5 a 10 s).              |
 | Narração            | Uma voz fala a letra e o número. Começa desligada.                                                        |
-| Volume              | No menu "⋯" do telão ou no ícone de som do topo. Fica guardado em cada aparelho.                          |
+| Sons                | Volume e som do giro (liga ou desliga), no menu "⋯" do telão ou no ícone do topo. Guardados no aparelho.  |
 | Sugestão de revisão | Aviso no canto do telão quando 2 ou 3 pessoas que estão jogando têm números sorteados sem marcar.         |
 | Automático          | Uma bola a cada 1 ou 2 minutos.                                                                           |
 | Teclas              | Sortear (espaço) e ligar ou pausar o automático (A). Page Down, dos passadores de slides, sempre sorteia. |
@@ -177,8 +177,10 @@ No fim da partida, ganhando ou perdendo, um aviso mostra a pontuação, o record
 - `src/components/globo.tsx`: o desenho em canvas. `palco-globo.tsx` junta o globo, a bola em destaque e os sons.
 - `offline/` e `scripts/copiar-banco.mjs`: o modo sem internet.
 - `server.mjs`: o servidor (Next por trás de um http que usa o IP real da conexão).
-- `src/components/timbres.ts`: os sons, sintetizados com Web Audio. No giro, cada batida vem de um choque da física.
-  `sons.ts` toca na hora certa, narra as bolas e guarda o volume escolhido no aparelho.
+- `src/components/timbres.ts`: os sons, sintetizados com Web Audio. Só o giro do globo é uma gravação, que acompanha a
+  velocidade da gaiola. `sons.ts` toca na hora certa, narra as bolas e guarda as escolhas de som no aparelho.
+- `public/sons/globo-girando.mp3`: trecho de ["Bingo Spinner"](https://freesound.org/s/634197/), de deltaknightone, em CC0
+  (uso livre, sem exigir crédito).
 
 ## Rodar
 

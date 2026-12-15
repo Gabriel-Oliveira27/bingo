@@ -24,11 +24,6 @@ export type Bola3D = {
   qw: number;
 };
 
-/** Uma batida que dá para ouvir: força (velocidade do choque), onde foi (x) e se foi no arame ou em outra bola. */
-export type Choque = { v: number; x: number; arame: boolean };
-/** Abaixo disto a batida não se ouve (bolas só encostadas umas nas outras). */
-export const CHOQUE_MINIMO = 0.9;
-
 export const GRAVIDADE = 22;
 export const GIRO_PARADO = 0.45; // rad/s: entre os sorteios o globo continua girando devagar
 /** Giro do sorteio (rad/s). Acima de √GRAVIDADE ≈ 4,7 as bolas colariam na parede. */
@@ -100,11 +95,8 @@ export function empilhar(numeros: number[], r: number): Bola3D[] {
   return embaralhar(numeros).map((n, i) => novaBola(n, ...pos[i]));
 }
 
-/**
- * Um passo da física, com a gaiola girando a `giro` rad/s em torno do eixo X. As batidas que dariam para ouvir entram em
- * `choques`, se a lista for passada.
- */
-export function passo(bolas: Bola3D[], r: number, giro: number, dt: number, sorte: () => number = Math.random, choques?: Choque[]) {
+/** Um passo da física, com a gaiola girando a `giro` rad/s em torno do eixo X. */
+export function passo(bolas: Bola3D[], r: number, giro: number, dt: number, sorte: () => number = Math.random) {
   const w = Math.min(giro, ARRASTE_MAX);
   const arrasto = 1 - ARRASTO_AR * dt;
   const lim = PAREDE - r;
@@ -175,7 +167,6 @@ export function passo(bolas: Bola3D[], r: number, giro: number, dt: number, sort
       b.wz += gz;
 
       if (vn >= 0) continue;
-      if (choques && vn < -CHOQUE_MINIMO) choques.push({ v: -vn, x: a.x, arame: false });
       const jn = (-(1 + VOLTA_BOLAS) * vn) / 2;
       a.vx -= jn * nx;
       a.vy -= jn * ny;
@@ -227,7 +218,6 @@ export function passo(bolas: Bola3D[], r: number, giro: number, dt: number, sort
       b.wz += g * (nx * ey - ny * ex);
 
       if (vn > 0) {
-        if (choques && vn > CHOQUE_MINIMO) choques.push({ v: vn, x: b.x, arame: true });
         const jn = (1 + VOLTA_PAREDE) * vn;
         rx -= jn * nx;
         ry -= jn * ny;

@@ -2,13 +2,15 @@
 
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { Icone } from './icones';
-import { assinarVolume, liberarAudio, mudarVolume, somRevelar, VOLUME_PADRAO, volumeAtual } from './sons';
+import { Interruptor } from './interruptor';
+import { assinarSons, liberarAudio, ligarSomDoGiro, mudarVolume, somDoGiroLigado, somRevelar, VOLUME_PADRAO, volumeAtual } from './sons';
 
-const useVolume = () => useSyncExternalStore(assinarVolume, volumeAtual, () => VOLUME_PADRAO);
+const useVolume = () => useSyncExternalStore(assinarSons, volumeAtual, () => VOLUME_PADRAO);
 
-/** Volume dos sons e da narração neste aparelho. Ao soltar, toca um sino para a pessoa ouvir como ficou. */
+/** Volume dos sons e da narração, e o som do giro, neste aparelho. Cada mudança toca uma amostra. */
 export function ControleVolume({ className = '' }: { className?: string }) {
   const volume = useVolume();
+  const giro = useSyncExternalStore(assinarSons, somDoGiroLigado, () => true);
   const id = useId();
   const provar = () => {
     liberarAudio();
@@ -36,6 +38,10 @@ export function ControleVolume({ className = '' }: { className?: string }) {
         className="mt-2 w-full accent-vermelho"
         aria-valuetext={volume > 0 ? `${Math.round(volume * 100)} por cento` : 'mudo'}
       />
+      <div className="mt-2 flex items-center justify-between gap-3">
+        <span className="font-bold">Som do giro</span>
+        <Interruptor ligado={giro} aoMudar={ligarSomDoGiro} rotulo="Som do giro do globo" />
+      </div>
     </div>
   );
 }
@@ -72,8 +78,8 @@ export function BotaoVolume({ className = '' }: { className?: string }) {
       <button
         ref={botao}
         type="button"
-        aria-label="Volume dos sons"
-        title="Volume dos sons"
+        aria-label="Sons"
+        title="Sons"
         aria-expanded={aberto}
         onClick={() => setAberto(!aberto)}
         className="grid size-7.5 place-items-center rounded-[7px] hover:bg-white/15"

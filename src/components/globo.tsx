@@ -21,7 +21,6 @@ import {
   raioDaBola,
   sorteCom,
   type Bola3D,
-  type Choque,
   type PlanoDeGiro,
 } from './globo-fisica';
 import { avancarFogo, desenharFogo, forcaDoFogo, semFogo } from './globo-fogo';
@@ -50,8 +49,8 @@ type Props = {
   sorteio: SorteioNoGlobo | null;
   /** Alguém está segurando a tecla de sortear: gira cada vez mais rápido, até pegar fogo. Sem isto, não há embalo na tela. */
   embalando?: boolean;
-  /** A cada quadro do embalo e do giro: as batidas das bolas e a velocidade da gaiola (para o som). Zero quando para. */
-  aoGirar?: (choques: Choque[], velocidade: number) => void;
+  /** A cada quadro do embalo e do giro: a velocidade da gaiola (para o som). Zero quando para. */
+  aoGirar?: (velocidade: number) => void;
 };
 
 /*
@@ -482,14 +481,13 @@ export function Globo({ ref, numeros, total, sorteio, embalando, aoGirar }: Prop
         // Giro do sorteio: passos fixos até o instante de agora, para repetir o ensaio.
         const ate = Math.min(giro.passos, Math.floor((agora - giro.inicio) / 1000 / PASSO));
         if (s.menosMovimento) giro.feitos = ate;
-        const choques: Choque[] = [];
         for (; giro.feitos < ate; giro.feitos++) {
           if (!giro.trocou && giro.feitos >= giro.passos * MOMENTO_TROCA) trocarNumero(giro, giro.daBoca);
-          passo(s.bolas, s.r, giro.plano.em(giro.feitos * PASSO).w, PASSO, giro.sorte, choques);
+          passo(s.bolas, s.r, giro.plano.em(giro.feitos * PASSO).w, PASSO, giro.sorte);
         }
         if (!s.menosMovimento) ({ ang: s.ang, w: s.w } = giro.plano.em(Math.max(0, (agora - giro.inicio) / 1000)));
         girava = true;
-        avisarGiro.current?.(choques, s.menosMovimento ? 0 : s.w);
+        avisarGiro.current?.(s.menosMovimento ? 0 : s.w);
         if (giro.feitos >= giro.passos) {
           const daBoca = naBoca(s.bolas, s.r);
           if (daBoca && daBoca.n !== giro.numero) trocarNumero(giro, s.bolas.indexOf(daBoca));
@@ -511,14 +509,13 @@ export function Globo({ ref, numeros, total, sorteio, embalando, aoGirar }: Prop
         else s.w += (alvo - s.w) * (1 - Math.exp(-ACELERACAO * dt));
         // Devagar, ela é silenciosa.
         const soa = s.w > GIRO_PARADO * 1.2;
-        const choques: Choque[] = [];
         s.sobra += dt;
         while (s.sobra >= PASSO) {
           s.sobra -= PASSO;
           s.ang += s.w * PASSO;
-          passo(s.bolas, s.r, s.w, PASSO, Math.random, soa ? choques : undefined);
+          passo(s.bolas, s.r, s.w, PASSO);
         }
-        if (soa || girava) avisarGiro.current?.(choques, soa ? s.w : 0);
+        if (soa || girava) avisarGiro.current?.(soa ? s.w : 0);
         girava = soa;
       }
 
@@ -744,7 +741,7 @@ export function Globo({ ref, numeros, total, sorteio, embalando, aoGirar }: Prop
 
     return () => {
       cancelAnimationFrame(quadro);
-      if (girava) avisarGiro.current?.([], 0);
+      if (girava) avisarGiro.current?.(0);
       obs.disconnect();
       consulta.removeEventListener('change', aoMudarMovimento);
     };
