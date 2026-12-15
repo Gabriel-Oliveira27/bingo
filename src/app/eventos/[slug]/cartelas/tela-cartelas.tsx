@@ -5,7 +5,7 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import { Icone } from '@/components/icones';
 import { MostrarNomes, useNomes } from '@/components/nomes';
 import { useConsulta } from '@/components/use-consulta';
-import { NOME_PADRAO } from '@/domain/bingo';
+import { nomesDosPremios } from '@/domain/premios';
 import type { EstadoEvento } from '@/server/eventos';
 
 type Props = { slug: string; nome: string; endereco: string; qrSvg: string; abertaNoInicio: boolean };
@@ -188,7 +188,7 @@ export function TelaCartelas({ slug, nome, endereco, qrSvg, abertaNoInicio }: Pr
               <p className="mt-0.5 text-sm text-tinta/80">
                 {jogadores.length > 0
                   ? `${presentes} com a cartela aberta no celular agora.`
-                  : evento && `${evento.totalBolas} bolas. Vale ${evento.padroes.map((p) => NOME_PADRAO[p].toLowerCase()).join(', ')}.`}
+                  : evento && `${evento.totalBolas} bolas. Prêmio para ${nomesDosPremios(evento.regras.premios)}.`}
               </p>
             </div>
             <div className="ml-auto flex flex-wrap items-center gap-x-7 gap-y-3">

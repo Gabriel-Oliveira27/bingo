@@ -1,9 +1,10 @@
 import 'server-only';
 import { randomBytes } from 'node:crypto';
 import { and, asc, count, desc, eq, isNull, sql } from 'drizzle-orm';
-import { avaliarCartela, compararPlacar, padroesValidos, semMarcar, sortearNumero, totalValido } from '@/domain/bingo';
+import { semMarcar, sortearNumero, totalValido } from '@/domain/bingo';
 import { calcularEstatisticas, numerosQueFecham } from '@/domain/estatisticas';
 import { etapaDoEvento, modoValido, problemaNaTecla, QUEDA_MS, VELOCIDADES, velocidadeValida } from '@/domain/jogo';
+import { apurarPremios, compararPlacar, gravarRegras, lerRegras, mesmosPremios, problemaNasRegras, progressoDaCartela, type Regras } from '@/domain/premios';
 import { db, schema } from './db';
 import { estaPresente } from './presenca';
 
@@ -47,7 +48,6 @@ export async function listarEventos() {
       modo: eventos.modo,
       inscricoesAbertas: eventos.inscricoesAbertas,
       totalBolas: eventos.totalBolas,
-      padroes: eventos.padroes,
       criadoEm: eventos.criadoEm,
       acessadoEm: eventos.acessadoEm,
       cartelas: count(cartelas.id),
@@ -102,13 +102,39 @@ export async function bolasDaRodada(eventoId: number, rodada: number) {
     .orderBy(asc(sorteios.ordem));
 }
 
+type Bola = Awaited<ReturnType<typeof bolasDaRodada>>[number];
+const ordemDas = (bolas: Pick<Bola, 'numero' | 'ordem'>[]) => new Map(bolas.map((b) => [b.numero, b.ordem]));
+
+/** A cartela como as regras da rodada precisam dela: os números e quantas bolas já tinham saído quando foi entregue. */
+export function naRodada(c: Pick<schema.Cartela, 'id' | 'numeros' | 'criadaEm'>, bolas: Bola[]) {
+  return { id: c.id, numeros: c.numeros, desde: bolas.filter((b) => b.liberadaEm <= c.criadaEm).length };
+}
+
+/** Para os celulares: em que bola cada prêmio saiu e para quem. Conta também a bola que ainda está a caminho. */
+async function apurarRodada(evento: schema.Evento, bolas: Bola[]) {
+  // Com cartelas de papel não há o que apurar. Sem bola também não.
+  const lista =
+    evento.modo === 'impressa' || !bolas.length
+      ? []
+      : await db
+          .select({ id: cartelas.id, nome: cartelas.nome, numeros: cartelas.numeros, criadaEm: cartelas.criadaEm })
+          .from(cartelas)
+          .where(eq(cartelas.eventoId, evento.id));
+  const premios = apurarPremios(
+    lista.map((c) => naRodada(c, bolas)),
+    ordemDas(bolas),
+    lerRegras(evento.padroes).premios,
+  );
+  return { premios, nomes: new Map(lista.map((c) => [c.id, c.nome])) };
+}
+
 /*
- * Cache curto do evento e das bolas para os celulares: 150 aparelhos consultando a cada 2 s viram uma consulta por
- * slug a cada 0,7 s. É seguro porque uma bola só vale para os jogadores pelo menos 3,4 s depois de sorteada (giro
+ * Cache curto do evento, das bolas e dos prêmios para os celulares: 150 aparelhos consultando a cada 2 s viram uma
+ * consulta por slug a cada 0,7 s. É seguro porque uma bola só vale para os jogadores pelo menos 3,4 s depois de sorteada (giro
  * mínimo de 2 s + queda de 0,9 s + destaque mínimo de 0,5 s), e o filtro "já liberada" é feito a cada pedido, nunca guardado.
  */
 const CACHE_MS = 700;
-type EventoComBolas = { evento: schema.Evento; bolas: Awaited<ReturnType<typeof bolasDaRodada>> };
+type EventoComBolas = { evento: schema.Evento; bolas: Bola[] } & Awaited<ReturnType<typeof apurarRodada>>;
 const cache = new Map<string, { ate: number; valor: Promise<EventoComBolas | null> }>();
 
 export function eventoComBolas(slug: string) {
@@ -116,7 +142,9 @@ export function eventoComBolas(slug: string) {
   if (guardado && guardado.ate > Date.now()) return guardado.valor;
   const valor = (async () => {
     const evento = await buscarEvento(slug);
-    return evento ? { evento, bolas: await bolasDaRodada(evento.id, evento.rodada) } : null;
+    if (!evento) return null;
+    const bolas = await bolasDaRodada(evento.id, evento.rodada);
+    return { evento, bolas, ...(await apurarRodada(evento, bolas)) };
   })();
   cache.set(slug, { ate: Date.now() + CACHE_MS, valor });
   valor.catch(() => cache.delete(slug));
@@ -129,7 +157,9 @@ export function esquecerEvento(slug: string) {
   cache.delete(slug);
 }
 
-export function marcacoesDa(c: schema.Cartela, rodada: number) {
+/** Os números marcados na rodada. Com a marcação automática, são todos os da cartela que já saíram. */
+export function marcacoesDa(c: schema.Cartela, rodada: number, sairam: { has(numero: number): boolean }) {
+  if (c.automarcacao) return c.numeros.filter((n) => sairam.has(n));
   return c.rodadaMarcada === rodada ? c.marcados : [];
 }
 
@@ -138,7 +168,7 @@ export type MudancaConfig = Partial<{
   nome: string;
   modo: string;
   totalBolas: number;
-  padroes: string[];
+  regras: Regras;
   narrar: boolean;
   velocidadeGiro: string;
   tempoGiroMs: number;
@@ -178,18 +208,19 @@ export async function mudarConfig(evento: schema.Evento, m: MudancaConfig): Prom
     if (m.totalBolas !== evento.totalBolas) precisaVazio = true;
     set.totalBolas = m.totalBolas;
   }
-  if (m.padroes !== undefined) {
-    const p = padroesValidos(m.padroes);
-    if (!p.length) return 'Marque pelo menos uma forma de ganhar.';
-    // Trocar as formas de ganhar no meio da rodada reescreveria o passado (alguém "ganharia" numa bola antiga).
-    if (p.join() !== padroesValidos(evento.padroes).join()) {
+  if (m.regras !== undefined) {
+    const problema = problemaNasRegras(m.regras);
+    if (problema) return problema;
+    // Trocar o que vale no meio da rodada reescreveria o passado (alguém "ganharia" numa bola antiga). O nome do que se
+    // ganha pode mudar a qualquer hora.
+    if (!mesmosPremios(m.regras.premios, lerRegras(evento.padroes).premios)) {
       const [{ n }] = await db
         .select({ n: count() })
         .from(sorteios)
         .where(and(eq(sorteios.eventoId, evento.id), eq(sorteios.rodada, evento.rodada)));
-      if (n > 0) return 'As formas de ganhar só mudam antes da primeira bola da rodada.';
+      if (n > 0) return 'O que dá prêmio só muda antes da primeira bola da rodada.';
     }
-    set.padroes = p;
+    set.padroes = gravarRegras(m.regras);
   }
   if (m.narrar !== undefined) set.narrar = Boolean(m.narrar);
   if (m.velocidadeGiro !== undefined) {
@@ -248,7 +279,7 @@ export async function resumoParaConfigurar(evento: schema.Evento) {
   const config = {
     modo: modoValido(evento.modo),
     totalBolas: evento.totalBolas,
-    padroes: padroesValidos(evento.padroes),
+    regras: lerRegras(evento.padroes),
     velocidadeGiro: velocidadeValida(evento.velocidadeGiro),
     tempoGiroMs: evento.tempoGiroMs,
     tempoHistoricoMs: evento.tempoHistoricoMs,
@@ -272,7 +303,7 @@ export type ResultadoSorteio =
  * Sorteia a próxima bola. A bola só passa a valer para os jogadores em `liberadaEm` (giro + queda no copinho + tempo
  * em destaque), e a próxima só pode sair depois disso. Os índices únicos barram duplicatas de cliques simultâneos.
  */
-export async function sortearBola(evento: schema.Evento): Promise<ResultadoSorteio> {
+export async function sortearBola(evento: schema.Evento, automatico = false): Promise<ResultadoSorteio> {
   if (evento.encerrado) return { ok: false, erro: 'Este evento foi encerrado.', status: 409 };
   if (evento.pausa === 'revisao') return { ok: false, erro: 'Termine a revisão antes de sortear.', status: 409 };
 
@@ -289,13 +320,15 @@ export async function sortearBola(evento: schema.Evento): Promise<ResultadoSorte
     const agora = new Date();
     try {
       // Só insere se o evento ainda está como foi lido: mesma rodada, sem revisão, não encerrado e sem bola a caminho.
-      // Assim uma revisão ou nova rodada que entrou entre a leitura e o sorteio não deixa sair bola fora de hora.
+      // Assim uma revisão ou nova rodada que entrou entre a leitura e o sorteio não deixa sair bola fora de hora. O pedido
+      // do automático só vale com ele ligado: um telão que não ficou sabendo que desligaram não sorteia sozinho.
       const r = await db.execute<{ numero: number; ordem: number; liberada_em: string; giro: number; historico: number }>(sql`
         insert into bingo_sorteios (evento_id, rodada, numero, ordem, liberada_em)
         select e.id, e.rodada, ${numero}, ${bolas.length + 1},
                ${agora}::timestamptz + make_interval(secs => (e.tempo_giro_ms + ${QUEDA_MS}::int + e.tempo_historico_ms) / 1000.0)
         from bingo_eventos e
         where e.id = ${evento.id} and e.rodada = ${evento.rodada} and not e.encerrado and e.pausa is null
+          and (e.auto_ativo or not ${automatico}::boolean)
           and not exists (
             select 1 from bingo_sorteios s where s.evento_id = e.id and s.rodada = e.rodada and s.liberada_em > ${agora}::timestamptz
           )
@@ -342,10 +375,10 @@ export async function executarAcao(evento: schema.Evento, acao: Acao): Promise<s
   }
   const set: Partial<schema.Evento> = {
     'abrir-presente': { acessadoEm: evento.acessadoEm ?? new Date() },
-    'nova-rodada': { rodada: evento.rodada + 1, pausa: null, autoAtivo: false },
+    'nova-rodada': { rodada: evento.rodada + 1, pausa: null, autoAtivo: false, revisoes: 0 },
     encerrar: { encerrado: true, inscricoesAbertas: false, pausa: null, autoAtivo: false },
     reabrir: { encerrado: false },
-    revisao: { pausa: 'revisao' },
+    revisao: { pausa: 'revisao', revisoes: evento.revisoes + (evento.pausa ? 0 : 1) },
     retomar: { pausa: null },
     'abrir-inscricoes': { inscricoesAbertas: true },
     'fechar-inscricoes': { inscricoesAbertas: false },
@@ -381,15 +414,17 @@ export async function estadoDoEvento(evento: schema.Evento) {
     bolasDaRodada(evento.id, evento.rodada),
     db.select().from(cartelas).where(eq(cartelas.eventoId, evento.id)).orderBy(asc(cartelas.criadaEm)),
   ]);
-  const padroes = padroesValidos(evento.padroes);
+  const regras = lerRegras(evento.padroes);
   const liberadas = bolas.filter((b) => b.liberadaEm.getTime() <= agora);
-  const ordem = new Map(liberadas.map((b) => [b.numero, b.ordem]));
+  const ordem = ordemDas(liberadas);
   const quando = new Map(liberadas.map((b) => [b.numero, b.liberadaEm.getTime()]));
+  const jogando = new Map(todas.map((c) => [c.id, naRodada(c, liberadas)]));
+  const premios = apurarPremios([...jogando.values()], ordem, regras.premios);
 
   const jogadores = todas
     .map((c) => {
-      const marcados = marcacoesDa(c, evento.rodada);
-      const p = avaliarCartela(c.numeros, ordem, padroes);
+      const marcados = marcacoesDa(c, evento.rodada, ordem);
+      const p = progressoDaCartela(jogando.get(c.id)!, ordem, premios);
       return {
         id: c.id,
         codigo: c.codigo,
@@ -405,9 +440,9 @@ export async function estadoDoEvento(evento: schema.Evento) {
     .sort(compararPlacar);
 
   const estatisticas = calcularEstatisticas(
-    todas.map((c) => ({ id: c.id, nome: c.nome, numeros: c.numeros, marcados: marcacoesDa(c, evento.rodada) })),
+    todas.map((c) => ({ id: c.id, numeros: c.numeros, marcados: marcacoesDa(c, evento.rodada, ordem) })),
     liberadas.map((b) => b.numero),
-    padroes,
+    premios,
     evento.totalBolas,
   );
 
@@ -423,7 +458,7 @@ export async function estadoDoEvento(evento: schema.Evento) {
       etapa: etapaDoEvento({ ...evento, bolas: bolas.length, cartelas: todas.length }),
       inscricoesAbertas: evento.inscricoesAbertas,
       totalBolas: evento.totalBolas,
-      padroes,
+      regras,
       narrar: evento.narrar,
       velocidadeGiro: velocidadeValida(evento.velocidadeGiro),
       tempoGiroMs: evento.tempoGiroMs,
@@ -438,13 +473,15 @@ export async function estadoDoEvento(evento: schema.Evento) {
     },
     bolas: bolas.map((b) => ({ numero: b.numero, ordem: b.ordem, liberadaEm: b.liberadaEm.getTime() })),
     jogadores,
-    // Para sugerir revisão, só quem está jogando (já marcou algo nesta rodada) e ainda não ganhou. Quem pegou a cartela
+    /** Cada prêmio que está valendo, a bola em que saiu e quem levou (os ids das cartelas). */
+    premios,
+    // Para sugerir revisão, só quem está jogando (já marcou algo nesta rodada) e ainda disputa algum prêmio. Quem pegou a cartela
     // e guardou o celular não deve pausar o sorteio de todo mundo.
     atrasados: jogadores
-      .filter((j) => !j.ganhou && j.marcados.length > 0 && j.semMarcar.length > 0)
+      .filter((j) => !j.acabou && j.marcados.length > 0 && j.semMarcar.length > 0)
       .map((j) => ({ id: j.id, nome: j.nome, quantos: j.semMarcar.length })),
-    /** Números que dão BINGO se saírem agora, e para quantas cartelas. */
-    fecham: numerosQueFecham(todas, ordem.keys(), padroes),
+    /** Números que dão um prêmio se saírem agora, e para quantas cartelas. */
+    fecham: numerosQueFecham(todas, ordem, premios),
     estatisticas,
   };
 }

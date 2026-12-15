@@ -1,10 +1,11 @@
 import 'server-only';
 import { and, eq, gt, sql } from 'drizzle-orm';
 import { cookies } from 'next/headers';
-import { assinaturaCartela, avaliarCartela, gerarCartela, padroesValidos } from '@/domain/bingo';
+import { assinaturaCartela, gerarCartela } from '@/domain/bingo';
 import { modoValido } from '@/domain/jogo';
+import { lerRegras, progressoDaCartela } from '@/domain/premios';
 import { db, schema } from './db';
-import { buscarEvento, eventoComBolas, marcacoesDa, restricaoVioladaUnica, UUID } from './eventos';
+import { buscarEvento, eventoComBolas, marcacoesDa, naRodada, restricaoVioladaUnica, UUID } from './eventos';
 import { bloquearPor, contarTentativa } from './limites';
 import { marcarPresenca } from './presenca';
 import { hashToken, novoToken } from './senha';
@@ -57,7 +58,7 @@ async function gravarCookie(eventoId: number, cartelaId: string, token: string) 
   });
 }
 
-/** O que o celular do jogador vê: o evento, as bolas já liberadas e a própria cartela (se tiver). */
+/** O que o celular do jogador vê: o evento, as bolas já liberadas, os prêmios que saíram e a própria cartela (se tiver). */
 export async function estadoDoJogador(slug: string) {
   const dados = await eventoComBolas(slug);
   if (!dados) return null;
@@ -65,21 +66,26 @@ export async function estadoDoJogador(slug: string) {
   const agora = Date.now();
   const bolas = dados.bolas.filter((b) => b.liberadaEm.getTime() <= agora);
   const cartela = await cartelaDoAparelho(evento);
-  const padroes = padroesValidos(evento.padroes);
+  const ordem = new Map(bolas.map((b) => [b.numero, b.ordem]));
+  // O prêmio que sai com a bola que ainda está a caminho do histórico não pode aparecer antes dela.
+  const premios = dados.premios.map((p) => (p.bola !== null && p.bola <= bolas.length ? p : { ...p, bola: null, ganhador: null, empatados: [] }));
 
   let minha = null;
   if (cartela) {
     marcarPresenca(cartela.id);
-    const p = avaliarCartela(cartela.numeros, new Map(bolas.map((b) => [b.numero, b.ordem])), padroes);
+    const p = progressoDaCartela(naRodada(cartela, bolas), ordem, premios);
     const bloqueio: Bloqueio | null = cartela.pausadaPorMs > 0 ? { bloqueadoPorMs: cartela.pausadaPorMs, motivo: 'erros' } : null;
     minha = {
       codigo: cartela.codigo,
       nome: cartela.nome,
       numeros: cartela.numeros,
-      marcados: marcacoesDa(cartela, evento.rodada),
+      marcados: marcacoesDa(cartela, evento.rodada, ordem),
+      automarcacao: cartela.automarcacao,
       versao: cartela.marcacoesVersao,
-      ganhou: p.ganhou,
-      ganhouNaBola: p.ganhouNaBola,
+      /** Os prêmios que esta cartela levou nesta rodada. */
+      vitorias: p.vitorias.map((v) => v.premio),
+      acabou: p.acabou,
+      alvo: p.alvo,
       faltam: p.faltam,
       bloqueio,
     };
@@ -91,12 +97,21 @@ export async function estadoDoJogador(slug: string) {
       modo: modoValido(evento.modo),
       rodada: evento.rodada,
       totalBolas: evento.totalBolas,
-      padroes,
+      regras: lerRegras(evento.padroes),
       pausa: evento.pausa,
+      revisoes: evento.revisoes,
       encerrado: evento.encerrado,
       inscricoesAbertas: evento.inscricoesAbertas,
     },
     bolas: bolas.map((b) => b.numero),
+    // Só o nome de quem ganhou: o id das cartelas dos outros não sai do servidor.
+    premios: premios.map(({ premio, bola, ganhador, empatados }) => ({
+      premio,
+      bola,
+      ganhador: ganhador && (dados.nomes.get(ganhador) ?? null),
+      /** Esta cartela fechou na mesma bola e perdeu o desempate. */
+      empatei: !!cartela && empatados.includes(cartela.id),
+    })),
     cartela: minha,
   };
 }
@@ -200,6 +215,10 @@ export async function pegarCartela(
   return { ok: false, erro: 'Não foi possível gerar uma cartela única. Tente de novo.', status: 500 };
 }
 
+/** As bolas que já valem para os jogadores. */
+const liberadas = (bolas: { numero: number; liberadaEm: Date }[]) =>
+  new Set(bolas.filter((b) => b.liberadaEm.getTime() <= Date.now()).map((b) => b.numero));
+
 export type ResultadoMarcacao =
   | { ok: true; marcados: number[]; versao: number }
   | ({ ok: false; erro: string; status: number; aguardeMs?: number; errosAntesDaPausa?: number } & Partial<Bloqueio>);
@@ -235,6 +254,10 @@ export async function marcarNumero(slug: string, numero: unknown, marcar: unknow
       bloqueadoPorMs: cartela.pausadaPorMs,
       motivo: 'erros',
     };
+
+  // Outra aba ou um toque que já estava a caminho quando ela ligou: não há o que marcar.
+  if (cartela.automarcacao)
+    return { ok: true, marcados: marcacoesDa(cartela, evento.rodada, liberadas(bolas)), versao: cartela.marcacoesVersao };
 
   if (marcar) {
     const agora = Date.now();
@@ -274,4 +297,31 @@ export async function marcarNumero(slug: string, numero: unknown, marcar: unknow
   const linha = r.rows[0];
   if (!linha) return { ok: false, erro: 'Esta cartela não está mais neste aparelho.', status: 403 };
   return { ok: true, marcados: linha.marcados, versao: Number(linha.versao) };
+}
+
+/**
+ * Liga ou desliga a marcação automática da cartela deste aparelho. Ligada, o servidor conta como marcado todo número que
+ * sai (ver marcacoesDa): nenhum toque passa pela rede, e vale também com o celular bloqueado. Ao desligar, o que ela
+ * marcou fica marcado.
+ */
+export async function mudarAutomarcacao(slug: string, ligar: unknown): Promise<{ ok: true } | { ok: false; erro: string; status: number }> {
+  if (typeof ligar !== 'boolean') return { ok: false, erro: 'Pedido inválido.', status: 400 };
+  const dados = await eventoComBolas(slug);
+  if (!dados) return { ok: false, erro: 'Este bingo não existe mais.', status: 404 };
+  const { evento, bolas } = dados;
+  const cartela = await cartelaDoAparelho(evento);
+  if (!cartela) return { ok: false, erro: 'Esta cartela não está mais neste aparelho.', status: 403 };
+  const toques = await contarTentativa(`toque:${cartela.id}`, LIMITE_TOQUES.janelaMs);
+  if (toques.contagem > LIMITE_TOQUES.max) return { ok: false, erro: 'Muitos toques seguidos. Espere um pouco.', status: 429 };
+
+  const { cartelas } = schema;
+  await db
+    .update(cartelas)
+    .set({
+      automarcacao: ligar,
+      marcacoesVersao: sql`${cartelas.marcacoesVersao} + 1`,
+      ...(ligar ? {} : { marcados: marcacoesDa(cartela, evento.rodada, liberadas(bolas)), rodadaMarcada: evento.rodada }),
+    })
+    .where(and(eq(cartelas.id, cartela.id), eq(cartelas.automarcacao, !ligar)));
+  return { ok: true };
 }

@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Bola } from '@/components/bola';
 import { Cartela } from '@/components/cartela';
 import { Confete } from '@/components/enfeites';
 import { Icone } from '@/components/icones';
 import { PainelNumeros } from '@/components/painel-numeros';
-import { letraDo, NOME_PADRAO, type Padrao } from '@/domain/bingo';
+import { letraDo } from '@/domain/bingo';
+import { fraseDoEmpate, fraseDoGanhador, NOME_PREMIO, nomesDosPremios, type Premio, type Regras } from '@/domain/premios';
 import type { EstadoEvento } from '@/server/eventos';
 
 type BolaSorteada = EstadoEvento['bolas'][number];
@@ -50,17 +51,61 @@ type PropsRevisao = {
   bolas: BolaSorteada[];
   total: number;
   atrasados: number;
-  padroes: Padrao[];
+  regras: Regras;
+  /** Prêmios que já saíram nesta rodada. Só com cartelas impressas. */
+  saidos: Premio[];
   aoContinuar: () => void;
-  /** Só com cartelas impressas: a conferência confirmou o BINGO. */
-  aoBingo: () => void;
+  /** Só com cartelas impressas: a conferência confirmou o prêmio. O nome pode vir vazio. */
+  aoBingo: (premio: Premio, nome: string) => void;
 };
+
+/** Com cartelas de papel o sistema não sabe quem ganhou nem com o quê: quem confere é que diz. */
+function ConfirmarPremio({ regras, saidos, aoContinuar, aoBingo }: Pick<PropsRevisao, 'regras' | 'saidos' | 'aoContinuar' | 'aoBingo'>) {
+  const [premio, setPremio] = useState<Premio>(regras.premios.find((p) => !saidos.includes(p)) ?? regras.premios.at(-1)!);
+  const [nome, setNome] = useState('');
+  return (
+    <form
+      className="mt-8 grid max-w-2xl gap-5"
+      onSubmit={(e) => {
+        e.preventDefault();
+        aoBingo(premio, nome.trim().replace(/\s+/g, ' '));
+      }}
+    >
+      {regras.premios.length > 1 && (
+        <fieldset>
+          <legend className="font-bold">Qual prêmio?</legend>
+          <div className="no-claro mt-2 flex flex-wrap gap-2">
+            {regras.premios.map((p) => (
+              <label key={p} className="escolha px-4 py-2.5 font-extrabold">
+                <input type="radio" name="premio" className="sr-only" checked={premio === p} onChange={() => setPremio(p)} />
+                {NOME_PREMIO[p]}
+                {saidos.includes(p) && <span className="font-semibold"> (já saiu)</span>}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
+      <label className="grid gap-2 font-bold">
+        Quem ganhou? (opcional)
+        <input className="campo text-lg" value={nome} onChange={(e) => setNome(e.target.value)} maxLength={60} autoComplete="off" placeholder="Nome para aparecer no telão" />
+      </label>
+      <div className="flex flex-wrap gap-3">
+        <button type="submit" className="botao botao-vermelho px-7 py-3.5 text-lg">
+          Valeu, liberar o prêmio
+        </button>
+        <button type="button" className="botao botao-vidro px-7 py-3.5 text-lg" onClick={aoContinuar}>
+          Não valeu, continuar
+        </button>
+      </div>
+    </form>
+  );
+}
 
 /**
  * Tela de revisão: todos os números que saíram, bem grandes. Com cartelas no celular, é a pausa para todo mundo
  * conferir a sua; com cartelas impressas, é onde se confere no olho a cartela de quem gritou BINGO.
  */
-export function Revisao({ impressa, bolas, total, atrasados, padroes, aoContinuar, aoBingo }: PropsRevisao) {
+export function Revisao({ impressa, bolas, total, atrasados, regras, saidos, aoContinuar, aoBingo }: PropsRevisao) {
   return (
     <div
       role="dialog"
@@ -77,7 +122,7 @@ export function Revisao({ impressa, bolas, total, atrasados, padroes, aoContinua
           </h2>
           <p className="mt-4 text-[clamp(1.1rem,1.6vw,1.9rem)] font-semibold">
             {impressa
-              ? `Compare a cartela com os números acesos. Vale ${padroes.map((p) => NOME_PADRAO[p].toLowerCase()).join(', ')}.`
+              ? `Compare a cartela com os números acesos. Dá prêmio: ${nomesDosPremios(regras.premios)}.`
               : atrasados === 0
                 ? 'Todo mundo está com a cartela em dia.'
                 : `Confira sua cartela. ${atrasados === 1 ? '1 pessoa ainda tem' : `${atrasados} pessoas ainda têm`} números para marcar.`}
@@ -92,46 +137,44 @@ export function Revisao({ impressa, bolas, total, atrasados, padroes, aoContinua
               </li>
             ))}
           </ol>
-          <div className="mt-8 flex flex-wrap gap-3">
-            {impressa ? (
-              <>
-                <button type="button" className="botao botao-vermelho px-7 py-3.5 text-lg" onClick={aoBingo}>
-                  Valeu, é BINGO!
-                </button>
-                <button type="button" className="botao botao-vidro px-7 py-3.5 text-lg" onClick={aoContinuar}>
-                  Não valeu, continuar
-                </button>
-              </>
-            ) : (
-              <button type="button" autoFocus className="botao botao-vermelho px-8 py-4 text-xl" onClick={aoContinuar}>
-                Voltar ao sorteio
-              </button>
-            )}
-          </div>
+          {impressa ? (
+            <ConfirmarPremio {...{ regras, saidos, aoContinuar, aoBingo }} />
+          ) : (
+            <button type="button" autoFocus className="botao botao-vermelho mt-8 px-8 py-4 text-xl" onClick={aoContinuar}>
+              Voltar ao sorteio
+            </button>
+          )}
         </div>
       </div>
     </div>
   );
 }
 
-function listaNomes(nomes: string[]) {
-  if (nomes.length <= 1) return nomes.join('');
-  return `${nomes.slice(0, -1).join(', ')} e ${nomes.at(-1)}`;
-}
-
 type PropsBingo = {
-  /** Vazio com cartelas impressas: o sistema não sabe de quem é. */
-  vencedores: Jogador[];
+  premio: Premio;
+  /** O que se ganha, se alguém escreveu na configuração. */
+  brinde?: string;
+  /** Nulo com cartelas impressas: o sistema não sabe de quem é. */
+  vencedor: Jogador | null;
+  /** Nomes de quem fechou na mesma bola e perdeu o desempate. */
+  empatados: string[];
+  /** Nome digitado na conferência das cartelas impressas. */
+  nome?: string;
   bolas: BolaSorteada[];
   total: number;
+  /** Prêmios que ainda vão sair nesta rodada. */
+  restantes: Premio[];
+  /** A mesma bola deu outro prêmio, que aparece em seguida. */
+  temOutro: boolean;
   aoVoltar: () => void;
   aoNovaRodada: () => void;
 };
 
-/** A festa do BINGO: nome de quem ganhou e a cartela, por cima de tudo. */
-export function FestaBingo({ vencedores, bolas, total, aoVoltar, aoNovaRodada }: PropsBingo) {
-  const primeiro = vencedores[0];
-  const decisiva = primeiro?.ganhouNaBola ? bolas.find((b) => b.ordem === primeiro.ganhouNaBola) : null;
+/** A festa de um prêmio: quem ganhou, com o quê, o que levou e a cartela, por cima de tudo. */
+export function FestaBingo({ premio, brinde, vencedor, empatados, nome, bolas, total, restantes, temOutro, aoVoltar, aoNovaRodada }: PropsBingo) {
+  const vitoria = vencedor?.vitorias.find((v) => v.premio === premio);
+  const decisiva = vitoria ? bolas.find((b) => b.ordem === vitoria.bola) : null;
+  const frase = fraseDoGanhador(vencedor?.nome ?? nome, brinde);
   const saiu = new Set(bolas.map((b) => b.numero));
 
   useEffect(() => {
@@ -149,40 +192,46 @@ export function FestaBingo({ vencedores, bolas, total, aoVoltar, aoNovaRodada }:
       aria-labelledby="titulo-bingo"
       className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-vermelho p-6"
     >
-      <Confete quantidade={160} />
+      <Confete quantidade={160} atrasDeTexto />
       <div
-        className={`bingo-pulo relative grid items-center gap-10 ${primeiro ? 'lg:grid-cols-[minmax(0,auto)_minmax(0,24rem)]' : 'text-center'}`}
+        className={`bingo-pulo relative grid items-center gap-10 ${vencedor ? 'lg:grid-cols-[minmax(0,auto)_minmax(0,24rem)]' : 'text-center'}`}
       >
-        <div className={primeiro ? 'text-center lg:text-left' : ''}>
-          <p id="titulo-bingo" className="text-[clamp(5rem,16vw,15rem)] leading-[0.85] font-black">
-            BINGO!
+        <div className={vencedor ? 'text-center lg:text-left' : ''}>
+          <p id="titulo-bingo" className="text-[clamp(3.2rem,8.5vw,11rem)] leading-[0.9] font-black">
+            Prêmio
+            <br />
+            Liberado!
           </p>
-          {primeiro && (
-            <p className="mt-6 text-[clamp(1.6rem,4vw,3.8rem)] leading-tight font-black">
-              {listaNomes(vencedores.map((v) => v.nome))}
-            </p>
-          )}
+          <p className="mt-6 inline-block rounded-[0.4em] bg-white px-[0.5em] py-[0.15em] text-[clamp(1.3rem,2.6vw,2.8rem)] leading-tight font-black text-vermelho">
+            {NOME_PREMIO[premio]}
+          </p>
+          {frase && <p className="mt-4 text-[clamp(1.6rem,3.6vw,3.8rem)] leading-tight font-black text-balance break-words">{frase}</p>}
+          {empatados.length > 0 && <p className="mt-4 text-[clamp(1.1rem,1.8vw,2rem)] font-bold">{fraseDoEmpate(empatados)}</p>}
           <p className="mt-4 text-[clamp(1.1rem,1.8vw,2rem)] font-bold">
             {decisiva
               ? `Fechou com a ${decisiva.ordem}ª bola, o ${letraDo(decisiva.numero, total)}-${decisiva.numero}.`
               : `Depois de ${bolas.length === 1 ? '1 bola' : `${bolas.length} bolas`}.`}
+            {restantes.length > 0 && ` Ainda ${restantes.length === 1 ? 'vale' : 'valem'} ${nomesDosPremios(restantes)}.`}
           </p>
-          <div className={`mt-10 flex flex-wrap justify-center gap-3 ${primeiro ? 'lg:justify-start' : ''}`}>
+          <div className={`mt-10 flex flex-wrap justify-center gap-3 ${vencedor ? 'lg:justify-start' : ''}`}>
             <button type="button" autoFocus className="botao botao-branco px-6 py-3" onClick={aoVoltar}>
-              Continuar o sorteio
+              {temOutro ? 'Próximo prêmio' : restantes.length > 0 ? 'Continuar o sorteio' : 'Fechar'}
             </button>
-            <button type="button" className="botao bg-vermelho-escuro px-6 py-3 text-white hover:bg-tinta" onClick={aoNovaRodada}>
-              <Icone nome="novaRodada" />
-              Nova rodada
-            </button>
+            {/* Com prêmio por sair, recomeçar aqui seria um clique errado. O menu do telão continua oferecendo. */}
+            {restantes.length === 0 && !temOutro && (
+              <button type="button" className="botao bg-vermelho-escuro px-6 py-3 text-white hover:bg-tinta" onClick={aoNovaRodada}>
+                <Icone nome="novaRodada" />
+                Nova rodada
+              </button>
+            )}
           </div>
         </div>
-        {primeiro && (
+        {vencedor && (
           <div className="mx-auto w-[min(80vw,24rem,52vh)] -rotate-2 rounded-[24px] bg-white p-3 shadow-[0_30px_60px_-20px_rgb(0_0_0/0.6)]">
             <Cartela
-              numeros={primeiro.numeros}
-              marcados={new Set(primeiro.numeros.filter((n) => saiu.has(n)))}
-              destaque={new Set(primeiro.grupo)}
+              numeros={vencedor.numeros}
+              marcados={new Set(vencedor.numeros.filter((n) => saiu.has(n)))}
+              destaque={new Set(vitoria?.grupo)}
             />
           </div>
         )}

@@ -7,12 +7,15 @@ import { useNomes } from '@/components/nomes';
 import { PainelNumeros } from '@/components/painel-numeros';
 import { liberarAudio, somGanhou } from '@/components/sons';
 import { useConsulta } from '@/components/use-consulta';
-import { NOME_PADRAO } from '@/domain/bingo';
+import { fraseDoEmpate, listar, NOME_PREMIO, nomesDosPremios, type Premio } from '@/domain/premios';
 import type { EstadoEvento } from '@/server/eventos';
 import { Comando } from './comando';
 import { Conferencia } from './conferencia';
 import { ListaCartelas, type Filtro } from './lista-cartelas';
 import { QuantoFalta } from './quanto-falta';
+
+/** "a cartela completa (Fogão)" */
+const comBrinde = (brindes: Partial<Record<Premio, string>>) => (p: Premio) => nomesDosPremios([p]) + (brindes[p] ? ` (${brindes[p]})` : '');
 
 function irParaEntrar() {
   location.href = `/entrar?volta=${encodeURIComponent(location.pathname)}`;
@@ -32,17 +35,12 @@ export function TelaCentral({ slug }: { slug: string }) {
     if (status === 401) irParaEntrar();
   }, [status]);
 
-  // Som de vitória quando aparece um ganhador novo.
+  // Som de vitória quando um prêmio sai.
   useEffect(() => {
     if (!dados) return;
-    const chave = (id: string) => `${dados.evento.rodada}:${id}`;
-    const agora = dados.jogadores.filter((j) => j.ganhou);
-    if (!vistos.current) {
-      vistos.current = new Set(agora.map((j) => chave(j.id)));
-      return;
-    }
-    if (agora.some((j) => !vistos.current!.has(chave(j.id)))) somGanhou();
-    agora.forEach((j) => vistos.current!.add(chave(j.id)));
+    const agora = dados.premios.flatMap((p) => (p.ganhador ? [`${dados.evento.rodada}:${p.premio}:${p.ganhador}`] : []));
+    if (vistos.current && agora.some((chave) => !vistos.current!.has(chave))) somGanhou();
+    vistos.current = new Set([...(vistos.current ?? []), ...agora]);
   }, [dados]);
 
   const enviar = useCallback(
@@ -82,14 +80,17 @@ export function TelaCentral({ slug }: { slug: string }) {
     );
   }
 
-  const { evento, jogadores, estatisticas: est } = dados;
+  const { evento, jogadores, premios, estatisticas: est } = dados;
   const total = evento.totalBolas;
   const impressa = evento.modo === 'impressa';
-  const ganhadores = jogadores.filter((j) => j.ganhou);
+  const { brindes } = evento.regras;
+  const porId = new Map(jogadores.map((j) => [j.id, j]));
+  const saidos = premios.filter((p) => p.bola !== null);
+  const porSair = premios.filter((p) => p.bola === null).map((p) => p.premio);
   const selecionado = jogadores.find((j) => j.id === aberto) ?? null;
   const restantes = total - dados.bolas.length;
   const presentes = jogadores.filter((j) => j.presente).length;
-  const atrasadas = jogadores.filter((j) => !j.ganhou && j.semMarcar.length > 0).length;
+  const atrasadas = jogadores.filter((j) => !j.acabou && j.semMarcar.length > 0).length;
 
   const numeros: { nome: string; valor: string; detalhe: string; filtro?: Filtro; alerta?: boolean }[] = [
     {
@@ -106,8 +107,8 @@ export function TelaCentral({ slug }: { slug: string }) {
     },
     {
       nome: 'A um número',
-      valor: String(jogadores.filter((j) => !j.ganhou && j.faltam === 1).length),
-      detalhe: 'cartelas que fecham com a bola certa',
+      valor: String(jogadores.filter((j) => !j.acabou && j.faltam === 1).length),
+      detalhe: porSair.length ? 'cartelas que fecham um prêmio com a bola certa' : 'todos os prêmios já saíram',
       filtro: { tipo: 'faltam', de: 1, ate: 1 },
     },
     {
@@ -169,24 +170,34 @@ export function TelaCentral({ slug }: { slug: string }) {
 
       <Comando slug={slug} dados={dados} bolas={bolas} aoEnviar={enviar} />
 
-      {ganhadores.length > 0 && (
-        <section aria-labelledby="t-bingo" className="faixa no-vermelho surgir flex flex-wrap items-center gap-x-6 gap-y-3 px-7 py-4">
+      {saidos.length > 0 && (
+        <section aria-labelledby="t-bingo" className="faixa no-vermelho surgir flex flex-wrap items-center gap-x-8 gap-y-4 px-7 py-5">
           <h2 id="t-bingo" className="text-4xl font-black">
-            BINGO!
+            {saidos.length > 1 ? 'Prêmios Liberados!' : 'Prêmio Liberado!'}
           </h2>
-          <ul className="flex flex-wrap gap-2">
-            {ganhadores.map((g) => (
-              <li key={g.id}>
-                <button type="button" onClick={() => setAberto(g.id)} className="botao botao-branco gap-3 px-4 py-2">
-                  <span className="text-lg font-extrabold">{nomeDe(g)}</span>
-                  <span className="text-sm font-semibold text-tinta">na {g.ganhouNaBola}ª bola</span>
-                </button>
-              </li>
+          <dl className="grid min-w-0 gap-3">
+            {saidos.map((p) => (
+              <div key={p.premio} className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <dt className="min-w-32 leading-tight">
+                  <span className="block text-lg font-extrabold">{NOME_PREMIO[p.premio]}</span>
+                  {brindes[p.premio] && <span className="block text-sm font-semibold">{brindes[p.premio]}</span>}
+                </dt>
+                <dd>
+                  <button type="button" onClick={() => setAberto(p.ganhador)} className="botao botao-branco gap-3 px-4 py-2">
+                    <span className="text-lg font-extrabold">{nomeDe(porId.get(p.ganhador!)!)}</span>
+                    <span className="text-sm font-semibold text-tinta">na {p.bola}ª bola</span>
+                  </button>
+                </dd>
+                {p.empatados.length > 0 && (
+                  <dd className="max-w-md text-sm font-semibold">{fraseDoEmpate(p.empatados.map((id) => nomeDe(porId.get(id)!)))}</dd>
+                )}
+              </div>
             ))}
-          </ul>
-          <p className="text-sm font-semibold">
+          </dl>
+          <p className="max-w-md text-sm font-semibold">
             Clique para conferir a cartela.
-            {est.naTrave.length > 0 && ` ${est.naTrave.length === 1 ? 'Outra ficou' : `Outras ${est.naTrave.length} ficaram`} a um número.`}
+            {est.naTrave > 0 && ` ${est.naTrave === 1 ? 'Outra ficou' : `Outras ${est.naTrave} ficaram`} a um número.`}
+            {porSair.length > 0 && ` Ainda ${porSair.length === 1 ? 'vale' : 'valem'} ${listar(porSair.map(comBrinde(brindes)))}.`}
           </p>
         </section>
       )}
@@ -195,7 +206,7 @@ export function TelaCentral({ slug }: { slug: string }) {
         <>
           <p className="superficie p-5">
             Este evento usa cartelas impressas, então não há placar. Quando alguém gritar BINGO, use “Conferir uma cartela” e compare com as
-            bolas abaixo. Vale {evento.padroes.map((p) => NOME_PADRAO[p].toLowerCase()).join(', ')}.
+            bolas abaixo. Dá prêmio: {nomesDosPremios(evento.regras.premios)}.
           </p>
           {painel}
         </>

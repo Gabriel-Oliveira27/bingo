@@ -1,15 +1,16 @@
 'use client';
 
 import { Bola } from '@/components/bola';
+import { nomesDosPremios, premiosEmJogo } from '@/domain/premios';
 import type { EstadoEvento } from '@/server/eventos';
 import type { Filtro } from './lista-cartelas';
 
 const MAX_LINHAS = 8;
 
-/** Cartelas por distância do BINGO, em faixas: as mais próximas uma a uma, e o resto junto numa faixa final. */
+/** Cartelas por distância do próximo prêmio delas, em faixas: as mais próximas uma a uma, e o resto junto numa faixa final. */
 export function faixasDeDistancia(jogadores: EstadoEvento['jogadores']) {
   const conta = new Map<number, number>();
-  for (const j of jogadores) if (!j.ganhou) conta.set(j.faltam, (conta.get(j.faltam) ?? 0) + 1);
+  for (const j of jogadores) if (!j.acabou) conta.set(j.faltam, (conta.get(j.faltam) ?? 0) + 1);
   const ordem = [...conta].sort((a, b) => a[0] - b[0]);
   const inteiras = ordem.length > MAX_LINHAS ? ordem.slice(0, MAX_LINHAS - 1) : ordem;
   const faixas = inteiras.map(([n, cartelas]) => ({ de: n, ate: n, cartelas }));
@@ -26,16 +27,23 @@ export function QuantoFalta({ dados, restantes, filtro, aoFiltrar }: Props) {
   const { fecham } = dados;
   const chance = restantes > 0 ? Math.round((fecham.length / restantes) * 100) : 0;
   const total = dados.evento.totalBolas;
+  // Com mais de um prêmio, conta até o mais próximo dos que ainda podem sair.
+  const varios = dados.premios.length > 1;
+  const emJogo = premiosEmJogo(dados.premios);
+  const meta = varios ? 'do próximo prêmio' : 'do BINGO';
 
   return (
     <div className="grid gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
       <section aria-labelledby="t-falta">
         <h2 id="t-falta" className="text-xl font-extrabold text-azul">
-          Quanto falta para o BINGO
+          Quanto falta para o {varios ? 'próximo prêmio' : 'BINGO'}
         </h2>
-        <p className="text-sm text-tinta/80">Cartelas por quantidade de números que faltam. Clique para ver quais são.</p>
+        <p className="text-sm text-tinta/80">
+          {varios && emJogo.length > 0 && `Em jogo: ${nomesDosPremios(emJogo)}. `}
+          {faixas.length > 0 && 'Cartelas por quantidade de números que faltam. Clique para ver quais são.'}
+        </p>
         {faixas.length === 0 ? (
-          <p className="mt-4 font-semibold">Todas as cartelas já completaram.</p>
+          <p className="mt-4 font-semibold">{varios ? 'Todos os prêmios já saíram.' : 'O prêmio já saiu.'}</p>
         ) : (
           <ul className="mt-3 grid gap-0.5">
             {faixas.map((f) => {
@@ -46,7 +54,7 @@ export function QuantoFalta({ dados, restantes, filtro, aoFiltrar }: Props) {
                   <button
                     type="button"
                     aria-pressed={ligado}
-                    title={`${f.cartelas === 1 ? '1 cartela' : `${f.cartelas} cartelas`} a ${nome} do BINGO`}
+                    title={`${f.cartelas === 1 ? '1 cartela' : `${f.cartelas} cartelas`} a ${nome} ${meta}`}
                     onClick={() => aoFiltrar(ligado ? { tipo: 'todas' } : { tipo: 'faltam', de: f.de, ate: f.ate })}
                     className={`grid w-full grid-cols-[6.5rem_minmax(0,1fr)] items-center gap-3 rounded-[8px] px-2 py-1.5 text-left text-sm font-bold ${
                       ligado ? 'bg-azul-claro' : 'hover:bg-azul-claro/60'
@@ -74,13 +82,15 @@ export function QuantoFalta({ dados, restantes, filtro, aoFiltrar }: Props) {
         </h2>
         {restantes === 0 ? (
           <p className="mt-2">Todas as bolas já saíram.</p>
+        ) : emJogo.length === 0 ? (
+          <p className="mt-2">Não há mais prêmio em jogo nesta rodada.</p>
         ) : fecham.length === 0 ? (
           <p className="mt-2">Nenhuma cartela fecha com a próxima bola.</p>
         ) : (
           <>
             <p className="mt-1.5 flex items-baseline gap-2.5">
               <span className="text-4xl font-black text-azul">{chance < 1 ? 'menos de 1' : chance}%</span>
-              <span className="font-semibold">de chance de sair um BINGO</span>
+              <span className="font-semibold">de chance de sair {varios ? 'um prêmio' : 'um BINGO'}</span>
             </p>
             <p className="mt-3 text-sm text-tinta/80">
               {fecham.length === 1 ? 'Só um número fecha alguma cartela:' : `${fecham.length} números fecham alguma cartela:`}

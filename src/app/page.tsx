@@ -1,6 +1,5 @@
 import { Abertura } from '@/components/abertura';
 import { Cabecalho } from '@/components/cabecalho';
-import { padroesValidos } from '@/domain/bingo';
 import { listarEventos } from '@/server/eventos';
 import { exigirUsuario } from '@/server/sessao';
 import { TelaInicio } from './tela-inicio';
@@ -24,7 +23,6 @@ export default async function Inicio() {
           etapa: e.etapa,
           fechado: e.fechado,
           totalBolas: e.totalBolas,
-          padroes: padroesValidos(e.padroes),
           cartelas: e.cartelas,
           bolas: e.bolas,
         }))}

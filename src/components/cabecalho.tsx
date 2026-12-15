@@ -12,7 +12,7 @@ type Props = {
   usuario: string;
   /** Evento aberto: mostra o nome e os atalhos entre as telas dele. */
   evento?: { slug: string; nome: string; modo: string };
-  atual?: Tela;
+  atual?: Tela | 'passatempos';
   /** Um jogo de passar o tempo aberto: os atalhos são os outros jogos. */
   jogo?: ChaveJogo;
 };
@@ -38,9 +38,9 @@ export function Cabecalho({ usuario, evento, atual, jogo }: Props) {
   return (
     <header className="no-vermelho bg-azul text-white">
       <div className="fita h-1.5" />
-      <div className="conteudo flex h-9.5 items-center gap-4 text-sm">
+      <div className="conteudo flex h-9.5 items-center gap-2 text-sm sm:gap-4">
         <Marca altura={20} />
-        {evento && <p className="min-w-0 truncate font-extrabold">{evento.nome}</p>}
+        {evento && <p className="min-w-0 truncate font-extrabold max-sm:hidden">{evento.nome}</p>}
         {atalhos.length > 0 && (
           <nav className="flex flex-none gap-0.5" aria-label={evento ? 'Telas do evento' : 'Jogos'}>
             {atalhos.map((t) => (
@@ -49,17 +49,29 @@ export function Cabecalho({ usuario, evento, atual, jogo }: Props) {
                 href={t.href}
                 aria-current={t.aqui ? 'page' : undefined}
                 title={t.rotulo}
-                className={`flex items-center gap-1.5 rounded-[7px] px-2 py-1 font-bold ${
+                className={`flex items-center gap-1.5 rounded-[7px] px-1.5 py-1 font-bold sm:px-2 ${
                   t.aqui ? 'bg-white text-azul' : 'text-white/85 hover:bg-white/15 hover:text-white'
                 }`}
               >
                 <Icone nome={t.icone} className="size-4" />
-                <span className="max-md:sr-only">{t.rotulo}</span>
+                <span className="max-lg:sr-only">{t.rotulo}</span>
               </Link>
             ))}
           </nav>
         )}
-        <div className="ml-auto flex flex-none items-center gap-3">
+        <div className="ml-auto flex flex-none items-center gap-1 sm:gap-3">
+          <Link
+            href="/jogos"
+            aria-current={atual === 'passatempos' ? 'page' : undefined}
+            title="Passatempos"
+            className={`flex items-center gap-1.5 rounded-[7px] px-2 py-1 font-bold ${
+              atual === 'passatempos' ? 'bg-white text-azul' : 'text-white/85 hover:bg-white/15 hover:text-white'
+            }`}
+          >
+            <Icone nome="passatempos" className="size-4.5" />
+            {/* Com os atalhos do evento ou dos jogos na barra, o nome só aparece quando sobra largura. */}
+            <span className={atalhos.length > 0 ? 'max-lg:sr-only' : ''}>Passatempos</span>
+          </Link>
           {process.env.DB_LOCAL && (
             <span title="Rodando neste computador, sem internet. O que acontecer aqui fica só nele." className="rounded-[6px] bg-ouro px-2 py-0.5 font-extrabold text-tinta">
               Off-line

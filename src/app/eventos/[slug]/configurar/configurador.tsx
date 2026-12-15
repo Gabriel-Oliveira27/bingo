@@ -3,17 +3,30 @@
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { Cartela } from '@/components/cartela';
+import { FormaPremio } from '@/components/forma-premio';
 import { Icone, type NomeIcone } from '@/components/icones';
 import { Interruptor } from '@/components/interruptor';
 import { liberarAudio, narrar } from '@/components/sons';
-import { gerarCartela, GRUPOS, INDICE_LIVRE, LETRAS, MAX_BOLAS, MIN_BOLAS, NOME_PADRAO, PADROES, porColuna, type Padrao } from '@/domain/bingo';
+import { gerarCartela, INDICE_LIVRE, LETRAS, MAX_BOLAS, MIN_BOLAS, porColuna } from '@/domain/bingo';
 import { nomeDaTecla, NOME_VELOCIDADE, QUEDA_MS, VELOCIDADES } from '@/domain/jogo';
+import {
+  DESENHOS,
+  EXPLICA_PREMIO,
+  MAX_BRINDE,
+  NOME_PREMIO,
+  nomesDosPremios,
+  type Premio,
+  PREMIOS,
+  PREMIOS_ANTIGOS,
+  problemaNasRegras,
+  type Regras,
+} from '@/domain/premios';
 import type { ConfigJogo } from '@/server/eventos';
 import { CampoTecla } from './campo-tecla';
 import { Demonstracao } from './demonstracao';
 
 const PASSOS: { titulo: string; campos: (keyof ConfigJogo)[] }[] = [
-  { titulo: 'Cartelas e bolas', campos: ['modo', 'totalBolas', 'padroes'] },
+  { titulo: 'Cartelas e prêmios', campos: ['modo', 'totalBolas', 'regras'] },
   { titulo: 'Globo', campos: ['velocidadeGiro', 'tempoGiroMs', 'tempoHistoricoMs'] },
   {
     titulo: 'Sorteio',
@@ -97,7 +110,8 @@ export function Configurador({ slug, inicial, cartelas, bolas, distribuindo, enc
 
   async function irPara(n: number) {
     if (enviando || n === passo) return;
-    if (!c.padroes.length) return setErro('Escolha pelo menos um jeito de ganhar.');
+    const problema = problemaNasRegras(c.regras);
+    if (problema) return setErro(problema);
     setEnviando(true);
     setErro(null);
     const ok = await salvar();
@@ -203,37 +217,51 @@ function Titulo({ ref, children }: { ref: Passo['titulo']; children: React.React
   );
 }
 
-/* ───────────────────────── 1. Cartelas e bolas ───────────────────────── */
+/* ───────────────────────── 1. Cartelas, bolas e prêmios ───────────────────────── */
 
 const MODOS_NA_TELA: { modo: ConfigJogo['modo']; icone: NomeIcone; titulo: string; texto: string }[] = [
-  { modo: 'celular', icone: 'celular', titulo: 'No celular', texto: 'Cada pessoa pega a sua pelo QR code. O sistema acompanha e avisa quem fez BINGO.' },
+  { modo: 'celular', icone: 'celular', titulo: 'No celular', texto: 'Cada pessoa pega a sua pelo QR code. O sistema acompanha e avisa quem ganhou.' },
   { modo: 'impressa', icone: 'papel', titulo: 'Impressas', texto: 'Cartelas de papel. O sistema só sorteia; a conferência é feita no olho, pela lista de bolas.' },
 ];
+
+const SUGESTAO: Record<Premio, string> = {
+  linha: 'Caixa de bombom',
+  coluna: 'Pix de R$ 50',
+  cantos: 'Panetone',
+  diagonal: 'Panetone',
+  x: 'Air fryer',
+  z: 'Chocotone',
+  cheia: 'Fogão',
+};
 
 function PassoCartelas({ c, mudar, titulo, cartelas, bolas }: Passo & { cartelas: number; bolas: number }) {
   const travado = cartelas > 0 || bolas > 0;
   const porLetra = porColuna(c.totalBolas);
   const exemplo = cartelaDeExemplo(c.totalBolas);
 
-  // O exemplo mostra um jeito de ganhar por vez, em rodízio.
-  const jogadas = c.padroes.flatMap((p) => (p === 'linha' || p === 'coluna' ? [GRUPOS[p][1], GRUPOS[p][3]] : GRUPOS[p]).map((g) => ({ p, g })));
+  const { premios, brindes } = c.regras;
+  const [opcoes] = useState(() => PREMIOS.filter((p) => premios.includes(p) || !PREMIOS_ANTIGOS.includes(p)));
+
+  // O exemplo mostra um prêmio por vez, em rodízio.
   const [vez, setVez] = useState(0);
   useEffect(() => {
-    if (jogadas.length < 2) return;
+    if (premios.length < 2) return;
     const t = setInterval(() => setVez((v) => v + 1), 2200);
     return () => clearInterval(t);
-  }, [jogadas.length]);
-  const jogada = jogadas.length ? jogadas[vez % jogadas.length] : null;
+  }, [premios.length]);
+  const mostrado = premios.length ? premios[vez % premios.length] : null;
+  const casas = mostrado ? DESENHOS[mostrado][0] : [];
 
-  function alternar(p: Padrao) {
+  const mudarRegras = (m: Partial<Regras>) => mudar({ regras: { ...c.regras, ...m } });
+  function alternarPremio(p: Premio) {
     setVez(0);
-    mudar({ padroes: PADROES.filter((x) => (x === p ? !c.padroes.includes(p) : c.padroes.includes(x))) });
+    mudarRegras({ premios: PREMIOS.filter((x) => premios.includes(x) !== (x === p)) });
   }
 
   return (
     <div className="grid items-start gap-x-14 gap-y-10 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,24rem)]">
       <div className="grid gap-9">
-        <Titulo ref={titulo}>Cartelas e bolas</Titulo>
+        <Titulo ref={titulo}>Cartelas e prêmios</Titulo>
         {travado && (
           <p className="-mt-5 max-w-2xl rounded-[14px] bg-azul-claro px-4 py-3 text-sm font-semibold">
             {cartelas > 0
@@ -275,35 +303,57 @@ function PassoCartelas({ c, mudar, titulo, cartelas, bolas }: Passo & { cartelas
         </fieldset>
 
         <fieldset disabled={bolas > 0}>
-          <legend className="text-lg font-extrabold text-azul">Como se ganha?</legend>
-          <p className="mt-1 text-sm text-tinta/80">Marque um ou mais. Vale BINGO quem completar qualquer um deles.</p>
+          <legend className="text-lg font-extrabold text-azul">O que dá prêmio?</legend>
+          <p className="mt-1 max-w-2xl text-sm text-tinta/80">
+            Marque um ou mais. Cada um é de uma pessoa só, a primeira que completar, e o sorteio continua, com as mesmas cartelas, até o próximo.
+          </p>
           <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
-            {PADROES.map((p) => {
-              const grupo = new Set(GRUPOS[p][p === 'linha' || p === 'coluna' ? 2 : 0]);
-              return (
-                <label key={p} className="escolha flex flex-col items-center gap-3 p-4">
-                  <input type="checkbox" className="sr-only" checked={c.padroes.includes(p)} onChange={() => alternar(p)} />
-                  <span className="grid grid-cols-5 gap-1" aria-hidden>
-                    {Array.from({ length: 25 }, (_, i) => (
-                      <i key={i} className={`size-3 rounded-[3px] ${grupo.has(i) ? 'bg-vermelho' : 'bg-azul-borda/35'}`} />
-                    ))}
-                  </span>
-                  <span className="text-center text-sm leading-tight font-extrabold">{NOME_PADRAO[p]}</span>
-                </label>
-              );
-            })}
+            {opcoes.map((p) => (
+              <label key={p} className="escolha flex flex-col items-center gap-3 p-4">
+                <input type="checkbox" className="sr-only" checked={premios.includes(p)} onChange={() => alternarPremio(p)} />
+                <FormaPremio premio={p} />
+                <span className="text-center leading-tight">
+                  <span className="block text-sm font-extrabold">{NOME_PREMIO[p]}</span>
+                  <span className="mt-1 block text-xs font-medium">{EXPLICA_PREMIO[p]}</span>
+                </span>
+              </label>
+            ))}
           </div>
         </fieldset>
+
+        {/* Fora do bloco de cima: o nome do que se ganha pode mudar mesmo com a rodada em andamento. */}
+        {premios.length > 0 && (
+          <fieldset>
+            <legend className="text-lg font-extrabold text-azul">O que se ganha? (opcional)</legend>
+            <p className="mt-1 text-sm text-tinta/80">
+              {impressa(c) ? 'Aparece no telão quando alguém bater.' : 'Aparece no telão e nos celulares quando alguém bater, com o nome de quem ganhou.'}
+            </p>
+            <div className="mt-3 grid max-w-2xl gap-2.5">
+              {premios.map((p) => (
+                <label key={p} className="grid items-center gap-x-4 gap-y-1 font-bold text-azul sm:grid-cols-[10.5rem_minmax(0,1fr)]">
+                  {NOME_PREMIO[p]}
+                  <input
+                    className="campo py-2"
+                    value={brindes[p] ?? ''}
+                    onChange={(e) => mudarRegras({ brindes: { ...brindes, [p]: e.target.value } })}
+                    placeholder={`Ex.: ${SUGESTAO[p]}`}
+                    maxLength={MAX_BRINDE}
+                  />
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
       </div>
 
       <figure className="mx-auto w-full max-w-80 max-lg:order-last lg:sticky lg:top-6">
         <Cartela
           numeros={exemplo}
-          marcados={new Set(jogada ? jogada.g.filter((i) => i !== INDICE_LIVRE).map((i) => exemplo[i]) : [])}
-          destaque={new Set(jogada?.g ?? [])}
+          marcados={new Set(casas.filter((i) => i !== INDICE_LIVRE).map((i) => exemplo[i]))}
+          destaque={new Set(casas)}
         />
         <figcaption className="mt-4 text-center text-sm font-semibold">
-          {jogada ? `Exemplo de BINGO: ${NOME_PADRAO[jogada.p].toLowerCase()}` : 'Escolha como se ganha'}
+          {mostrado ? `Exemplo: ${NOME_PREMIO[mostrado]}` : 'Escolha o que dá prêmio'}
         </figcaption>
       </figure>
     </div>
@@ -529,7 +579,8 @@ function PassoRevisao({ c, titulo, irPara }: { c: ConfigJogo; titulo: Passo['tit
       itens: [
         ['Cartelas', impressa(c) ? 'Impressas em papel' : 'No celular, por QR code'],
         ['Bolas no globo', String(c.totalBolas)],
-        ['Ganha com', c.padroes.map((p) => NOME_PADRAO[p].toLowerCase()).join(', ')],
+        ['Dá prêmio', nomesDosPremios(c.regras.premios)],
+        ...c.regras.premios.flatMap((p): [string, string][] => (c.regras.brindes[p]?.trim() ? [[`Prêmio: ${NOME_PREMIO[p]}`, c.regras.brindes[p]]] : [])),
       ],
     },
     {

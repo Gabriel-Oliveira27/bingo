@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { FrenteCarta, VersoCarta } from '@/components/carta-baralho';
 import { Bandeira, Enfeite, Produto } from '@/components/desenhos';
 import { Titulo } from '@/components/titulo';
-import { CHAVES_JOGOS, type ChaveJogo } from './jogos/catalogo';
+import { CHAVES_JOGOS, type ChaveJogo } from './catalogo';
 
 /** Um pedaço de campo: neve em volta, dois números e o enfeite que apareceu. */
 const CAMPO = [
@@ -69,26 +69,23 @@ const CAPAS: Record<ChaveJogo, { resumo: string; capa: React.ReactNode }> = {
   },
 };
 
-/** Os jogos de uma pessoa só, na tela inicial: para quem está esperando o bingo começar. */
-export function Passatempos({ className = '' }: { className?: string }) {
+/** Os jogos de uma pessoa só, para quem está esperando o bingo começar. */
+export function Passatempos() {
   return (
-    <section aria-labelledby="t-passatempos" className={className}>
-      <h2 id="t-passatempos" className="text-xl font-extrabold text-azul">
-        Para passar o tempo
-      </h2>
-      <ul className="mt-4 grid gap-3 sm:max-lg:grid-cols-2">
-        {CHAVES_JOGOS.map((chave) => (
-          <li key={chave}>
-            <Link href={`/jogos/${chave}`} className="flex h-full items-center gap-4 rounded-[18px] bg-azul p-3.5 text-white hover:bg-[#2a2172]">
-              <div aria-hidden>{CAPAS[chave].capa}</div>
-              <div className="min-w-0">
-                <Titulo nome={chave} altura="1.550rem" />
-                <span className="mt-1 block text-sm leading-snug text-white/90">{CAPAS[chave].resumo}</span>
-              </div>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </section>
+    <ul className="grid gap-5 sm:grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))]">
+      {CHAVES_JOGOS.map((chave) => (
+        <li key={chave}>
+          <Link href={`/jogos/${chave}`} className="flex h-full flex-col rounded-[24px] bg-white/10 p-6 hover:bg-white/20">
+            <div aria-hidden className="grid h-44 place-items-center">
+              <div className="scale-[1.75]">{CAPAS[chave].capa}</div>
+            </div>
+            <div className="mt-4">
+              <Titulo nome={chave} altura="2.200rem" />
+              <span className="mt-2 block leading-snug text-white/90">{CAPAS[chave].resumo}</span>
+            </div>
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }

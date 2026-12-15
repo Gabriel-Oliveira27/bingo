@@ -118,10 +118,6 @@ export const somPouso = () => tocar(timbres.pouso);
 export const somVitoria = () => tocar(timbres.vitoria);
 /** BINGO no celular e na central. */
 export const somGanhou = () => tocar(timbres.ganhou);
-export const somPresenteChega = () => tocar(timbres.presenteChega);
-/** `golpes`: em que segundos a caixa balança. */
-export const somPresenteBalanca = (golpes: number[]) => tocar((m, t) => timbres.presenteBalanca(m, t, golpes));
-export const somPresenteAbre = () => tocar(timbres.presenteAbre);
 
 /* Os jogos de passar o tempo. */
 export const somNeve = (casas: number) => tocar((m, t) => timbres.neve(m, t, casas));

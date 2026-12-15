@@ -34,6 +34,15 @@ export const GIRO_PARADO = 0.45; // rad/s: entre os sorteios o globo continua gi
 /** Giro do sorteio (rad/s). Acima de √GRAVIDADE ≈ 4,7 as bolas colariam na parede. */
 export const GIRO = { calma: 2.7, normal: 3.4, rapida: 4.1 } as const;
 const GIRO_MAX = 4.2; // a mão irregular ainda passa um pouco disso por instantes
+/** Teto do embalo, com a tecla de sortear segurada: mais de uma volta e meia por segundo. */
+export const GIRO_EMBALO = 10;
+/** rad/s²: chega ao teto em uns 3 s, sempre ganhando velocidade. */
+export const ACELERACAO_EMBALO = 3.2;
+/**
+ * Daqui para cima os arames passam raspando e já não levam as bolas mais depressa: elas voam pela gaiola inteira. Se
+ * acompanhassem, grudariam de vez na parede e o globo pareceria parado por dentro.
+ */
+export const ARRASTE_MAX = 5.6;
 export const ACELERACAO = 2.2; // quão rápido a gaiola retoma o giro lento
 /** Passo fixo da física: com a mesma semente, o mesmo giro dá sempre o mesmo resultado em qualquer computador. */
 export const PASSO = 1 / 360;
@@ -92,10 +101,11 @@ export function empilhar(numeros: number[], r: number): Bola3D[] {
 }
 
 /**
- * Um passo da física, com a gaiola girando a `w` rad/s em torno do eixo X. As batidas que dariam para ouvir entram em
+ * Um passo da física, com a gaiola girando a `giro` rad/s em torno do eixo X. As batidas que dariam para ouvir entram em
  * `choques`, se a lista for passada.
  */
-export function passo(bolas: Bola3D[], r: number, w: number, dt: number, sorte: () => number = Math.random, choques?: Choque[]) {
+export function passo(bolas: Bola3D[], r: number, giro: number, dt: number, sorte: () => number = Math.random, choques?: Choque[]) {
+  const w = Math.min(giro, ARRASTE_MAX);
   const arrasto = 1 - ARRASTO_AR * dt;
   const lim = PAREDE - r;
   for (const b of bolas) {
@@ -244,8 +254,8 @@ export function passo(bolas: Bola3D[], r: number, w: number, dt: number, sorte: 
       b.vz = uz + rz * freio;
     }
 
-    const giro = Math.hypot(b.wx, b.wy, b.wz);
-    const limite = giro > ROTACAO_MAX ? ROTACAO_MAX / giro : 1;
+    const rotacao = Math.hypot(b.wx, b.wy, b.wz);
+    const limite = rotacao > ROTACAO_MAX ? ROTACAO_MAX / rotacao : 1;
     b.wx *= limite;
     b.wy *= limite;
     b.wz *= limite;
@@ -312,14 +322,15 @@ export function ensaiarGiro(bolas: Bola3D[], r: number, plano: PlanoDeGiro, seme
 export const passosDoGiro = (plano: PlanoDeGiro) => Math.round(plano.duracao / PASSO);
 
 /**
- * Planeja o giro de um sorteio: pega embalo a partir do giro atual, gira com a mão um pouco irregular e para com uma
- * das bocas virada para baixo, um instante antes do fim, para as bolas assentarem com a gaiola parada. A gaiola tem uma
- * boca em cada polo, então ela para em qualquer múltiplo de meia volta; a velocidade pedida é ajustada o mínimo para o
- * ângulo fechar.
+ * Planeja o giro de um sorteio: parte do giro atual (devagar, ou lançado por quem segurou a tecla), gira com a mão um
+ * pouco irregular e para com uma das bocas virada para baixo, um instante antes do fim, para as bolas assentarem com a
+ * gaiola parada. A gaiola tem uma boca em cada polo, então ela para em qualquer múltiplo de meia volta; a velocidade
+ * pedida é ajustada o mínimo para o ângulo fechar.
  */
 export function planejarGiro(total: number, ang0: number, w0: number, velocidade: number, sorte = Math.random): PlanoDeGiro {
   const duracao = total - Math.min(0.5, total * 0.16);
-  const embalo = Math.min(0.5, duracao * 0.2);
+  // Já vinha mais rápido que o giro do sorteio: perde o embalo aos poucos, em vez de frear de repente.
+  const embalo = w0 > velocidade ? Math.min(2, duracao * 0.45) : Math.min(0.5, duracao * 0.2);
   const freada = Math.min(1.1, duracao * 0.38);
   const f1 = sorte() * 6.28;
   const f2 = sorte() * 6.28;

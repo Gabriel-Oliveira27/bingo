@@ -4,12 +4,16 @@ import { usuarioDaApi } from '@/server/sessao';
 
 export const dynamic = 'force-dynamic';
 
-/** POST /api/eventos/:slug/sortear: tira a próxima bola (só o sorteador logado). */
-export async function POST(_req: Request, { params }: { params: Promise<{ slug: string }> }) {
+/**
+ * POST /api/eventos/:slug/sortear { automatico? }: tira a próxima bola (só o sorteador logado). `automatico` diz que foi o
+ * relógio do telão, e não uma pessoa: só vale com o sorteio automático ligado.
+ */
+export async function POST(req: Request, { params }: { params: Promise<{ slug: string }> }) {
   const u = await usuarioDaApi();
   if (u instanceof NextResponse) return u;
   const evento = await buscarEvento((await params).slug);
   if (!evento) return NextResponse.json({ erro: 'Evento não encontrado.' }, { status: 404 });
-  const r = await sortearBola(evento);
+  const corpo = (await req.json().catch(() => null)) as { automatico?: unknown } | null;
+  const r = await sortearBola(evento, corpo?.automatico === true);
   return r.ok ? NextResponse.json(r) : NextResponse.json({ erro: r.erro }, { status: r.status });
 }

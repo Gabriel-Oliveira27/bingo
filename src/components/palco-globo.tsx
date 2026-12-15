@@ -26,10 +26,9 @@ type Props = {
   fase: FasePalco;
   /** Lugar do histórico onde a bola pousa. */
   destino: RefObject<HTMLElement | null>;
-  aoGirar?: ComponentProps<typeof Globo>['aoGirar'];
-};
+} & Pick<ComponentProps<typeof Globo>, 'embalando' | 'aoGirar'>;
 
-export function PalcoGlobo({ numeros, total, fase, destino, aoGirar }: Props) {
+export function PalcoGlobo({ numeros, total, fase, destino, embalando, aoGirar }: Props) {
   const globo = useRef<GloboApi>(null);
   const bola = useRef<HTMLDivElement>(null);
   const numero = fase.tipo === 'destaque' || fase.tipo === 'indo' ? fase.numero : null;
@@ -74,7 +73,14 @@ export function PalcoGlobo({ numeros, total, fase, destino, aoGirar }: Props) {
   return (
     <div className="palco">
       <div className="palco-globo">
-        <Globo ref={globo} numeros={numeros} total={total} sorteio={fase.tipo === 'girando' ? fase.sorteio : null} aoGirar={aoGirar} />
+        <Globo
+          ref={globo}
+          numeros={numeros}
+          total={total}
+          sorteio={fase.tipo === 'girando' ? fase.sorteio : null}
+          embalando={embalando}
+          aoGirar={aoGirar}
+        />
       </div>
       {numero !== null && (
         <div key={numero} ref={bola} className={`palco-bola ${fase.tipo === 'destaque' && !fase.doCopinho ? 'surgir' : ''}`}>

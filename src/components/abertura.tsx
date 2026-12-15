@@ -29,8 +29,8 @@ type Props = {
 
 /**
  * Tela de abertura do jogo: sobre o azul da Zenir, cinco bolas de bingo (B, I, N, G, O) descem penduradas como
- * enfeites de árvore e o topo vermelho da cartela aparece com o título. Espera o clique em "Começar", que toca a
- * vinheta e libera o som do navegador para o globo.
+ * enfeites de árvore e o topo vermelho da cartela aparece com o título. Não toca nada: espera o clique em
+ * "Começar", que só libera o som do navegador para o globo.
  */
 export function Abertura({ quando, evento, rotulo = 'Começar', aoComecar }: Props) {
   const [estado, setEstado] = useState<'oculta' | 'aberta' | 'saindo'>(quando === 'sempre' ? 'aberta' : 'oculta');

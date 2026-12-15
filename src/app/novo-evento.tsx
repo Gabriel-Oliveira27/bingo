@@ -1,7 +1,6 @@
 'use client';
 
 import { useState } from 'react';
-import { prepararSons } from '@/components/sons';
 
 /** O nome do evento novo, no próprio cartão do jogo. Criado, ele aparece na lista como um presente fechado. */
 export function NovoEvento({ aoCriar, aoCancelar }: { aoCriar: (slug: string) => void; aoCancelar: () => void }) {
@@ -12,7 +11,6 @@ export function NovoEvento({ aoCriar, aoCancelar }: { aoCriar: (slug: string) =>
   async function criar(e: React.FormEvent) {
     e.preventDefault();
     if (enviando || nome.trim().length < 2) return;
-    prepararSons('presente');
     setEnviando(true);
     setErro(null);
     try {

@@ -4,16 +4,35 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Bola } from '@/components/bola';
 import { Cartela } from '@/components/cartela';
 import { Confete } from '@/components/enfeites';
+import { FormaPremio } from '@/components/forma-premio';
+import { Icone } from '@/components/icones';
 import { Marca } from '@/components/marca';
 import { PainelNumeros } from '@/components/painel-numeros';
 import { SeloBingo } from '@/components/selo-bingo';
 import { liberarAudio, somGanhou } from '@/components/sons';
 import { useConsulta } from '@/components/use-consulta';
 import { useTelaAcesa } from '@/components/use-tela-acesa';
-import { letraDo, NOME_PADRAO } from '@/domain/bingo';
+import { letraDo } from '@/domain/bingo';
+import { listar, NOME_PREMIO, nomesDosPremios, type Premio } from '@/domain/premios';
 import type { EstadoJogador } from '@/server/jogador';
+import { Instrucoes } from './instrucoes';
+import { MenuAutomatico } from './menu-automatico';
 
 type Bloqueio = { ate: number; motivo: 'toques' | 'erros' };
+
+/** Toques seguidos no símbolo do centro que abrem a marcação automática, e o maior intervalo entre eles. */
+const TOQUES_NO_CENTRO = { quantos: 5, intervaloMs: 2000 };
+/** Da segunda revisão da rodada em diante, o aviso já oferece a marcação automática. */
+const REVISAO_OFERECE = 2;
+
+/** Se quem está com esta cartela já passou pelas instruções neste aparelho. */
+function jaEntendeu(chave: string) {
+  try {
+    return localStorage.getItem(chave) !== null;
+  } catch {
+    return false;
+  }
+}
 
 export function TelaJogador({ slug }: { slug: string }) {
   const { dados, status, semConexao, recarregar } = useConsulta<EstadoJogador>(`/api/jogar/${slug}`, 2000);
@@ -23,13 +42,23 @@ export function TelaJogador({ slug }: { slug: string }) {
   const [aviso, setAviso] = useState<string | null>(null);
   const [bloqueio, setBloqueio] = useState<Bloqueio | null>(null);
   const [agora, setAgora] = useState(() => Date.now());
-  const [comemorando, setComemorando] = useState(false);
+  /** Os prêmios que esta cartela acabou de levar (uma bola pode dar mais de um). Vazio: nada na tela. */
+  const [comemorando, setComemorando] = useState<Premio[]>([]);
+  /** Prêmios que acabaram de sair para outra pessoa, até tocar em "Ok". */
+  const [saiuParaOutro, setSaiuParaOutro] = useState<Premio[]>([]);
   const [rodadaNova, setRodadaNova] = useState<number | null>(null);
+  /** Abertas ou fechadas por quem joga. Nulo: aparecem se este aparelho ainda não passou por elas. */
+  const [instrucoes, setInstrucoes] = useState<boolean | null>(null);
+  const [menuAutomatico, setMenuAutomatico] = useState(false);
+  const [mudandoAutomatico, setMudandoAutomatico] = useState(false);
+  const [erroAutomatico, setErroAutomatico] = useState<string | null>(null);
+  const toquesNoCentro = useRef({ quantos: 0, ultimo: 0 });
   const enviando = useRef(0);
   const versaoVista = useRef(-1);
   const ultimaVista = useRef<number | null | undefined>(undefined);
   const rodadaVista = useRef<number | null>(null);
   const festejadas = useRef(new Set<string>());
+  const premiosVistos = useRef<Set<string> | null>(null);
   const timerAviso = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const repetir = useRef(new Map<number, ReturnType<typeof setTimeout>>());
 
@@ -75,7 +104,8 @@ export function TelaJogador({ slug }: { slug: string }) {
   useEffect(() => {
     if (!evento) return;
     if (rodadaVista.current !== null && evento.rodada !== rodadaVista.current) {
-      setComemorando(false);
+      setComemorando([]);
+      setSaiuParaOutro([]);
       setAguardando(new Set());
       repetir.current.forEach(clearTimeout);
       repetir.current.clear();
@@ -84,24 +114,41 @@ export function TelaJogador({ slug }: { slug: string }) {
     rodadaVista.current = evento.rodada;
   }, [evento]);
 
-  // BINGO: festa e fanfarra uma vez por rodada (guardado também em memória, caso o navegador recuse o sessionStorage).
+  // BINGO: festa e fanfarra uma vez por prêmio e rodada (guardado também em memória, caso o navegador recuse o
+  // sessionStorage).
   useEffect(() => {
-    if (!cartela?.ganhou || !evento) return;
-    const chave = `bingo:festa:${slug}:${evento.rodada}`;
-    if (festejadas.current.has(chave)) return;
-    festejadas.current.add(chave);
-    try {
-      if (sessionStorage.getItem(chave)) return;
-      sessionStorage.setItem(chave, '1');
-    } catch {}
-    setComemorando(true);
+    if (!cartela || !evento) return;
+    const novos = cartela.vitorias.filter((premio) => {
+      const chave = `bingo:festa:${slug}:${evento.rodada}:${premio}`;
+      if (festejadas.current.has(chave)) return false;
+      festejadas.current.add(chave);
+      try {
+        if (sessionStorage.getItem(chave)) return false;
+        sessionStorage.setItem(chave, '1');
+      } catch {}
+      return true;
+    });
+    if (!novos.length) return;
+    setComemorando(novos);
     somGanhou();
     navigator.vibrate?.([200, 100, 200, 100, 400]);
-  }, [cartela?.ganhou, evento, slug]);
+  }, [cartela, evento, slug]);
+
+  // Um prêmio saiu para outra pessoa: avisa quem está jogando. O que já tinha saído quando a tela abriu fica só na lista.
+  useEffect(() => {
+    if (!dados?.cartela) return;
+    const { premios, cartela: minha, evento: e } = dados;
+    const chave = (p: Premio) => `${e.rodada}:${p}`;
+    const saidos = premios.filter((p) => p.bola !== null).map((p) => p.premio);
+    const vistos = premiosVistos.current;
+    premiosVistos.current = new Set([...(vistos ?? []), ...saidos.map(chave)]);
+    const novos = vistos ? saidos.filter((p) => !vistos.has(chave(p)) && !minha.vitorias.includes(p)) : [];
+    if (novos.length) setSaiuParaOutro(novos);
+  }, [dados]);
 
   useEffect(() => {
-    if (!comemorando) return;
-    const fechar = (e: KeyboardEvent) => e.key === 'Escape' && setComemorando(false);
+    if (!comemorando.length) return;
+    const fechar = (e: KeyboardEvent) => e.key === 'Escape' && setComemorando([]);
     window.addEventListener('keydown', fechar);
     return () => window.removeEventListener('keydown', fechar);
   }, [comemorando]);
@@ -194,8 +241,38 @@ export function TelaJogador({ slug }: { slug: string }) {
     }
   }
 
+  async function mudarAutomatico(ligar: boolean) {
+    setMudandoAutomatico(true);
+    setErroAutomatico(null);
+    try {
+      const r = await fetch(`/api/jogar/${slug}/automarcacao`, { method: 'POST', body: JSON.stringify({ ligar }) });
+      const corpo = await r.json().catch(() => ({}));
+      if (!r.ok) setErroAutomatico(corpo.erro ?? 'Não deu certo. Tente de novo.');
+      await recarregar();
+    } catch {
+      setErroAutomatico('Sem conexão. Tente de novo quando o Wi-Fi voltar.');
+    } finally {
+      setMudandoAutomatico(false);
+    }
+  }
+
+  function tocarCentro() {
+    const t = toquesNoCentro.current;
+    const agora = Date.now();
+    t.quantos = agora - t.ultimo < TOQUES_NO_CENTRO.intervaloMs ? t.quantos + 1 : 1;
+    t.ultimo = agora;
+    if (t.quantos < TOQUES_NO_CENTRO.quantos) return;
+    t.quantos = 0;
+    setErroAutomatico(null);
+    setMenuAutomatico(true);
+  }
+
   function tocar(n: number) {
     if (!marcados || bloqueio) return;
+    if (dados?.cartela?.automarcacao) {
+      mostrarAviso('A marcação automática está ligada: seus números se marcam sozinhos.');
+      return;
+    }
     if (aguardando.has(n)) {
       // Desistiu de marcar o que estava a caminho.
       clearTimeout(repetir.current.get(n));
@@ -234,11 +311,33 @@ export function TelaJogador({ slug }: { slug: string }) {
 
   if (!cartela) return <PegarCartela slug={slug} evento={evento} aoPegar={recarregar} />;
 
+  // A festa passa na frente: quem ganhou lendo as instruções fica sabendo na hora.
+  const chaveInstrucoes = `bingo:entendi:${slug}:${cartela.codigo}`;
+  if ((instrucoes ?? !jaEntendeu(chaveInstrucoes)) && !comemorando.length) {
+    return (
+      <Instrucoes
+        regras={evento.regras}
+        aoEntender={() => {
+          setInstrucoes(false);
+          try {
+            localStorage.setItem(chaveInstrucoes, '1');
+          } catch {}
+          window.scrollTo({ top: 0 });
+        }}
+      />
+    );
+  }
+
+  const { automarcacao } = cartela;
   const marcadosCertos = marcados ? [...marcados].filter((n) => saiu.has(n)).length : 0;
   const saiuNaCartela = cartela.numeros.filter((n) => n && saiu.has(n)).length;
   const faltaMarcar = saiuNaCartela - marcadosCertos;
   const segundosBloqueio = bloqueio ? Math.max(1, Math.ceil((bloqueio.ate - agora) / 1000)) : 0;
   const revisao = evento.pausa === 'revisao';
+  const { regras } = evento;
+  const { premios } = dados;
+  const restantes = premios.filter((p) => p.bola === null).map((p) => p.premio);
+  const aindaVale = restantes.length > 0 && `Ainda ${restantes.length === 1 ? 'vale' : 'valem'} ${nomesDosPremios(restantes)}.`;
 
   return (
     <main className="min-h-dvh pb-10" onPointerDown={liberarAudio}>
@@ -290,10 +389,42 @@ export function TelaJogador({ slug }: { slug: string }) {
             </button>
           </p>
         )}
+        {saiuParaOutro.length > 0 && (
+          <div role="status" className="no-vermelho surgir flex items-center justify-between gap-3 rounded-[24px] bg-vermelho px-4 py-3 text-sm font-bold text-white">
+            <div>
+              {saiuParaOutro.map((p) => {
+                const { ganhador, empatei } = premios.find((x) => x.premio === p) ?? {};
+                return (
+                  <p key={p}>
+                    {ganhador ? `${ganhador} ganhou com` : 'Saiu'} {nomesDosPremios([p])}!
+                    {regras.brindes[p] && ` Prêmio: ${regras.brindes[p]}.`}
+                    {empatei && ' Você fechou na mesma bola, mas o desempate, por sorteio, não saiu para você.'}
+                  </p>
+                );
+              })}
+              {aindaVale && <p className="mt-0.5 font-semibold">{aindaVale}</p>}
+            </div>
+            <button type="button" className="botao botao-branco px-3 py-1.5 text-sm" onClick={() => setSaiuParaOutro([])}>
+              Ok
+            </button>
+          </div>
+        )}
         {revisao && (
-          <p role="status" className="surgir rounded-[24px] bg-azul px-4 py-3 text-sm font-bold text-white">
-            Pausa para revisão. Confira se marcou todos os números que já saíram.
-          </p>
+          <div role="status" className="no-vermelho surgir rounded-[24px] bg-azul px-4 py-3 text-sm font-bold text-white">
+            <p>
+              Pausa para revisão.{' '}
+              {automarcacao ? 'Seus números já estão marcados.' : 'Confira se marcou todos os números que já saíram.'}
+            </p>
+            {!automarcacao && evento.revisoes >= REVISAO_OFERECE && (
+              <>
+                <p className="mt-2 font-semibold">Se preferir, a cartela marca sozinha daqui em diante.</p>
+                <button type="button" className="botao botao-branco mt-2.5 w-full py-2.5" disabled={mudandoAutomatico} onClick={() => void mudarAutomatico(true)}>
+                  Ligar a marcação automática
+                </button>
+                {erroAutomatico && <p className="mt-2">{erroAutomatico}</p>}
+              </>
+            )}
+          </div>
         )}
 
         <section className="relative">
@@ -305,6 +436,7 @@ export function TelaJogador({ slug }: { slug: string }) {
               tremendo={tremendo}
               bloqueada={!!bloqueio}
               aoTocar={tocar}
+              aoTocarCentro={tocarCentro}
             />
           ) : (
             <div className="ladrilho aspect-[560/787] animate-pulse" />
@@ -332,18 +464,64 @@ export function TelaJogador({ slug }: { slug: string }) {
               {aguardando.size === 1 ? 'Esse número acabou de sair.' : 'Esses números acabaram de sair.'} Marca sozinho
               quando for para o histórico.
             </b>
-          ) : cartela.ganhou ? (
-            <b className="text-vermelho-escuro">Você fez BINGO! Avise o sorteador.</b>
+          ) : cartela.acabou ? (
+            cartela.vitorias.length > 0 ? (
+              <b className="text-vermelho-escuro">Prêmio liberado! Avise o sorteador.</b>
+            ) : (
+              'Todos os prêmios desta rodada já saíram.'
+            )
           ) : faltaMarcar > 0 ? (
             <>
               <b>{faltaMarcar}</b> {faltaMarcar === 1 ? 'número seu já saiu' : 'números seus já saíram'} e falta marcar.
             </>
-          ) : cartela.faltam <= 3 && bolas.length > 0 ? (
-            <b className="text-azul">{cartela.faltam === 1 ? 'Falta só 1!' : `Faltam só ${cartela.faltam}!`}</b>
+          ) : cartela.faltam > 0 && cartela.faltam <= 3 && bolas.length > 0 ? (
+            <b className="text-azul">
+              {cartela.faltam === 1 ? 'Falta só 1' : `Faltam só ${cartela.faltam}`} para {nomesDosPremios([cartela.alvo])}!
+            </b>
+          ) : automarcacao ? (
+            'Seus números se marcam sozinhos quando saem.'
           ) : (
-            `Toque no número quando ele sair. Vale: ${evento.padroes.map((p) => NOME_PADRAO[p].toLowerCase()).join(', ')}.`
+            'Toque no número quando ele sair.'
           )}
         </p>
+        {automarcacao && (
+          <button
+            type="button"
+            className="botao botao-claro justify-self-center px-4 py-2 text-sm"
+            onClick={() => {
+              setErroAutomatico(null);
+              setMenuAutomatico(true);
+            }}
+          >
+            <Icone nome="check" className="size-4" />
+            Marcação automática ligada
+          </button>
+        )}
+
+        {(premios.length > 1 || Object.keys(regras.brindes).length > 0) && (
+          <section className="superficie px-4 py-3.5" aria-labelledby="t-premios">
+            <h2 id="t-premios" className="font-bold text-azul">
+              Prêmios
+            </h2>
+            <ul className="mt-2.5 grid gap-2.5">
+              {premios.map(({ premio, bola, ganhador }) => {
+                const meu = cartela.vitorias.includes(premio);
+                return (
+                  <li key={premio} className="flex items-center gap-3 text-sm">
+                    <FormaPremio premio={premio} casa="size-1.5 rounded-[1.5px]" cheia={bola === null ? 'bg-vermelho' : 'bg-azul-borda'} />
+                    <span className="min-w-0 flex-1">
+                      <b className="text-azul">{NOME_PREMIO[premio]}</b>
+                      {regras.brindes[premio] && <span className="block leading-tight break-words">{regras.brindes[premio]}</span>}
+                    </span>
+                    <span className={`max-w-[45%] text-right leading-tight ${meu ? 'font-extrabold text-vermelho-escuro' : 'font-semibold'}`}>
+                      {meu ? 'É seu!' : bola === null ? 'Valendo' : `Saiu para ${ganhador}`}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
 
         {bolas.length > 0 && (
           <details className="superficie px-4 py-3" open={revisao || undefined}>
@@ -353,23 +531,46 @@ export function TelaJogador({ slug }: { slug: string }) {
             </div>
           </details>
         )}
+
+        <button type="button" className="justify-self-center px-3 py-2 text-sm font-bold text-azul underline-offset-4 hover:underline" onClick={() => setInstrucoes(true)}>
+          Ver as instruções de novo
+        </button>
       </div>
 
-      {comemorando && (
+      {menuAutomatico && (
+        <MenuAutomatico
+          ligado={automarcacao}
+          enviando={mudandoAutomatico}
+          erro={erroAutomatico}
+          aoMudar={(ligar) => void mudarAutomatico(ligar)}
+          aoFechar={() => setMenuAutomatico(false)}
+        />
+      )}
+
+      {comemorando.length > 0 && (
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Você fez BINGO"
+          aria-label="Prêmio liberado"
           className="no-vermelho fixed inset-0 z-50 grid place-items-center bg-vermelho p-6 text-white"
-          onClick={() => setComemorando(false)}
+          onClick={() => setComemorando([])}
         >
-          <Confete />
+          <Confete atrasDeTexto />
           <div className="bingo-pulo relative text-center">
-            <p className="text-[clamp(4rem,22vw,6rem)] leading-[0.85] font-black">BINGO!</p>
+            <p className="text-[clamp(2.8rem,14vw,4.2rem)] leading-[0.9] font-black">
+              Prêmio
+              <br />
+              Liberado!
+            </p>
             <p className="mt-5 text-xl font-bold">Parabéns, {cartela.nome}.</p>
+            <p className="mt-1 text-xl font-bold">
+              Você ganhou com {nomesDosPremios(comemorando)}!
+              {comemorando.some((p) => regras.brindes[p]) && ` Prêmio: ${listar(comemorando.flatMap((p) => regras.brindes[p] ?? []))}.`}
+            </p>
             <p className="mt-1 text-white">Seu nome já está no telão. Mostre o celular para o sorteador conferir.</p>
+            {aindaVale && <p className="mt-3 font-bold">Continue marcando. {aindaVale}</p>}
             <button type="button" autoFocus className="botao botao-branco mt-8 px-6 py-3">
-              Ver minha cartela
+              {cartela.acabou ? 'Ver minha cartela' : 'Voltar para a cartela'}
             </button>
           </div>
         </div>
