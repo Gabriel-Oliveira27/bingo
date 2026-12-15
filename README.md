@@ -44,7 +44,7 @@ login o sistema pede uma senha nova; depois disso a provisória não vale mais e
 | ------------------- | --------------------------------------------------------------------------------------------------------- |
 | Cartelas            | No celular ou impressas. Só muda antes da primeira cartela ou bola.                                       |
 | Bolas               | 50 a 100. Só muda antes da primeira cartela ou bola.                                                      |
-| Prêmios             | Linha, coluna, diagonais (X), Z, cartela completa: um ou mais. Só muda antes da primeira bola da rodada.  |
+| Prêmios             | Linha, coluna, linha + coluna, diagonais (X), Z, cartela completa. Só muda antes da 1ª bola da rodada.    |
 | O que se ganha      | Opcional, um texto por prêmio ("Fogão 4 bocas"). Dá para corrigir no meio da rodada.                      |
 | Globo               | Velocidade (calma, normal, rápida), tempo de giro (2 a 10 s), bola em destaque (0,5 a 10 s).              |
 | Narração            | Uma voz fala a letra e o número. Começa desligada.                                                        |
@@ -72,6 +72,7 @@ o celular de quem perdeu o desempate avisa. O resultado é uma conta sobre as bo
 
 - **Linha:** qualquer uma das cinco deitadas.
 - **Coluna:** qualquer uma das cinco em pé.
+- **Linha + coluna:** uma linha e uma coluna completas na mesma cartela, em qualquer lugar.
 - **Diagonais (X):** as duas diagonais juntas.
 - **Z:** a primeira linha, a última e a diagonal que liga uma à outra.
 - **Cartela completa:** todos os números.
@@ -85,11 +86,13 @@ mesma bola e vai para o desempate:
 | ------------------------- | -------------- | -------------- | -------------- |
 | Linha                     | 18ª, empate 24% | 17ª, empate 29% | 15ª, empate 34% |
 | Coluna                    | 19ª, empate 30% | 18ª, empate 37% | 16ª, empate 44% |
+| Linha + coluna            | 25ª, empate 20% | 24ª, empate 23% | 23ª, empate 26% |
 | Diagonais (X)             | 34ª, empate 25% | 32ª, empate 27% | 31ª, empate 34% |
 | Z                         | 39ª, empate 27% | 38ª, empate 25% | 37ª, empate 29% |
 | Cartela completa          | 45ª, empate 31% | 44ª, empate 30% | 44ª, empate 32% |
 
-Linha e coluna têm a mesma dificuldade: em umas quatro de cada dez rodadas a coluna sai antes.
+Linha e coluna têm a mesma dificuldade: em umas quatro de cada dez rodadas a coluna sai antes. Para um segundo prêmio mais
+difícil que o primeiro, use linha + coluna: nunca sai antes da linha.
 
 Quando alguém bate, o telão para na festa, com o prêmio, o nome, o que se ganha e o que ainda está valendo. Os outros
 celulares recebem um aviso com as mesmas informações.
@@ -125,6 +128,9 @@ que levou.
 
 Ficam no ícone "Passatempos" do topo, com o mesmo login. Rodam inteiros no navegador, sem tocar no banco, e funcionam no modo sem
 internet. A partida da paciência e a da casa cheia continuam de onde pararam; os recordes ficam guardados em cada aparelho.
+
+No fim da partida, ganhando ou perdendo, um aviso mostra a pontuação, o recorde e o botão de jogar de novo. Na paciência, perder
+é não ter mais jogada que ajude; dali dá para repetir as mesmas cartas ou voltar para a mesa e desfazer.
 
 - **Campo minado:** enfeites de vidro escondidos na neve. A primeira casa nunca quebra. Botão direito, F ou segurar o dedo
   põe a bandeira. No celular em pé os campos são mais estreitos e têm recorde próprio.

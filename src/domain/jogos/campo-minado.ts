@@ -104,6 +104,13 @@ export function alternarBandeira(campo: Campo, i: number): Campo {
   return { ...campo, casas };
 }
 
+/** Até onde a partida foi: casas limpas, do total sem enfeite, e enfeites marcados no lugar certo. */
+export function progresso(campo: Campo) {
+  const limpas = campo.casas.filter((c, i) => c === 'aberta' && !campo.comEnfeite[i]).length;
+  const achados = campo.casas.filter((c, i) => c === 'bandeira' && campo.comEnfeite[i]).length;
+  return { limpas, total: campo.casas.length - campo.enfeites, achados };
+}
+
 /** Enfeites que ainda faltam marcar. Fica negativo com bandeiras demais, como no original. */
 export function faltamMarcar(campo: Campo) {
   return campo.enfeites - campo.casas.filter((c) => c === 'bandeira').length;

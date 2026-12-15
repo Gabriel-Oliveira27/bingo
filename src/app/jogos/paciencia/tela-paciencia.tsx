@@ -25,8 +25,8 @@ import {
   type Dica,
   type Mesa,
 } from '@/domain/jogos/paciencia';
-import { Escolha, Moldura, Vitoria } from '../moldura';
-import { guardar, ler, lerRecorde, relogio, semMovimento, tentarRecorde, useCronometro } from '../partida';
+import { Escolha, FimDeJogo, Moldura } from '../moldura';
+import { guardar, ler, lerRecorde, relogio, semMovimento, tentarRecorde, useAviso, useCronometro } from '../partida';
 import { Cascata } from './cascata';
 import { areaDe, dispor, medir, type Medidas } from './disposicao';
 
@@ -38,12 +38,17 @@ const OPCOES = [
 ] as const;
 const CARTAS = Array.from({ length: 52 }, (_, i) => i);
 
-type Partida = { mesa: Mesa; segundos: number };
-const partidaValida = (x: unknown): x is Partida => mesaValida((x as Partida)?.mesa) && Number.isInteger((x as Partida).segundos);
+/** `inicio`: a mesa como foi dada, para recomeçar com as mesmas cartas. Partidas guardadas antes disso não têm. */
+type Partida = { mesa: Mesa; segundos: number; inicio?: Mesa };
+const partidaValida = (x: unknown): x is Partida => {
+  const p = x as Partida;
+  return mesaValida(p?.mesa) && Number.isInteger(p.segundos) && (p.inicio === undefined || mesaValida(p.inicio));
+};
 const chaveRecorde = (compra: Compra) => `paciencia:compra-${compra}`;
 
 export function TelaPaciencia() {
   const [mesa, setMesa] = useState<Mesa | null>(null);
+  const [inicio, setInicio] = useState<Mesa | undefined>(undefined);
   /** Para desfazer. Um jogo novo também entra aqui: se foi sem querer, dá para voltar. */
   const [passado, setPassado] = useState<Partida[]>([]);
   const [medidas, setMedidas] = useState<Medidas | null>(null);
@@ -52,7 +57,10 @@ export function TelaPaciencia() {
   const [recorde, setRecorde] = useState<number | null>(null);
   const [vitoria, setVitoria] = useState<{ recorde: boolean; painel: boolean } | null>(null);
   const [foco, setFoco] = useState<Carta | null>(null);
-  const [segundos, setSegundos] = useCronometro(!!mesa && mesa.jogadas > 0 && !ganhou(mesa));
+  const sugestao = useMemo(() => (mesa && !ganhou(mesa) ? acharDica(mesa) : null), [mesa]);
+  const semSaida = !!mesa && !sugestao && !terminando && !ganhou(mesa) && !podeTerminar(mesa);
+  const [travou, fecharTravou] = useAviso(semSaida, 900);
+  const [segundos, setSegundos] = useCronometro(!!mesa && mesa.jogadas > 0 && !ganhou(mesa) && !travou);
 
   const palco = useRef<HTMLDivElement>(null);
   const cartas = useRef(new Map<Carta, HTMLElement>());
@@ -64,7 +72,6 @@ export function TelaPaciencia() {
   const dando = useRef(false);
 
   const onde = useMemo(() => (mesa && medidas ? dispor(mesa, medidas) : null), [mesa, medidas]);
-  const sugestao = useMemo(() => (mesa && !ganhou(mesa) ? acharDica(mesa) : null), [mesa]);
 
   /* ── Tamanho da mesa e partida guardada ── */
 
@@ -78,16 +85,17 @@ export function TelaPaciencia() {
   }, []);
 
   const comecar = useCallback(
-    (compra: Compra) => {
+    (dada: Mesa) => {
       soltarArrasto.current?.();
       dando.current = true;
-      setMesa(darCartas(compra));
+      setMesa(dada);
+      setInicio(dada);
       setSegundos(0);
       setTerminando(false);
       setVitoria(null);
       setPista(null);
       setFoco(null);
-      setRecorde(lerRecorde(chaveRecorde(compra)));
+      setRecorde(lerRecorde(chaveRecorde(dada.compra)));
       somCarta(3);
     },
     [setSegundos],
@@ -100,9 +108,10 @@ export function TelaPaciencia() {
     const guardada = ler('paciencia:partida', partidaValida);
     if (guardada && !ganhou(guardada.mesa)) {
       setMesa(guardada.mesa);
+      setInicio(guardada.inicio);
       setSegundos(guardada.segundos);
       setRecorde(lerRecorde(chaveRecorde(guardada.mesa.compra)));
-    } else comecar(1);
+    } else comecar(darCartas(1));
   }, [comecar, setSegundos]);
 
   // Guarda a cada jogada, com o tempo daquele momento.
@@ -111,8 +120,8 @@ export function TelaPaciencia() {
     tempo.current = segundos;
   }, [segundos]);
   useEffect(() => {
-    if (mesa) guardar('paciencia:partida', ganhou(mesa) ? null : { mesa, segundos: tempo.current });
-  }, [mesa]);
+    if (mesa) guardar('paciencia:partida', ganhou(mesa) ? null : { mesa, segundos: tempo.current, inicio });
+  }, [mesa, inicio]);
 
   /* ── Cartas no lugar ── */
 
@@ -201,7 +210,7 @@ export function TelaPaciencia() {
   }
 
   function comprarDoMonte() {
-    if (!mesa || terminando) return;
+    if (!mesa || terminando || travou) return;
     prepararSons('paciencia');
     jogar(comprar(mesa));
   }
@@ -215,18 +224,20 @@ export function TelaPaciencia() {
     setVitoria(null);
     // Voltou para a partida que tinha sido trocada por um jogo novo.
     if (antes.segundos >= 0) {
+      setInicio(antes.inicio);
       setSegundos(antes.segundos);
       setRecorde(lerRecorde(chaveRecorde(antes.mesa.compra)));
     }
     somCarta();
   }
 
-  function jogoNovo(compra: Compra) {
+  function trocarPor(dada: Mesa) {
     prepararSons('paciencia');
     const vale = mesa && mesa.jogadas > 0 && !ganhou(mesa);
-    setPassado(vale ? [{ mesa, segundos }] : []);
-    comecar(compra);
+    setPassado(vale ? [{ mesa, segundos, inicio }] : []);
+    comecar(dada);
   }
+  const jogoNovo = (compra: Compra) => trocarPor(darCartas(compra));
 
   function pedirDica() {
     if (!mesa || terminando) return;
@@ -379,6 +390,7 @@ export function TelaPaciencia() {
 
   /* ── Tela ── */
 
+  const marcaRecorde = { rotulo: 'Recorde', valor: recorde === null ? '–' : relogio(recorde) };
   const pontaDe = (d: Destino) => (d.tipo === 'base' ? mesa?.bases[d.n].at(-1) : mesa?.colunas[d.n].cartas.at(-1));
   const pistaCartas = pista?.tipo === 'mover' && mesa ? [...grupoDa(mesa, pista.carta), pontaDe(pista.destino)] : [];
   const pistaVazia = pista?.tipo === 'mover' && pontaDe(pista.destino) === undefined ? `${pista.destino.tipo}-${pista.destino.n}` : null;
@@ -393,7 +405,7 @@ export function TelaPaciencia() {
         placar={[
           { rotulo: 'Tempo', valor: relogio(segundos) },
           { rotulo: 'Jogadas', valor: String(mesa?.jogadas ?? 0) },
-          { rotulo: 'Recorde', valor: recorde === null ? '–' : relogio(recorde) },
+          marcaRecorde,
         ]}
         novo={{ rotulo: ['Novo', 'jogo'], aoClicar: () => jogoNovo(mesa?.compra ?? 1) }}
         acoes={
@@ -421,7 +433,7 @@ export function TelaPaciencia() {
             >
               Todas as cartas abertas: terminar sozinho
             </button>
-          ) : mesa && !sugestao && !ganhou(mesa) && !terminando ? (
+          ) : semSaida ? (
             <p role="status" className="text-base font-bold text-white">
               Não há mais jogada que ajude. Desfaça algumas ou comece um jogo novo.
             </p>
@@ -497,18 +509,50 @@ export function TelaPaciencia() {
         />
       )}
       {vitoria?.painel && mesa && (
-        <Vitoria
+        <FimDeJogo
           confete={false}
+          numeros={[{ rotulo: 'Tempo', valor: relogio(segundos) }, { rotulo: 'Jogadas', valor: String(mesa.jogadas) }, marcaRecorde]}
           recorde={vitoria.recorde}
+          fechar="Ver a mesa"
           aoFechar={() => setVitoria(null)}
           acoes={
-            <button type="button" className="botao botao-vermelho" onClick={() => jogoNovo(mesa.compra)}>
+            <button type="button" className="botao botao-vermelho px-6 py-3" onClick={() => jogoNovo(mesa.compra)}>
+              <Icone nome="novaRodada" className="size-4.5" />
               Jogar de novo
             </button>
           }
         >
-          Em {relogio(segundos)}, com {mesa.jogadas} jogadas.
-        </Vitoria>
+          As 52 cartas estão no lugar.
+        </FimDeJogo>
+      )}
+      {travou && mesa && (
+        <FimDeJogo
+          titulo="Você perdeu"
+          numeros={[
+            { rotulo: 'Cartas no lugar', valor: `${mesa.bases.reduce((s, b) => s + b.length, 0)} de 52` },
+            { rotulo: 'Tempo', valor: relogio(segundos) },
+            { rotulo: 'Jogadas', valor: String(mesa.jogadas) },
+            marcaRecorde,
+          ]}
+          recorde={false}
+          fechar="Voltar para a mesa"
+          aoFechar={fecharTravou}
+          acoes={
+            <>
+              <button type="button" className="botao botao-vermelho px-6 py-3" onClick={() => jogoNovo(mesa.compra)}>
+                <Icone nome="novaRodada" className="size-4.5" />
+                Jogar de novo
+              </button>
+              {inicio && (
+                <button type="button" className="botao botao-claro px-5 py-3" onClick={() => trocarPor(inicio)}>
+                  Repetir estas cartas
+                </button>
+              )}
+            </>
+          }
+        >
+          Não há mais jogada que ajude. Se quiser insistir, volte para a mesa e desfaça algumas.
+        </FimDeJogo>
       )}
     </>
   );

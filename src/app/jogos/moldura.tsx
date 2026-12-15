@@ -78,48 +78,78 @@ export function Escolha<T extends string>({ rotulo, opcoes, valor, aoMudar, clas
   );
 }
 
-type PropsVitoria = {
-  /** Uma frase com o resultado. */
+type PropsFim = {
+  /** Sem `titulo`, é vitória: "você ganhou!" na letra do logotipo. */
+  titulo?: string;
+  /** Uma frase com o que aconteceu. */
   children: React.ReactNode;
+  /** A pontuação e os outros números da partida. O primeiro é o principal. */
+  numeros: { rotulo: string; valor: string }[];
   recorde: boolean;
   /** Desligue quando o jogo já tem a sua própria festa. */
   confete?: boolean;
   acoes: React.ReactNode;
+  /** O que se vê ao fechar ("Ver o campo"). Sem ele, quem fecha é um dos botões de `acoes`. */
+  fechar?: string;
   aoFechar: () => void;
 };
 
-/** Ganhou: confete e o resultado por cima do palco. Esc fecha e deixa ver como ficou. */
-export function Vitoria({ children, recorde, confete = true, acoes, aoFechar }: PropsVitoria) {
-  const titulo = useId();
+/** Fim da partida: o resultado e a pontuação por cima do palco. Esc ou um clique fora também fecham. */
+export function FimDeJogo({ titulo, children, numeros, recorde, confete = true, acoes, fechar, aoFechar }: PropsFim) {
+  const idTitulo = useId();
   const painel = useRef<HTMLDivElement>(null);
-  const fechar = useRef(aoFechar);
+  const atual = useRef(aoFechar);
   useEffect(() => {
-    fechar.current = aoFechar;
+    atual.current = aoFechar;
   });
   useEffect(() => {
     painel.current?.focus({ preventScroll: true });
-    const tecla = (e: KeyboardEvent) => e.key === 'Escape' && fechar.current();
+    const tecla = (e: KeyboardEvent) => e.key === 'Escape' && atual.current();
     window.addEventListener('keydown', tecla);
     return () => window.removeEventListener('keydown', tecla);
   }, []);
+  const [principal, ...outros] = numeros;
   return (
-    <div className="fixed inset-0 z-40 grid place-items-center p-5">
-      {confete && <Confete quantidade={90} />}
+    <div
+      className={`fixed inset-0 z-40 grid place-items-center overflow-y-auto p-5 ${titulo ? 'bg-tinta/55' : ''}`}
+      onClick={(e) => e.target === e.currentTarget && aoFechar()}
+    >
+      {!titulo && confete && <Confete quantidade={90} />}
       <div
         ref={painel}
         role="dialog"
-        aria-labelledby={titulo}
+        aria-modal="true"
+        aria-labelledby={idTitulo}
         tabIndex={-1}
         // O foco vai para o painel só para o leitor de tela: sem anel.
         style={{ outline: 'none' }}
         className="no-claro surgir relative w-full max-w-md rounded-[24px] bg-white p-7 text-center text-tinta shadow-[0_30px_80px_-20px_rgb(0_0_0/0.6)]"
       >
-        <h2 id={titulo} className="text-vermelho">
-          <Titulo nome="ganhou" altura="3.400rem" className="mx-auto" />
+        <h2 id={idTitulo} className="text-[2.2rem] leading-none font-black text-vermelho sm:text-[2.6rem]">
+          {titulo ?? <Titulo nome="ganhou" altura="3.400rem" className="mx-auto" />}
         </h2>
-        <p className="mt-3 text-lg font-semibold">{children}</p>
-        {recorde && <p className="mx-auto mt-3 w-fit rounded-[6px] bg-ouro px-3 py-1 font-extrabold text-tinta">Novo recorde neste aparelho</p>}
+        <p className="mt-3 text-lg leading-snug font-semibold text-balance">{children}</p>
+        <dl className="mt-5 grid gap-2">
+          <div className="flex flex-col rounded-[16px] bg-azul-claro px-4 py-3 text-azul">
+            <dt className="text-sm font-bold">{principal.rotulo}</dt>
+            <dd className="text-5xl leading-tight font-black tabular-nums">{principal.valor}</dd>
+            {recorde && <dd className="mx-auto mt-1.5 mb-1 w-fit rounded-[6px] bg-ouro px-3 py-1 text-sm font-extrabold text-tinta">Novo recorde neste aparelho</dd>}
+          </div>
+          <div className="grid auto-cols-[minmax(min-content,1fr)] grid-flow-col gap-2">
+            {outros.map((n) => (
+              <div key={n.rotulo} className="flex flex-col justify-between rounded-[16px] bg-azul-claro px-1 py-2.5 text-azul sm:px-2">
+                <dt className="text-xs leading-tight font-bold">{n.rotulo}</dt>
+                <dd className="text-base leading-tight font-black tabular-nums sm:text-xl">{n.valor}</dd>
+              </div>
+            ))}
+          </div>
+        </dl>
         <div className="mt-6 flex flex-wrap justify-center gap-2">{acoes}</div>
+        {fechar && (
+          <button type="button" className="mt-4 px-3 py-1 text-sm font-bold text-azul underline-offset-4 hover:underline" onClick={aoFechar}>
+            {fechar}
+          </button>
+        )}
       </div>
     </div>
   );

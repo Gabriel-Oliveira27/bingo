@@ -47,6 +47,23 @@ export function useCronometro(rodando: boolean) {
   return [segundos, setSegundos] as const;
 }
 
+/**
+ * Um aviso que abre um instante depois de `ligado`, para dar tempo de ver o que aconteceu no palco. Fecha sozinho quando
+ * `ligado` deixa de valer e, se a pessoa fechou, só volta a abrir na próxima vez.
+ */
+export function useAviso(ligado: boolean, esperaMs: number) {
+  const [aberto, setAberto] = useState(false);
+  useEffect(() => {
+    if (!ligado) return;
+    const t = setTimeout(() => setAberto(true), esperaMs);
+    return () => {
+      clearTimeout(t);
+      setAberto(false);
+    };
+  }, [ligado, esperaMs]);
+  return [ligado && aberto, () => setAberto(false)] as const;
+}
+
 /** 75 → "1:15"; 3675 → "1:01:15". */
 export function relogio(segundos: number) {
   const dois = (n: number) => String(n).padStart(2, '0');

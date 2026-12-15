@@ -58,7 +58,7 @@ describe('regras gravadas no evento', () => {
   });
 
   it('descreve o que vale, para o meio de uma frase', () => {
-    expect(nomesDosPremios(['linha', 'coluna', 'x', 'z', 'cheia'])).toBe('uma linha, uma coluna, as diagonais (X), o Z e a cartela completa');
+    expect(nomesDosPremios(['linha', 'linha-coluna', 'x', 'z', 'cheia'])).toBe('uma linha, a linha + coluna, as diagonais (X), o Z e a cartela completa');
     expect(nomesDosPremios(['cheia'])).toBe('a cartela completa');
   });
 
@@ -97,6 +97,19 @@ describe('avaliarPremio', () => {
     expect(avaliarPremio(CARTELA_PDF, ordem([22, 28, 29, 30]), 'coluna').bola).toBe(4);
   });
 
+  it('linha + coluna pede uma de cada na mesma cartela, em qualquer lugar', () => {
+    const linhaDoMeio = [6, 18, 33, 46];
+    const ultimaColuna = [41, 43, 48, 50];
+    expect(avaliarPremio(CARTELA_PDF, ordem(linhaDoMeio), 'linha-coluna').bola).toBeNull();
+    // A casa em que elas se cruzam vale para as duas: 9 casas, menos o centro livre.
+    expect(avaliarPremio(CARTELA_PDF, ordem([...linhaDoMeio, ...ultimaColuna]), 'linha-coluna')).toMatchObject({
+      bola: 8,
+      grupo: [4, 9, 10, 11, 12, 13, 14, 19, 24],
+    });
+    // Duas linhas não servem no lugar de uma linha e uma coluna.
+    expect(avaliarPremio(CARTELA_PDF, ordem([...linhaDoMeio, 2, 15, 22, 31, 41]), 'linha-coluna').bola).toBeNull();
+  });
+
   it('X são as duas diagonais: 8 números e o centro livre. Uma só não vale', () => {
     const x = [2, 17, 39, 50, 41, 32, 19, 10];
     expect(avaliarPremio(CARTELA_PDF, ordem(x), 'x')).toMatchObject({ bola: 8, grupo: [0, 4, 6, 8, 12, 16, 18, 20, 24] });
@@ -125,9 +138,10 @@ describe('avaliarPremio', () => {
     };
     // Escrito à parte das regras de propósito: confere a cartela como uma pessoa conferiria.
     const L = [0, 1, 2, 3, 4];
-    const conferir: Record<'linha' | 'coluna' | 'x' | 'z' | 'cheia', (tem: (l: number, c: number) => boolean) => boolean> = {
+    const conferir: Record<'linha' | 'coluna' | 'linha-coluna' | 'x' | 'z' | 'cheia', (tem: (l: number, c: number) => boolean) => boolean> = {
       linha: (tem) => L.some((l) => L.every((c) => tem(l, c))),
       coluna: (tem) => L.some((c) => L.every((l) => tem(l, c))),
+      'linha-coluna': (tem) => conferir.linha(tem) && conferir.coluna(tem),
       x: (tem) => L.every((i) => tem(i, i) && tem(i, 4 - i)),
       z: (tem) => L.every((i) => tem(0, i) && tem(i, 4 - i) && tem(4, i)),
       cheia: (tem) => L.every((l) => L.every((c) => tem(l, c))),
@@ -138,7 +152,7 @@ describe('avaliarPremio', () => {
         const j = aleatorio(i + 1);
         [bolas[i], bolas[j]] = [bolas[j], bolas[i]];
       }
-      for (const premio of ['linha', 'coluna', 'x', 'z', 'cheia'] as const) {
+      for (const premio of ['linha', 'coluna', 'linha-coluna', 'x', 'z', 'cheia'] as const) {
         const esperado =
           bolas.findIndex((_, i) => {
             const saiu = new Set(bolas.slice(0, i + 1));

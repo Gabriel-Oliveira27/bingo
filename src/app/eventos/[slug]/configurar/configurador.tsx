@@ -226,9 +226,10 @@ const MODOS_NA_TELA: { modo: ConfigJogo['modo']; icone: NomeIcone; titulo: strin
 
 const SUGESTAO: Record<Premio, string> = {
   linha: 'Caixa de bombom',
-  coluna: 'Pix de R$ 50',
+  coluna: 'Panela',
   cantos: 'Panetone',
   diagonal: 'Panetone',
+  'linha-coluna': 'Pix de R$ 50',
   x: 'Air fryer',
   z: 'Chocotone',
   cheia: 'Fogão',
@@ -307,7 +308,7 @@ function PassoCartelas({ c, mudar, titulo, cartelas, bolas }: Passo & { cartelas
           <p className="mt-1 max-w-2xl text-sm text-tinta/80">
             Marque um ou mais. Cada um é de uma pessoa só, a primeira que completar, e o sorteio continua, com as mesmas cartelas, até o próximo.
           </p>
-          <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+          <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
             {opcoes.map((p) => (
               <label key={p} className="escolha flex flex-col items-center gap-3 p-4">
                 <input type="checkbox" className="sr-only" checked={premios.includes(p)} onChange={() => alternarPremio(p)} />
