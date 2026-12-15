@@ -1,16 +1,16 @@
 /**
- * Os sons do bingo, feitos na hora com Web Audio (sem arquivos de áudio). Aqui ficam os timbres e o que cada momento
- * toca; `sons.ts` liga isto ao navegador. Cada função recebe a mesa e o instante em que o som começa.
+ * Os sons do bingo, feitos na hora com Web Audio. Só as bolinhas girando no globo são uma gravação. Aqui ficam os timbres
+ * e o que cada momento toca; `sons.ts` liga isto ao navegador. Cada função recebe a mesa e o instante em que o som começa.
  *
  * As batidas são síntese modal: um objeto batido soa como a soma de algumas frequências próprias, cada uma sumindo no
  * seu tempo. Plástico some em milésimos, arame canta um pouco, sino demora.
  */
 
-import { CHOQUE_MINIMO, type Choque } from './globo-fisica';
+import { GIRO, GIRO_EMBALO } from './globo-fisica';
 
 /** Frequência (Hz), tempo para sumir (s) e volume de cada modo. */
 type Modo = [freq: number, queda: number, volume: number];
-type Timbre = 'bola' | 'arame' | 'copinho' | 'guizo' | 'trinco' | 'prato' | 'ar' | 'carta' | 'neve' | 'vidro';
+type Timbre = 'bola' | 'copinho' | 'guizo' | 'trinco' | 'prato' | 'ar' | 'carta' | 'neve' | 'vidro';
 
 /** Os timbres são fabricados no primeiro uso: o celular, que só toca o BINGO, não paga pelo globo. */
 export type Mesa = { c: BaseAudioContext; volume: GainNode; seco: GainNode; eco: GainNode; amostras: Partial<Record<Timbre, AudioBuffer[]>> };
@@ -74,17 +74,6 @@ const RECEITAS = {
         somarChiado(d, taxa, 0.7, 0.0012, 0.8);
       }),
     ),
-  // A mesma bola no arame da gaiola: o arame responde com um tinido.
-  arame: (c: BaseAudioContext) =>
-    varios(6, () =>
-      fabricar(c, 0.4, (d, taxa) => {
-        const f = sorteio(1000, 1300);
-        const a = sorteio(0.92, 1.1);
-        somarModos(d, taxa, [[f, 0.012, 0.9], [f * 2.4, 0.007, 0.4]]);
-        somarModos(d, taxa, [[2350 * a, 0.07, 0.16], [3790 * a, 0.055, 0.13], [5480 * a, 0.04, 0.09], [7720 * a, 0.025, 0.05]]);
-        somarChiado(d, taxa, 0.8, 0.001, 0.6);
-      }),
-    ),
   copinho: (c: BaseAudioContext) =>
     varios(3, () =>
       fabricar(c, 0.4, (d, taxa) => {
@@ -143,7 +132,7 @@ const RECEITAS = {
         for (let i = 0; i < 16; i++) somarModos(d, taxa, [[sorteio(3800, 11500), sorteio(0.012, 0.05), sorteio(0.06, 0.28)]], 0.05 + Math.random() ** 1.6 * 0.6);
       }),
     ),
-  // Ar em movimento, para o zunido da gaiola e o voo da bola.
+  // Ar em movimento, para o voo da bola.
   ar: (c: BaseAudioContext) => varios(1, () => fabricar(c, 2, (d, taxa) => somarChiado(d, taxa, 0.25, 1e6, 1))),
 };
 
@@ -196,7 +185,7 @@ export type Cena = 'globo' | 'campo-minado' | 'paciencia' | 'casa-cheia';
 /** Fabrica antes os timbres de uma cena, para o primeiro som dela não engasgar a animação. */
 export function aquecer(m: Mesa, cena: Cena) {
   const timbres: Record<Cena, Timbre[]> = {
-    globo: ['bola', 'arame', 'copinho', 'trinco', 'ar'],
+    globo: ['bola', 'copinho', 'trinco', 'ar'],
     'campo-minado': ['neve', 'vidro', 'trinco', 'guizo'],
     paciencia: ['carta', 'trinco', 'guizo'],
     'casa-cheia': ['copinho', 'trinco', 'ar', 'guizo'],
@@ -350,35 +339,68 @@ const guizos = (m: Mesa, t: number, volume: number) => tocar(m, t, 'guizo', { vo
 
 /* ─────────────── O globo ─────────────── */
 
-/** Quantas batidas cabem num quadro (1/60 s). Mais que isso vira chiado, em vez de bolas. */
-const POR_QUADRO = 2;
+/** Segundos do fim da gravação que se misturam ao começo, para a emenda não aparecer. */
+const EMENDA = 0.6;
 
-/** As batidas de um quadro do giro: toca só as mais fortes, como o ouvido faz. */
-export function batidas(m: Mesa, t: number, choques: Choque[]) {
-  const fortes = choques.sort((a, b) => b.v - a.v).slice(0, POR_QUADRO);
-  for (const { v, x, arame } of fortes) {
-    const forca = Math.min(1, (v - CHOQUE_MINIMO * 0.9) / 4.5);
-    // Batida forte soa também mais aguda.
-    const tom = 0.82 + 0.3 * forca + sorteio(-0.07, 0.07);
-    tocar(m, t + Math.random() * 0.015, arame ? 'arame' : 'bola', { volume: 0.5 * forca ** 1.5, tom, lado: x * 0.65, eco: 0.14 });
+/** A gravação das bolinhas num laço sem emenda, sempre com a mesma força. */
+export function fazerLaco(c: BaseAudioContext, gravacao: AudioBuffer) {
+  const de = gravacao.getChannelData(0);
+  const taxa = gravacao.sampleRate;
+  const emenda = Math.round(EMENDA * taxa);
+  const n = de.length - emenda;
+  const laco = c.createBuffer(1, n, taxa);
+  const d = laco.getChannelData(0);
+  let soma = 0;
+  for (let i = 0; i < n; i++) {
+    const u = Math.min(1, i / emenda);
+    // O começo entra enquanto a sobra do fim sai, sem o volume afundar no meio.
+    d[i] = u < 1 ? de[i] * Math.sin((u * Math.PI) / 2) + de[n + i] * Math.cos((u * Math.PI) / 2) : de[i];
+    soma += d[i] ** 2;
   }
+  const ajuste = 0.1 / (Math.sqrt(soma / n) || 1);
+  for (let i = 0; i < n; i++) d[i] *= ajuste;
+  return laco;
 }
 
-/** O zunido da gaiola girando: um ar contínuo, que segue a velocidade dela. */
-export function zunido(m: Mesa) {
-  const s = m.c.createBufferSource();
-  s.buffer = amostra(m, 'ar');
-  s.loop = true;
-  const f = m.c.createBiquadFilter();
-  f.type = 'bandpass';
-  f.Q.value = 0.7;
-  f.frequency.value = 200;
-  const g = saida(m, { volume: 0, eco: 0.1 });
-  s.connect(f).connect(g);
-  s.start();
+const entre0e1 = (v: number) => Math.min(1, Math.max(0, v));
+
+/**
+ * As bolinhas rolando na gaiola. Devolve quem acompanha a velocidade dela, quadro a quadro: mais rápido soa mais forte,
+ * mais claro e um pouco mais agudo, e no embalo entra uma segunda camada, como se houvesse mais bolas batendo.
+ */
+export function bolinhas(m: Mesa, laco: AudioBuffer) {
+  const camadas = [0, 0.47].map((onde, i) => {
+    const s = m.c.createBufferSource();
+    s.buffer = laco;
+    s.loop = true;
+    // Dois filtros seguidos tiram o ronco da rede elétrica que ficou na gravação.
+    const semRonco = [0.54, 1.31].map((q) => {
+      const f = m.c.createBiquadFilter();
+      f.type = 'highpass';
+      f.frequency.value = 260;
+      f.Q.value = 20 * Math.log10(q);
+      return f;
+    });
+    const brilho = m.c.createBiquadFilter();
+    brilho.type = 'lowpass';
+    brilho.Q.value = 0.4;
+    const g = saida(m, { volume: 0, lado: i ? 0.25 : -0.12, eco: 0.1 });
+    s.connect(semRonco[0]).connect(semRonco[1]).connect(brilho).connect(g);
+    s.start(0, onde * laco.duration);
+    return { s, brilho, g };
+  });
   return (velocidade: number) => {
-    g.gain.setTargetAtTime(0.16 * Math.min(1, velocidade / 4) ** 1.5, m.c.currentTime, 0.05);
-    f.frequency.setTargetAtTime(180 + 130 * velocidade, m.c.currentTime, 0.05);
+    const t = m.c.currentTime;
+    const embalo = entre0e1((velocidade - GIRO.rapida) / (GIRO_EMBALO - GIRO.rapida));
+    const forca = entre0e1(velocidade / GIRO.rapida) ** 1.4;
+    camadas.forEach(({ s, brilho, g }, i) => {
+      s.playbackRate.setTargetAtTime((i ? 1.06 : 1) * (0.86 + 0.16 * entre0e1(velocidade / GIRO.rapida) + 0.22 * embalo), t, 0.1);
+      brilho.frequency.setTargetAtTime(2200 + 3000 * forca + 2300 * embalo, t, 0.08);
+      g.gain.cancelScheduledValues(t);
+      g.gain.setTargetAtTime(forca * (i ? 0.12 + 0.45 * embalo : 0.8), t, 0.07);
+      // Se a tela sair de vista no meio do giro, ninguém mais avisa a velocidade: o som some sozinho.
+      g.gain.setTargetAtTime(0, t + 0.4, 0.1);
+    });
   };
 }
 

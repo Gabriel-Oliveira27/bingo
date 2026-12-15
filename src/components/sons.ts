@@ -1,6 +1,6 @@
 'use client';
 
-import type { Choque } from './globo-fisica';
+import { GIRO } from './globo-fisica';
 import * as timbres from './timbres';
 import type { Cena, Mesa } from './timbres';
 
@@ -11,7 +11,7 @@ import type { Cena, Mesa } from './timbres';
 
 let mesa: Mesa | null = null;
 
-/* ── Volume: de 0 a 1, guardado neste aparelho. Vale para os sons e para a narração. ── */
+/* ── Volume, de 0 a 1, e som do giro, ligado ou não: guardados neste aparelho. O volume vale também para a narração. ── */
 
 const CHAVE_VOLUME = 'bingo-volume';
 export const VOLUME_PADRAO = 0.7;
@@ -45,7 +45,31 @@ export function mudarVolume(novo: number) {
   avisarVolume();
 }
 
-export function assinarVolume(f: () => void) {
+const CHAVE_GIRO = 'bingo-som-giro';
+let giroLigado: boolean | null = null;
+
+/** Se as bolinhas girando no globo fazem som. Começa ligado. */
+export function somDoGiroLigado() {
+  if (giroLigado === null) {
+    giroLigado = true;
+    try {
+      giroLigado = localStorage.getItem(CHAVE_GIRO) !== 'nao';
+    } catch {}
+  }
+  return giroLigado;
+}
+
+export function ligarSomDoGiro(ligado: boolean) {
+  giroLigado = ligado;
+  try {
+    localStorage.setItem(CHAVE_GIRO, ligado ? 'sim' : 'nao');
+  } catch {}
+  ouvintes.forEach((f) => f());
+  if (ligado) void provarGiro();
+  else rolar?.(0);
+}
+
+export function assinarSons(f: () => void) {
   ouvintes.add(f);
   return () => void ouvintes.delete(f);
 }
@@ -53,8 +77,8 @@ export function assinarVolume(f: () => void) {
 // Mudou em outra janela deste computador: o telão acompanha na hora.
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (e) => {
-    if (e.key !== CHAVE_VOLUME) return;
-    volume = null;
+    if (e.key !== CHAVE_VOLUME && e.key !== CHAVE_GIRO) return;
+    volume = giroLigado = null;
     avisarVolume();
   });
 }
@@ -79,7 +103,9 @@ export function liberarAudio() {
 export function prepararSons(cena: Cena) {
   liberarAudio();
   const a = contexto();
-  if (a) timbres.aquecer(a.mesa, cena);
+  if (!a) return;
+  timbres.aquecer(a.mesa, cena);
+  if (cena === 'globo') void carregarGiro();
 }
 
 /** Toca agora. Se o áudio ainda estava dormindo, acorda e toca logo em seguida; se demorar a acordar, desiste. */
@@ -95,18 +121,43 @@ function tocar(som: (m: Mesa, t: number) => void) {
   );
 }
 
-let soprar: ((velocidade: number) => void) | null = null;
+/* ── As bolinhas girando ── */
 
-/**
- * O globo girando, quadro a quadro: as batidas que a física acabou de calcular e a velocidade da gaiola. Cada "clac"
- * é de uma bola que está mesmo batendo na tela.
- */
-export function somDoGlobo(choques: Choque[], velocidade: number) {
+let rolar: ((velocidade: number) => void) | null = null;
+let carregando: Promise<void> | null = null;
+let ultimoGiro = 0;
+
+/** Busca a gravação uma vez. Sem ela o globo gira em silêncio, e a próxima chamada tenta de novo. */
+function carregarGiro() {
   const a = contexto();
-  if (!a || a.c.state !== 'running') return;
-  soprar ??= timbres.zunido(a.mesa);
-  soprar(velocidade);
-  timbres.batidas(a.mesa, a.c.currentTime + 0.005, choques);
+  if (!a) return Promise.resolve();
+  carregando ??= fetch('/sons/globo-girando.mp3')
+    .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+    .then((dados) => a.c.decodeAudioData(dados))
+    .then((gravacao) => void (rolar = timbres.bolinhas(a.mesa, timbres.fazerLaco(a.c, gravacao))))
+    .catch(() => void (carregando = null));
+  return carregando;
+}
+
+/** O globo girando, quadro a quadro, na velocidade da gaiola (rad/s). */
+export function somDoGlobo(velocidade: number) {
+  ultimoGiro = performance.now();
+  if (mesa && (mesa.c as AudioContext).state === 'running') rolar?.(somDoGiroLigado() ? velocidade : 0);
+}
+
+/** Um giro curto, para a pessoa ouvir o que acabou de ligar. Se o globo já está girando, não precisa. */
+async function provarGiro() {
+  liberarAudio();
+  await carregarGiro();
+  const inicio = performance.now();
+  const quadro = () => {
+    const u = (performance.now() - inicio) / 1800;
+    // Desligou no meio da amostra, ou o globo começou a girar de verdade: quem manda no som já é outro.
+    if (!somDoGiroLigado() || performance.now() - ultimoGiro < 200) return;
+    rolar?.(u < 1 ? GIRO.normal * Math.sin(Math.PI * u) : 0);
+    if (u < 1) requestAnimationFrame(quadro);
+  };
+  quadro();
 }
 
 export const somPortinhola = () => tocar(timbres.portinhola);
