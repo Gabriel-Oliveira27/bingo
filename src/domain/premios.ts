@@ -4,7 +4,7 @@
  */
 
 /** Do mais fácil para o mais difícil de sair. */
-export const PREMIOS = ['linha', 'coluna', 'cantos', 'diagonal', 'x', 'z', 'cheia'] as const;
+export const PREMIOS = ['linha', 'coluna', 'cantos', 'diagonal', 'linha-coluna', 'x', 'z', 'cheia'] as const;
 export type Premio = (typeof PREMIOS)[number];
 /** Saíram da configuração. Um evento antigo que já tinha continua com eles. */
 export const PREMIOS_ANTIGOS: readonly Premio[] = ['cantos', 'diagonal'];
@@ -14,6 +14,7 @@ export const NOME_PREMIO: Record<Premio, string> = {
   coluna: 'Coluna',
   cantos: 'Quatro cantos',
   diagonal: 'Uma diagonal',
+  'linha-coluna': 'Linha + coluna',
   x: 'Diagonais (X)',
   z: 'Z',
   cheia: 'Cartela completa',
@@ -24,6 +25,7 @@ export const EXPLICA_PREMIO: Record<Premio, string> = {
   coluna: 'Qualquer uma das cinco em pé',
   cantos: 'Os quatro números das pontas',
   diagonal: 'Qualquer uma das duas',
+  'linha-coluna': 'Uma deitada e uma em pé, juntas',
   x: 'As duas diagonais juntas',
   z: 'O desenho do Z da Zenir',
   cheia: 'Todos os números',
@@ -34,6 +36,7 @@ const NA_FRASE: Record<Premio, string> = {
   coluna: 'uma coluna',
   cantos: 'os quatro cantos',
   diagonal: 'uma diagonal',
+  'linha-coluna': 'a linha + coluna',
   x: 'as diagonais (X)',
   z: 'o Z',
   cheia: 'a cartela completa',
@@ -56,6 +59,8 @@ export const DESENHOS: Record<Premio, number[][]> = {
   coluna: COLUNAS,
   cantos: [[0, 4, 20, 24]],
   diagonal: [DESCE, SOBE],
+  // Qualquer linha com qualquer coluna: 25 pares.
+  'linha-coluna': LINHAS.flatMap((l) => COLUNAS.map((c) => juntar(l, c))),
   x: [juntar(DESCE, SOBE)],
   // O Z da Zenir: a primeira linha, a última e a diagonal que liga o fim de uma ao começo da outra.
   z: [juntar(LINHAS[0], SOBE, LINHAS[4])],

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { abrir, abrirEmVolta, alternarBandeira, faltamMarcar, FORMATOS, NIVEIS, novoCampo, vizinhas, type Campo } from '../jogos/campo-minado';
+import { abrir, abrirEmVolta, alternarBandeira, faltamMarcar, FORMATOS, NIVEIS, novoCampo, progresso, vizinhas, type Campo } from '../jogos/campo-minado';
 
 /** Campo 3x3 com um enfeite no canto de baixo à direita (casa 8). */
 function pequeno(): Campo {
@@ -41,6 +41,13 @@ describe('campo minado', () => {
     expect(c).toMatchObject({ situacao: 'perdeu', quebrou: 8 });
     expect(abrir(c, 0)).toBe(c);
     expect(alternarBandeira(c, 0)).toBe(c);
+  });
+
+  it('conta até onde a partida foi: a casa que quebrou e a bandeira errada não entram', () => {
+    expect(progresso(novoCampo(FORMATOS.facil.deitado))).toEqual({ limpas: 0, total: 71, achados: 0 });
+    const c = alternarBandeira(abrir(alternarBandeira(pequeno(), 8), 4), 0);
+    expect(progresso(c)).toEqual({ limpas: 1, total: 8, achados: 1 });
+    expect(progresso(abrir(abrir(pequeno(), 4), 8))).toEqual({ limpas: 1, total: 8, achados: 0 });
   });
 
   it('casa com bandeira não abre, e o contador acompanha', () => {

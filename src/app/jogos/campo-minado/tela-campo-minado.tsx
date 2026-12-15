@@ -2,6 +2,7 @@
 
 import { memo, useEffect, useRef, useState } from 'react';
 import { Bandeira, Enfeite, EnfeiteQuebrado } from '@/components/desenhos';
+import { Icone } from '@/components/icones';
 import { prepararSons, somBandeira, somGanhou, somNeve, somQuebrar } from '@/components/sons';
 import {
   abrir,
@@ -9,6 +10,7 @@ import {
   acabou,
   alternarBandeira,
   faltamMarcar,
+  progresso,
   FORMATOS,
   NIVEIS,
   NOME_NIVEL,
@@ -17,16 +19,20 @@ import {
   type Formato,
   type Nivel,
 } from '@/domain/jogos/campo-minado';
-import { Escolha, Moldura, Vitoria } from '../moldura';
-import { guardar, ler, lerRecorde, relogio, tentarRecorde, useCronometro } from '../partida';
+import { Escolha, FimDeJogo, Moldura } from '../moldura';
+import { guardar, ler, lerRecorde, relogio, tentarRecorde, useAviso, useCronometro } from '../partida';
 
 const SEGURAR_MS = 350;
+/** Tempo de ver os enfeites aparecerem antes de o resultado cobrir o campo. */
+const RESULTADO_MS = 1100;
 const OPCOES = NIVEIS.map((n) => ({ valor: n, nome: NOME_NIVEL[n] }));
 const FERRAMENTAS = [
   { valor: 'limpar', nome: 'Limpar' },
   { valor: 'marcar', nome: 'Marcar' },
 ] as const;
 type Ferramenta = (typeof FERRAMENTAS)[number]['valor'];
+
+const NO_CAMPO: Record<Nivel, string> = { facil: 'fácil', medio: 'médio', dificil: 'difícil' };
 
 const ehNivel = (x: unknown): x is Nivel => NIVEIS.some((n) => n === x);
 const formatoDe = (nivel: Nivel) => FORMATOS[nivel][window.matchMedia('(max-width: 640px) and (orientation: portrait)').matches ? 'emPe' : 'deitado'];
@@ -39,21 +45,20 @@ export function TelaCampoMinado() {
   const [ferramenta, setFerramenta] = useState<Ferramenta>('limpar');
   const [segundos, setSegundos] = useCronometro(campo.situacao === 'jogando');
   const [recorde, setRecorde] = useState<number | null>(null);
-  const [vitoria, setVitoria] = useState<{ recorde: boolean } | null>(null);
+  const [bateu, setBateu] = useState(false);
+  const [resultado, fecharResultado] = useAviso(acabou(campo), RESULTADO_MS);
   /** A casa da última jogada: os enfeites aparecem em onda a partir dela, e é nela que o teclado está. */
   const [foco, setFoco] = useState(0);
   const grade = useRef<HTMLDivElement>(null);
-  const timerVitoria = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const toque = useRef<{ x: number; y: number; timer: ReturnType<typeof setTimeout>; segurou: boolean } | null>(null);
 
   function comecar(novo: Nivel) {
     const formato = formatoDe(novo);
-    clearTimeout(timerVitoria.current);
     setNivel(novo);
     setCampo(novoCampo(formato));
     setRecorde(lerRecorde(chaveRecorde(formato)));
     setSegundos(0);
-    setVitoria(null);
+    setBateu(false);
     setFoco(0);
     guardar('campo-minado:nivel', novo);
   }
@@ -65,7 +70,6 @@ export function TelaCampoMinado() {
     abriu.current = true;
     comecar(ler('campo-minado:nivel', ehNivel) ?? 'facil');
   });
-  useEffect(() => () => clearTimeout(timerVitoria.current), []);
 
   function depois(novo: Campo) {
     if (novo === campo) return;
@@ -75,12 +79,11 @@ export function TelaCampoMinado() {
       somQuebrar();
       navigator.vibrate?.([60, 40, 120]);
     } else if (novo.situacao === 'ganhou') {
-      const bateu = tentarRecorde(chaveRecorde(novo), segundos, 'menor');
-      if (bateu) setRecorde(segundos);
+      const novoRecorde = tentarRecorde(chaveRecorde(novo), segundos, 'menor');
+      if (novoRecorde) setRecorde(segundos);
+      setBateu(novoRecorde);
       somNeve(abertas);
       somGanhou();
-      // Espera os enfeites aparecerem antes de cobrir o campo.
-      timerVitoria.current = setTimeout(() => setVitoria({ recorde: bateu }), 1100);
     } else if (abertas) somNeve(abertas);
   }
 
@@ -136,7 +139,10 @@ export function TelaCampoMinado() {
     c >= 0 && l >= 0 && c < campo.colunas && l < campo.linhas && campo.casas[l * campo.colunas + c] !== 'aberta';
   const longe = (i: number) =>
     Math.hypot((i % campo.colunas) - (foco % campo.colunas), Math.floor(i / campo.colunas) - Math.floor(foco / campo.colunas));
-  const faltam = campo.casas.filter((c, i) => c !== 'aberta' && !campo.comEnfeite[i]).length;
+  const perdeu = campo.situacao === 'perdeu';
+  const { limpas, total, achados } = progresso(campo);
+  const faltam = total - limpas;
+  const marcaRecorde = { rotulo: 'Recorde', valor: recorde === null ? '–' : relogio(recorde) };
 
   return (
     <>
@@ -145,12 +151,12 @@ export function TelaCampoMinado() {
         placar={[
           { rotulo: 'Enfeites', valor: String(faltamMarcar(campo)) },
           { rotulo: 'Tempo', valor: relogio(segundos) },
-          { rotulo: 'Recorde', valor: recorde === null ? '–' : relogio(recorde) },
+          marcaRecorde,
         ]}
         novo={{ rotulo: ['Novo', 'campo'], aoClicar: () => comecar(nivel) }}
         acoes={<Escolha rotulo="Dificuldade" opcoes={OPCOES} valor={nivel} aoMudar={comecar} />}
         rodape={
-          campo.situacao === 'perdeu' ? (
+          perdeu ? (
             <p role="status" className="text-base font-bold text-white">
               Um enfeite quebrou. {faltam === 1 ? 'Faltava 1 casa.' : `Faltavam ${faltam} casas.`}
             </p>
@@ -221,7 +227,7 @@ export function TelaCampoMinado() {
                   : casa === 'aberta'
                     ? 'numero'
                     : casa === 'bandeira'
-                      ? campo.situacao === 'perdeu' && !temEnfeite
+                      ? perdeu && !temEnfeite
                         ? 'engano'
                         : campo.situacao === 'ganhou'
                           ? 'enfeite'
@@ -249,18 +255,33 @@ export function TelaCampoMinado() {
           </div>
         </div>
       </Moldura>
-      {vitoria && campo.situacao === 'ganhou' && (
-        <Vitoria
-          recorde={vitoria.recorde}
-          aoFechar={() => setVitoria(null)}
+      {resultado && (
+        <FimDeJogo
+          titulo={perdeu ? 'Você perdeu' : undefined}
+          numeros={
+            perdeu
+              ? [
+                  { rotulo: 'Neve limpa', valor: `${Math.floor((limpas / total) * 100)}%` },
+                  { rotulo: 'Casas limpas', valor: `${limpas} de ${total}` },
+                  { rotulo: 'Enfeites achados', valor: `${achados} de ${campo.enfeites}` },
+                  { rotulo: 'Tempo', valor: relogio(segundos) },
+                ]
+              : [{ rotulo: 'Tempo', valor: relogio(segundos) }, { rotulo: 'Enfeites salvos', valor: String(campo.enfeites) }, marcaRecorde]
+          }
+          recorde={bateu}
+          fechar="Ver o campo"
+          aoFechar={fecharResultado}
           acoes={
-            <button type="button" className="botao botao-vermelho" onClick={() => comecar(nivel)}>
+            <button type="button" className="botao botao-vermelho px-6 py-3" onClick={() => comecar(nivel)}>
+              <Icone nome="novaRodada" className="size-4.5" />
               Jogar de novo
             </button>
           }
         >
-          {campo.enfeites} enfeites salvos em {relogio(segundos)}.
-        </Vitoria>
+          {perdeu
+            ? `Um enfeite quebrou. ${faltam === 1 ? 'Faltava só 1 casa' : `Faltavam ${faltam} casas`} para limpar o campo ${NO_CAMPO[nivel]}.`
+            : `O campo ${NO_CAMPO[nivel]} está limpo, com todos os enfeites inteiros.`}
+        </FimDeJogo>
       )}
     </>
   );

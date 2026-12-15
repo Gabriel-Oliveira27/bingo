@@ -5,8 +5,8 @@ import { Produto } from '@/components/desenhos';
 import { Icone } from '@/components/icones';
 import { prepararSons, somAcabou, somDeslizar, somGanhou, somJuntar } from '@/components/sons';
 import { casaValida, empurrar, LADO, maiorNivel, NIVEL_CASA, novaCasa, PRODUTOS, temJogada, type Casa, type Direcao, type Peca } from '@/domain/jogos/casa-cheia';
-import { Moldura, Vitoria } from '../moldura';
-import { guardar, ler, lerRecorde, tentarRecorde } from '../partida';
+import { FimDeJogo, Moldura } from '../moldura';
+import { guardar, ler, lerRecorde, tentarRecorde, useAviso } from '../partida';
 
 const TECLAS: Record<string, Direcao> = {
   ArrowLeft: 'esquerda',
@@ -20,9 +20,17 @@ const TECLAS: Record<string, Direcao> = {
 };
 /** Quanto o dedo precisa andar para valer como empurrão. */
 const ARRASTO_PX = 24;
+/** Tempo de ver a última peça chegar antes de o resultado cobrir a casa. */
+const RESULTADO_MS = 900;
 const LUGARES = Array.from({ length: LADO * LADO }, (_, i) => i);
 
-type Partida = { casa: Casa; /** Já comemorou a casa pronta e quis continuar. */ ganhou: boolean };
+type Partida = {
+  casa: Casa;
+  /** Já comemorou a casa pronta e quis continuar. */
+  ganhou: boolean;
+  /** Já passou do recorde que havia. */
+  bateu?: boolean;
+};
 const partidaValida = (x: unknown): x is Partida => casaValida((x as Partida)?.casa) && typeof (x as Partida).ganhou === 'boolean';
 
 export function TelaCasaCheia() {
@@ -30,7 +38,7 @@ export function TelaCasaCheia() {
   /** A jogada anterior: dá para voltar uma. */
   const [antes, setAntes] = useState<Partida | null>(null);
   const [recorde, setRecorde] = useState(0);
-  const [vitoria, setVitoria] = useState<{ recorde: boolean } | null>(null);
+  const [vitoria, setVitoria] = useState(false);
   const dedo = useRef<{ id: number; x: number; y: number } | null>(null);
 
   const abriu = useRef(false);
@@ -49,7 +57,7 @@ export function TelaCasaCheia() {
     prepararSons('casa-cheia');
     setPartida({ casa: novaCasa(), ganhou: false });
     setAntes(null);
-    setVitoria(null);
+    setVitoria(false);
   }
 
   function voltar() {
@@ -66,15 +74,15 @@ export function TelaCasaCheia() {
     if (!casa) return;
     prepararSons('casa-cheia');
     const ganhouAgora = !partida.ganhou && maiorNivel(casa) >= NIVEL_CASA;
-    setAntes(partida);
-    setPartida({ casa, ganhou: partida.ganhou || ganhouAgora });
     const bateu = casa.pontos > 0 && tentarRecorde('casa-cheia', casa.pontos, 'maior');
     if (bateu) setRecorde(casa.pontos);
+    setAntes(partida);
+    setPartida({ casa, ganhou: partida.ganhou || ganhouAgora, bateu: partida.bateu || bateu });
 
     const maior = Math.max(0, ...casa.pecas.filter((p) => p.nova === 'junta').map((p) => p.nivel));
     if (ganhouAgora) {
       somGanhou();
-      setVitoria({ recorde: bateu });
+      setVitoria(true);
     } else if (maior) somJuntar(maior);
     else somDeslizar();
     if (!temJogada(casa)) setTimeout(somAcabou, 250);
@@ -99,6 +107,7 @@ export function TelaCasaCheia() {
   const casa = partida?.casa;
   const maior = casa ? maiorNivel(casa) : 0;
   const acabou = !!casa && !temJogada(casa);
+  const [resultado, fecharResultado] = useAviso(acabou && !vitoria, RESULTADO_MS);
 
   return (
     <>
@@ -110,7 +119,7 @@ export function TelaCasaCheia() {
         ]}
         novo={{ rotulo: ['Nova', 'casa'], aoClicar: comecar }}
         acoes={
-          <button type="button" className="botao botao-vidro px-3.5 py-2.5" disabled={!antes || !!vitoria} onClick={voltar}>
+          <button type="button" className="botao botao-vidro px-3.5 py-2.5" disabled={!antes || vitoria} onClick={voltar}>
             <Icone nome="desfazer" className="size-4.5" />
             Voltar uma
           </button>
@@ -164,23 +173,51 @@ export function TelaCasaCheia() {
           </div>
         </div>
       </Moldura>
-      {vitoria && casa && (
-        <Vitoria
-          recorde={vitoria.recorde}
-          aoFechar={() => setVitoria(null)}
+      {casa && (vitoria || resultado) && (
+        <FimDeJogo
+          key={vitoria ? 'ganhou' : 'acabou'}
+          titulo={vitoria ? undefined : partida.ganhou ? 'Fim de jogo' : 'Você perdeu'}
+          numeros={[
+            { rotulo: 'Pontos', valor: casa.pontos.toLocaleString('pt-BR') },
+            { rotulo: 'Maior produto', valor: PRODUTOS[maior - 1] },
+            { rotulo: 'Jogadas', valor: casa.jogadas.toLocaleString('pt-BR') },
+            { rotulo: 'Recorde', valor: recorde.toLocaleString('pt-BR') },
+          ]}
+          recorde={!!partida.bateu && casa.pontos >= recorde}
+          fechar={vitoria ? undefined : 'Ver a casa'}
+          aoFechar={vitoria ? () => setVitoria(false) : fecharResultado}
           acoes={
-            <>
-              <button type="button" className="botao botao-vermelho" onClick={() => setVitoria(null)}>
-                Continuar jogando
-              </button>
-              <button type="button" className="botao botao-claro" onClick={comecar}>
-                Nova casa
-              </button>
-            </>
+            vitoria ? (
+              <>
+                <button type="button" className="botao botao-vermelho px-6 py-3" onClick={() => setVitoria(false)}>
+                  Continuar jogando
+                </button>
+                <button type="button" className="botao botao-claro px-5 py-3" onClick={comecar}>
+                  Nova casa
+                </button>
+              </>
+            ) : (
+              <>
+                <button type="button" className="botao botao-vermelho px-6 py-3" onClick={comecar}>
+                  <Icone nome="novaRodada" className="size-4.5" />
+                  Jogar de novo
+                </button>
+                {antes && (
+                  <button type="button" className="botao botao-claro px-5 py-3" onClick={voltar}>
+                    <Icone nome="desfazer" className="size-4.5" />
+                    Voltar uma
+                  </button>
+                )}
+              </>
+            )
           }
         >
-          A casa ficou pronta em {casa.jogadas} jogadas, com {casa.pontos.toLocaleString('pt-BR')} pontos.
-        </Vitoria>
+          {vitoria
+            ? 'A casa ficou pronta. Dá para continuar e tentar montar a loja.'
+            : partida.ganhou
+              ? 'A casa lotou, mas ela já tinha ficado pronta.'
+              : 'A casa lotou e não tem mais par para juntar.'}
+        </FimDeJogo>
       )}
     </>
   );
