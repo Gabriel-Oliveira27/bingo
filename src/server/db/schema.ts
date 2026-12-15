@@ -10,6 +10,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
+import type { RegrasGravadas } from '@/domain/premios';
 
 /* ─────────────── Acessos ─────────────── */
 
@@ -60,9 +61,9 @@ export const eventos = pgTable('bingo_eventos', {
   cartelasEmitidas: integer('cartelas_emitidas').notNull().default(0),
   /** 50 a 100, de 5 em 5. Só muda enquanto não há cartelas. */
   totalBolas: integer('total_bolas').notNull().default(50),
-  /** Formas de ganhar marcadas (ver PADROES em src/domain/bingo.ts). */
-  padroes: jsonb('padroes').$type<string[]>().notNull().default(['cheia']),
-  narrar: boolean('narrar').notNull().default(true),
+  /** O que dá prêmio e o que se ganha (ver lerRegras em src/domain/premios.ts). */
+  padroes: jsonb('padroes').$type<RegrasGravadas>().notNull().default(['cheia']),
+  narrar: boolean('narrar').notNull().default(false),
   /** Quanto tempo o globo gira antes de mostrar a bola. */
   tempoGiroMs: integer('tempo_giro_ms').notNull().default(3000),
   /** 'calma' | 'normal' | 'rapida': rotação do globo durante o giro. */
@@ -79,6 +80,8 @@ export const eventos = pgTable('bingo_eventos', {
   limiteRevisao: integer('limite_revisao').notNull().default(3),
   /** 'revisao' enquanto o telão mostra a revisão; sorteio fica bloqueado. */
   pausa: text('pausa'),
+  /** Quantas revisões já houve na rodada. Da segunda em diante, os celulares oferecem a marcação automática. */
+  revisoes: integer('revisoes').notNull().default(0),
   criadoPor: integer('criado_por').references(() => usuarios.id, { onDelete: 'set null' }),
   criadoEm: timestamp('criado_em', { withTimezone: true }).notNull().defaultNow(),
   /** Primeira vez que alguém abriu uma tela do evento. Enquanto nulo, ele aparece como "Novo". */
@@ -100,6 +103,8 @@ export const cartelas = pgTable(
     /** Só números já sorteados e liberados (o servidor recusa o resto). Valem para `rodadaMarcada`. */
     marcados: jsonb('marcados').$type<number[]>().notNull().default([]),
     rodadaMarcada: integer('rodada_marcada').notNull().default(1),
+    /** Ligada pela pessoa: todo número dela que sai conta como marcado, e `marcados` fica de lado (ver marcacoesDa). */
+    automarcacao: boolean('automarcacao').notNull().default(false),
     /** Sobe a cada marcação: o celular descarta respostas mais velhas do que a última que já aplicou. */
     marcacoesVersao: integer('marcacoes_versao').notNull().default(0),
     /** Identificador aleatório do pedido, gerado no aparelho: repetir o pedido devolve a mesma cartela. */

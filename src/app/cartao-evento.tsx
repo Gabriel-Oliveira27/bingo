@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { Icone, type NomeIcone } from '@/components/icones';
-import { NOME_PADRAO } from '@/domain/bingo';
 import { NOME_ETAPA, type Etapa } from '@/domain/jogo';
 import type { EventoResumo } from './tela-inicio';
 
@@ -179,7 +178,7 @@ export function CartaoEvento({ evento: e, recem = false, aoMudar }: Props) {
       ) : (
         <>
           <p className="mt-3 mb-4 text-sm text-tinta/80">
-            {e.totalBolas} bolas, {detalhe(e)}. Vale {e.padroes.map((p) => NOME_PADRAO[p].toLowerCase()).join(', ')}.
+            {e.totalBolas} bolas, {detalhe(e)}.
           </p>
           <nav aria-label={`Telas de ${e.nome}`} className="mt-auto grid gap-2 @min-[26rem]:grid-cols-2">
             {ABAS.filter((a) => a.tela !== 'cartelas' || e.modo === 'celular').map((a) => (

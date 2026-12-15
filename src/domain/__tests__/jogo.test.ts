@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { numerosQueFecham } from '../estatisticas';
 import { etapaDoEvento, nomeDaTecla, problemaNaTecla } from '../jogo';
+import type { Premio } from '../premios';
 
 describe('teclas do telão', () => {
   it('aceita as comuns e as do passador de slides', () => {
@@ -32,17 +33,25 @@ describe('etapa do evento', () => {
 describe('números que fecham BINGO na próxima bola', () => {
   // Cartela com 1..25 em ordem de linha e o centro livre.
   const numeros = Array.from({ length: 25 }, (_, i) => (i === 12 ? 0 : i + 1));
+  const fecham = (cartelas: { numeros: number[] }[], bolas: number[], premios: Premio[]) =>
+    numerosQueFecham(
+      cartelas,
+      new Set(bolas),
+      premios.map((premio) => ({ premio, bola: null, ganhador: null })),
+    );
   it('conta linha e coluna da mesma cartela e ignora quem já ganhou', () => {
     // Linha 1 sem o 5 e coluna 1 sem o 21.
     const bolas = [1, 2, 3, 4, 6, 11, 16];
-    expect(numerosQueFecham([{ numeros }], bolas, ['linha', 'coluna'])).toEqual([
+    expect(fecham([{ numeros }], bolas, ['linha', 'coluna'])).toEqual([
       { numero: 5, cartelas: 1 },
       { numero: 21, cartelas: 1 },
     ]);
-    expect(numerosQueFecham([{ numeros }, { numeros }], bolas, ['linha'])).toEqual([{ numero: 5, cartelas: 2 }]);
-    expect(numerosQueFecham([{ numeros }], [...bolas, 5], ['linha', 'coluna'])).toEqual([]);
+    expect(fecham([{ numeros }, { numeros }], bolas, ['linha'])).toEqual([{ numero: 5, cartelas: 2 }]);
+    // Com a linha já fechada, só o número da coluna ainda dá prêmio.
+    expect(fecham([{ numeros }], [...bolas, 5], ['linha'])).toEqual([]);
+    expect(fecham([{ numeros }], [...bolas, 5], ['linha', 'coluna'])).toEqual([{ numero: 21, cartelas: 1 }]);
   });
   it('a linha do meio usa o centro livre', () => {
-    expect(numerosQueFecham([{ numeros }], [11, 12, 14], ['linha'])).toEqual([{ numero: 15, cartelas: 1 }]);
+    expect(fecham([{ numeros }], [11, 12, 14], ['linha'])).toEqual([{ numero: 15, cartelas: 1 }]);
   });
 });

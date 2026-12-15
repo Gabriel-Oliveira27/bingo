@@ -4,16 +4,11 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Bola } from '@/components/bola';
 import { Icone, type NomeIcone } from '@/components/icones';
-import { prepararSons, somPresenteAbre, somPresenteBalanca, somPresenteChega } from '@/components/sons';
 import { SeloNovo } from './cartao-evento';
 import type { EventoResumo } from './tela-inicio';
 
-/** Quando a caixa que cai na lista toca o chão (42% de presente-cair, em animacoes.css). */
-const POUSA_MS = 315;
 const BALANCO_MS = 950;
 const ABRIR_MS = 1350;
-/** Segundos de cada tranco, os mesmos da animação presente-balancar. */
-const GOLPES = [0.07, 0.15, 0.31, 0.41, 0.6, 0.72];
 
 // Uma bola de cada letra (B, I, N, G, O) pula para fora da caixa.
 const BOLAS = [
@@ -48,30 +43,18 @@ export function CartaoPresente({ evento, recem, aoAbrir, aoDecidirDepois }: Prop
     if (!recem) return;
     botao.current?.focus({ preventScroll: true });
     botao.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    const t = setTimeout(somPresenteChega, POUSA_MS);
-    return () => clearTimeout(t);
   }, [recem]);
 
   function abrir() {
     if (etapa !== 'fechado') return;
-    prepararSons('presente');
     alturaFechado.current = cartao.current?.offsetHeight ?? 0;
     aoAbrir();
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      somPresenteAbre();
-      setEtapa('aberto');
-    } else {
-      somPresenteBalanca(GOLPES);
-      setEtapa('balancando');
-    }
+    setEtapa(window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'aberto' : 'balancando');
   }
 
   useEffect(() => {
     if (etapa === 'balancando') {
-      const t = setTimeout(() => {
-        somPresenteAbre();
-        setEtapa('abrindo');
-      }, BALANCO_MS);
+      const t = setTimeout(() => setEtapa('abrindo'), BALANCO_MS);
       return () => clearTimeout(t);
     }
     if (etapa === 'abrindo') {
@@ -111,8 +94,6 @@ export function CartaoPresente({ evento, recem, aoAbrir, aoDecidirDepois }: Prop
           className="presente-botao"
           aria-label={`Abrir o presente: ${evento.nome}`}
           aria-disabled={etapa !== 'fechado'}
-          // Já no toque, para o som estar pronto quando a caixa balançar. No teclado, fica para o clique.
-          onPointerDown={() => prepararSons('presente')}
           onClick={abrir}
         >
           <Caixa>
@@ -218,8 +199,8 @@ function PorOndeComecar({ ref, evento, pronto, aoDecidirDepois }: PropsComecar) 
       </p>
       <h3 className="mt-4 mb-2.5 font-extrabold text-azul">Por onde começar?</h3>
       <div className="grid gap-2.5 @min-[34rem]:grid-cols-2">
-        {opcao('configurar', 'ajustes', 'Configurar o jogo', 'Bolas, jeito de ganhar, globo e automático')}
-        {opcao('cartelas', 'cartela', 'Liberar as cartelas', 'Já vale o padrão: 50 bolas, cartela cheia')}
+        {opcao('configurar', 'ajustes', 'Configurar o jogo', 'Bolas, prêmios, globo e automático')}
+        {opcao('cartelas', 'cartela', 'Liberar as cartelas', 'Já vale o padrão: 50 bolas, cartela completa')}
       </div>
       {erro && (
         <p role="alert" className="mt-3 text-sm font-semibold text-vermelho-escuro">

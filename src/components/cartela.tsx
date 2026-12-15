@@ -19,6 +19,8 @@ type Props = {
   bloqueada?: boolean;
   /** Se passado, as células viram botões (tela do jogador). */
   aoTocar?: (numero: number) => void;
+  /** O símbolo do centro também vira botão: cinco toques abrem a marcação automática. */
+  aoTocarCentro?: () => void;
 };
 
 const letraDaCasa = (i: number) => LETRAS[i % 5];
@@ -30,7 +32,7 @@ const letraDaCasa = (i: number) => LETRAS[i % 5];
  * resumo em texto substitui a grade.
  */
 export function Cartela(props: Props) {
-  const { numeros, marcados, sorteados, ordens, destaque, aguardando, tremendo, bloqueada, aoTocar } = props;
+  const { numeros, marcados, sorteados, ordens, destaque, aguardando, tremendo, bloqueada, aoTocar, aoTocarCentro } = props;
   const tocavel = !!aoTocar;
   const resumo = tocavel
     ? null
@@ -62,13 +64,25 @@ export function Cartela(props: Props) {
           </div>
         ))}
         {numeros.map((n, i) => {
-          if (i === INDICE_LIVRE)
-            return (
+          if (i === INDICE_LIVRE) {
+            // eslint-disable-next-line @next/next/no-img-element
+            const simbolo = <img src="/brand/zenir-simbolo.png" alt="" draggable={false} />;
+            return aoTocarCentro ? (
+              <button
+                key="livre"
+                type="button"
+                className="cartela-celula cartela-livre"
+                aria-label="Centro livre. Cinco toques seguidos abrem a marcação automática."
+                onClick={aoTocarCentro}
+              >
+                {simbolo}
+              </button>
+            ) : (
               <div key="livre" className="cartela-celula cartela-livre" data-destaque={destaque?.has(i) ?? false} aria-hidden>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/brand/zenir-simbolo.png" alt="" draggable={false} />
+                {simbolo}
               </div>
             );
+          }
           const marcada = marcados?.has(n) ?? false;
           const ordem = ordens?.get(n);
           const comum = {

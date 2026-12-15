@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Bola } from '@/components/bola';
 import { Cartela } from '@/components/cartela';
-import { letraDo, NOME_PADRAO } from '@/domain/bingo';
+import { letraDo } from '@/domain/bingo';
+import { NOME_PREMIO, nomesDosPremios } from '@/domain/premios';
 import type { EstadoEvento } from '@/server/eventos';
 
 type Jogador = EstadoEvento['jogadores'][number];
@@ -22,14 +23,18 @@ type Props = {
 
 /**
  * Conferência de uma cartela: o carimbo mostra o que a pessoa marcou no celular, o contorno vermelho mostra o que saiu
- * e ela não marcou, o número pequeno é a ordem da bola e a borda dourada é o grupo que fechou o BINGO.
+ * e ela não marcou, o número pequeno é a ordem da bola e a borda dourada é o que fechou o maior prêmio que ela levou.
  */
 export function Conferencia({ jogador: j, nome, bolas, total, posicao, aoFechar, aoRemover }: Props) {
   const ordens = useMemo(() => new Map(bolas.map((b) => [b.numero, b.ordem])), [bolas]);
   const naCartela = useMemo(() => new Set(j.numeros.filter((n) => n && ordens.has(n))), [j.numeros, ordens]);
   const marcados = useMemo(() => new Set(j.marcados.filter((n) => naCartela.has(n))), [j.marcados, naCartela]);
-  const destaque = useMemo(() => new Set(j.grupo), [j.grupo]);
-  const decisiva = j.ganhou ? bolas.find((b) => b.ordem === j.ganhouNaBola) : null;
+  // O prêmio maior que ela levou: é o que aparece contornado.
+  const maior = j.vitorias.at(-1);
+  const destaque = useMemo(() => new Set(maior?.grupo), [maior]);
+  const bolaDe = (ordem: number) => bolas.find((b) => b.ordem === ordem);
+  const decisiva = maior ? bolaDe(maior.bola) : null;
+  const decisivas = new Set(j.vitorias.map((v) => bolaDe(v.bola)?.numero));
   const [removendo, setRemovendo] = useState<'nao' | 'perguntando' | 'indo'>('nao');
   const [erro, setErro] = useState<string | null>(null);
   const fechar = useRef(aoFechar);
@@ -48,18 +53,16 @@ export function Conferencia({ jogador: j, nome, bolas, total, posicao, aoFechar,
     };
   }, []);
 
-  const fatos: [string, string][] = j.ganhou
-    ? [
-        ['Completou na', `${j.ganhouNaBola}ª bola, com ${Math.round((j.ganhouNaBola! / total) * 100)}% do globo sorteado`],
-        ['Forma', NOME_PADRAO[j.padrao]],
-        ['Bola decisiva', decisiva ? `${letraDo(decisiva.numero, total)}-${decisiva.numero}` : '–'],
-        ['Posição', posicao === 1 ? 'Primeiro BINGO da rodada' : `${posicao}º a completar`],
-      ]
-    : [
-        ['Falta', j.faltam === 1 ? `1 número: o ${j.numerosFaltando[0]}` : `${j.faltam} números: ${j.numerosFaltando.join(', ')}`],
-        ['Mais perto de', NOME_PADRAO[j.padrao]],
-        ['Posição no placar', `${posicao}º`],
-      ];
+  const fatos: [string, string][] = j.vitorias.map((v) => {
+    const bola = bolaDe(v.bola);
+    return [NOME_PREMIO[v.premio], `Fechou na ${v.bola}ª bola${bola ? `, com o ${letraDo(bola.numero, total)}-${bola.numero}` : ''}`];
+  });
+  if (!j.acabou)
+    fatos.push(
+      [j.vitorias.length ? 'Próximo prêmio' : 'Mais perto de', NOME_PREMIO[j.alvo]],
+      ['Falta', j.faltam === 1 ? `1 número: o ${j.numerosFaltando[0]}` : `${j.faltam} números: ${j.numerosFaltando.join(', ')}`],
+    );
+  fatos.push(['Posição no placar', `${posicao}º`]);
   fatos.push([
     'Marcou no celular',
     `${marcados.size} de ${naCartela.size} números que saíram${naCartela.size > 0 && marcados.size === naCartela.size ? ', sem esquecer nenhum' : ''}`,
@@ -89,11 +92,11 @@ export function Conferencia({ jogador: j, nome, bolas, total, posicao, aoFechar,
             marcados={marcados}
             sorteados={naCartela}
             ordens={ordens}
-            destaque={j.ganhou ? destaque : undefined}
+            destaque={maior ? destaque : undefined}
           />
           <p className="mt-3 text-sm text-tinta/75">
             Carimbo: marcou no celular. Contorno vermelho: saiu e não marcou. O número pequeno é a ordem da bola.
-            {j.ganhou ? ' A borda dourada mostra o que fechou o BINGO.' : ''}
+            {maior && ` A borda dourada marca ${nomesDosPremios([maior.premio])}.`}
           </p>
         </div>
 
@@ -102,10 +105,10 @@ export function Conferencia({ jogador: j, nome, bolas, total, posicao, aoFechar,
             <div>
               <p
                 className={`inline-block rounded-full px-3 py-1 text-sm font-extrabold ${
-                  j.ganhou ? 'bg-vermelho text-white' : 'bg-azul-claro text-azul'
+                  maior ? 'bg-vermelho text-white' : 'bg-azul-claro text-azul'
                 }`}
               >
-                {j.ganhou ? 'BINGO' : 'Ainda jogando'}
+                {maior ? `Ganhou prêmio${j.acabou ? '' : ', e continua jogando'}` : j.acabou ? 'Não ganhou nesta rodada' : 'Ainda jogando'}
               </p>
               <h2 id="titulo-conferencia" className="mt-2 text-3xl font-extrabold text-azul">
                 {nome}
@@ -130,7 +133,7 @@ export function Conferencia({ jogador: j, nome, bolas, total, posicao, aoFechar,
           <ol className="mt-3 flex flex-wrap gap-1.5">
             {bolas.map((b) => {
               const dela = naCartela.has(b.numero);
-              const eDecisiva = decisiva?.numero === b.numero;
+              const eDecisiva = decisivas.has(b.numero);
               return (
                 <li
                   key={b.numero}
@@ -145,11 +148,11 @@ export function Conferencia({ jogador: j, nome, bolas, total, posicao, aoFechar,
               );
             })}
           </ol>
-          {decisiva && (
+          {decisiva && maior && (
             <div className="mt-5 flex items-center gap-3">
               <Bola numero={decisiva.numero} total={total} tamanho="3.4rem" />
               <p className="text-sm">
-                A <b>{decisiva.ordem}ª bola</b> fechou a cartela.
+                A <b>{decisiva.ordem}ª bola</b> fechou {nomesDosPremios([maior.premio])}.
               </p>
             </div>
           )}

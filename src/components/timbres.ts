@@ -10,7 +10,7 @@ import { CHOQUE_MINIMO, type Choque } from './globo-fisica';
 
 /** Frequência (Hz), tempo para sumir (s) e volume de cada modo. */
 type Modo = [freq: number, queda: number, volume: number];
-type Timbre = 'bola' | 'arame' | 'copinho' | 'guizo' | 'trinco' | 'papelao' | 'prato' | 'ar' | 'carta' | 'neve' | 'vidro';
+type Timbre = 'bola' | 'arame' | 'copinho' | 'guizo' | 'trinco' | 'prato' | 'ar' | 'carta' | 'neve' | 'vidro';
 
 /** Os timbres são fabricados no primeiro uso: o celular, que só toca o BINGO, não paga pelo globo. */
 export type Mesa = { c: BaseAudioContext; volume: GainNode; seco: GainNode; eco: GainNode; amostras: Partial<Record<Timbre, AudioBuffer[]>> };
@@ -105,13 +105,6 @@ const RECEITAS = {
     varios(2, () =>
       fabricar(c, 0.2, (d, taxa) => somarModos(d, taxa, [[1650, 0.012, 1], [3120 * sorteio(0.98, 1.02), 0.018, 0.6], [5230, 0.026, 0.4]])),
     ),
-  papelao: (c: BaseAudioContext) =>
-    varios(3, () =>
-      fabricar(c, 0.35, (d, taxa) => {
-        somarChiado(d, taxa, 0.05, 0.045, 1);
-        somarModos(d, taxa, [[96, 0.07, 0.12], [171, 0.04, 0.07]]);
-      }),
-    ),
   prato: (c: BaseAudioContext) =>
     varios(1, () =>
       fabricar(c, 2.2, (d, taxa) => {
@@ -198,16 +191,15 @@ function amostra(m: Mesa, qual: Timbre) {
   return versoes[Math.floor(Math.random() * versoes.length)];
 }
 
-export type Cena = 'globo' | 'presente' | 'campo-minado' | 'paciencia' | 'casa-cheia';
+export type Cena = 'globo' | 'campo-minado' | 'paciencia' | 'casa-cheia';
 
 /** Fabrica antes os timbres de uma cena, para o primeiro som dela não engasgar a animação. */
 export function aquecer(m: Mesa, cena: Cena) {
   const timbres: Record<Cena, Timbre[]> = {
     globo: ['bola', 'arame', 'copinho', 'trinco', 'ar'],
-    presente: ['papelao', 'guizo', 'prato', 'ar'],
     'campo-minado': ['neve', 'vidro', 'trinco', 'guizo'],
     paciencia: ['carta', 'trinco', 'guizo'],
-    'casa-cheia': ['papelao', 'copinho', 'trinco', 'ar', 'guizo'],
+    'casa-cheia': ['copinho', 'trinco', 'ar', 'guizo'],
   };
   for (const qual of timbres[cena]) amostra(m, qual);
 }
@@ -468,67 +460,6 @@ export function ganhou(m: Mesa, t: number) {
   ['G5', 'C6', 'E6', 'G6', 'C7'].forEach((s, i) => sino(m, t + i * 0.085, s, 0.24, 0.9, (i - 2) * 0.2));
   ['C6', 'E6', 'G6'].forEach((s) => sino(m, t + 0.55, s, 0.2, 1.7));
   [0, 0.17, 0.34, 0.55].forEach((d) => guizos(m, t + d, 0.12));
-}
-
-/* ─────────────── O presente ─────────────── */
-
-/** Bolas soltas dentro da caixa: o mesmo plástico, abafado pelo papelão. */
-function chocalho(m: Mesa, t: number, dura: number, quantas: number, volume: number) {
-  const abafado = m.c.createBiquadFilter();
-  abafado.type = 'lowpass';
-  abafado.frequency.value = 1500;
-  abafado.connect(saida(m, { volume, eco: 0.12 }));
-  for (let i = 0; i < quantas; i++) {
-    const s = m.c.createBufferSource();
-    s.buffer = amostra(m, 'bola');
-    s.playbackRate.value = sorteio(0.55, 0.85);
-    const g = m.c.createGain();
-    g.gain.value = sorteio(0.35, 1);
-    s.connect(g).connect(abafado);
-    s.start(t + Math.random() ** 1.3 * dura);
-  }
-}
-
-/** A caixa pousa: peso, papelão e as bolas lá dentro. */
-export function presenteChega(m: Mesa, t: number) {
-  grave(m, t, 150, 62, 0.26, 0.6);
-  tocar(m, t, 'papelao', { volume: 0.5 });
-  chocalho(m, t + 0.015, 0.16, 7, 0.7);
-  tocar(m, t + 0.2, 'papelao', { volume: 0.14, tom: 1.3 });
-  guizos(m, t + 0.02, 0.1);
-}
-
-/** A caixa balança, cada vez mais forte. `golpes`: segundos de cada balanço. */
-export function presenteBalanca(m: Mesa, t: number, golpes: number[]) {
-  golpes.forEach((g, i) => {
-    const forca = 0.55 + (0.45 * i) / Math.max(1, golpes.length - 1);
-    chocalho(m, t + g, 0.1, 5 + i, 0.85 * forca);
-    tocar(m, t + g, 'papelao', { volume: 0.22 * forca, tom: 1.15 });
-  });
-}
-
-/** A tampa pula, as bolas saem voando e o evento aparece. */
-export function presenteAbre(m: Mesa, t: number) {
-  const pop = m.c.createOscillator();
-  pop.frequency.setValueAtTime(210, t);
-  pop.frequency.exponentialRampToValueAtTime(760, t + 0.07);
-  const g = m.c.createGain();
-  g.gain.setValueAtTime(0, t);
-  g.gain.linearRampToValueAtTime(1, t + 0.006);
-  g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
-  pop.connect(g).connect(saida(m, { volume: 0.5, eco: 0.3 }));
-  pop.start(t);
-  pop.stop(t + 0.14);
-  tocar(m, t, 'papelao', { volume: 0.5, tom: 1.5 });
-  sopro(m, t + 0.02, 0.6, 500, 3200, 0.3);
-  for (let i = 0; i < 5; i++) tocar(m, t + 0.05 + i * 0.035, 'bola', { volume: 0.3, tom: 0.95 + i * 0.08, lado: (i - 2) * 0.35, eco: 0.3 });
-  // O evento sobe de dentro da caixa.
-  ['C5', 'E5', 'G5', 'C6', 'E6', 'G6'].forEach((s, i) => sino(m, t + 0.22 + i * 0.07, s, 0.15 + i * 0.012, 0.9, (i - 2.5) * 0.18));
-  const chega = t + 0.72;
-  ['C6', 'E6', 'G6', 'C7'].forEach((s) => sino(m, chega, s, 0.17, 1.8));
-  metais(m, chega, ['C4', 'G4', 'C5', 'E5'], 0.55, 0.2);
-  for (let i = 0; i < 6; i++) guizos(m, t + 0.22 + i * 0.1, 0.12);
-  tocar(m, chega, 'prato', { volume: 0.08, eco: 0.3 });
 }
 
 /* ─────────────── Os jogos de passar o tempo ─────────────── */

@@ -3,17 +3,21 @@
 import { useState } from 'react';
 import { MiniCartela } from '@/components/mini-cartela';
 import { MostrarNomes } from '@/components/nomes';
+import { NOME_PREMIO } from '@/domain/premios';
 import type { EstadoEvento } from '@/server/eventos';
 
 type Jogador = EstadoEvento['jogadores'][number];
 
 export type Filtro = { tipo: 'todas' } | { tipo: 'atrasadas' } | { tipo: 'fechadas' } | { tipo: 'bingo' } | { tipo: 'faltam'; de: number; ate: number };
 
+/** Com a rodada decidida, quem levou algum prêmio fica em destaque. */
+const venceu = (j: Jogador) => j.acabou && j.vitorias.length > 0;
+
 function passa(j: Jogador, f: Filtro) {
-  if (f.tipo === 'atrasadas') return !j.ganhou && j.semMarcar.length > 0;
+  if (f.tipo === 'atrasadas') return !j.acabou && j.semMarcar.length > 0;
   if (f.tipo === 'fechadas') return !j.presente;
-  if (f.tipo === 'bingo') return j.ganhou;
-  if (f.tipo === 'faltam') return !j.ganhou && j.faltam >= f.de && j.faltam <= f.ate;
+  if (f.tipo === 'bingo') return j.vitorias.length > 0;
+  if (f.tipo === 'faltam') return !j.acabou && j.faltam >= f.de && j.faltam <= f.ate;
   return true;
 }
 
@@ -24,7 +28,7 @@ const NOME_FILTRO = (f: Filtro) =>
       : f.de === 1
         ? 'Falta 1 número'
         : `Faltam ${f.de} números`
-    : { todas: 'Todas', atrasadas: 'Para trás', fechadas: 'Celular fechado', bingo: 'BINGO' }[f.tipo];
+    : { todas: 'Todas', atrasadas: 'Para trás', fechadas: 'Celular fechado', bingo: 'Ganhou prêmio' }[f.tipo];
 
 type Props = {
   jogadores: Jogador[];
@@ -107,13 +111,13 @@ export function ListaCartelas(p: Props) {
                 <tr
                   key={j.id}
                   onClick={() => p.aoAbrir(j.id)}
-                  className={`cursor-pointer border-t-2 ${j.ganhou ? 'no-vermelho border-vermelho bg-vermelho text-white' : 'border-azul-claro hover:bg-azul-claro/60'}`}
+                  className={`cursor-pointer border-t-2 ${venceu(j) ? 'no-vermelho border-vermelho bg-vermelho text-white' : 'border-azul-claro hover:bg-azul-claro/60'}`}
                 >
                   <td className="rounded-l-[8px] px-2 py-2 text-center font-black tabular-nums">{posicao}</td>
                   <td className="px-2 py-2">
                     <button
                       type="button"
-                      className={`flex items-center gap-2 text-left font-extrabold ${j.ganhou ? '' : 'text-azul'}`}
+                      className={`flex items-center gap-2 text-left font-extrabold ${venceu(j) ? '' : 'text-azul'}`}
                       onClick={(e) => {
                         e.stopPropagation();
                         p.aoAbrir(j.id);
@@ -122,7 +126,7 @@ export function ListaCartelas(p: Props) {
                       <span
                         title={j.presente ? 'Com a cartela aberta agora' : 'Celular fechado'}
                         className={`size-2.5 flex-none rounded-full ${
-                          j.ganhou ? (j.presente ? 'bg-white' : 'bg-white/40') : j.presente ? 'bg-azul' : 'bg-white shadow-[inset_0_0_0_2px_var(--color-azul-borda)]'
+                          venceu(j) ? (j.presente ? 'bg-white' : 'bg-white/40') : j.presente ? 'bg-azul' : 'bg-white shadow-[inset_0_0_0_2px_var(--color-azul-borda)]'
                         }`}
                       />
                       {nomeDe(j)}
@@ -131,21 +135,25 @@ export function ListaCartelas(p: Props) {
                   </td>
                   <td className="px-2 py-2 text-sm font-semibold tabular-nums max-sm:hidden">
                     {j.acertos === 0 ? 'nada saiu ainda' : `${j.marcados.filter((n) => sorteados.has(n)).length} de ${j.acertos}`}
-                    {!j.ganhou && j.semMarcar.length > 0 && <b className="text-vermelho-escuro"> para trás</b>}
+                    {!j.acabou && j.semMarcar.length > 0 && <b className="text-vermelho-escuro"> para trás</b>}
                   </td>
                   <td className="px-2 py-2 max-sm:hidden">
-                    <span className={`inline-block rounded-[6px] p-1 ${j.ganhou ? 'bg-white' : ''}`}>
+                    <span className={`inline-block rounded-[6px] p-1 ${venceu(j) ? 'bg-white' : ''}`}>
                       <MiniCartela numeros={j.numeros} sorteados={sorteados} marcados={new Set(j.marcados)} />
                     </span>
                   </td>
                   <td className="rounded-r-[8px] px-3 py-2 text-right font-extrabold">
-                    {j.ganhou ? (
-                      `BINGO na ${j.ganhouNaBola}ª bola`
-                    ) : j.faltam === 1 ? (
-                      <span className="text-vermelho-escuro">Falta o {j.numerosFaltando[0]}</span>
-                    ) : (
-                      <span className="text-azul">Faltam {j.faltam}</span>
-                    )}
+                    {!j.acabou &&
+                      (j.faltam === 1 ? (
+                        <span className="text-vermelho-escuro">Falta o {j.numerosFaltando[0]}</span>
+                      ) : (
+                        <span className="text-azul">Faltam {j.faltam}</span>
+                      ))}
+                    {j.vitorias.map((v) => (
+                      <span key={v.premio} className={`block text-sm ${venceu(j) ? '' : 'text-vermelho-escuro'}`}>
+                        {NOME_PREMIO[v.premio]} na {v.bola}ª bola
+                      </span>
+                    ))}
                   </td>
                 </tr>
               ))}

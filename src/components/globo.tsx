@@ -4,7 +4,9 @@ import { useEffect, useImperativeHandle, useRef, type Ref } from 'react';
 import { QUEDA_MS, type Velocidade } from '@/domain/jogo';
 import {
   ACELERACAO,
+  ACELERACAO_EMBALO,
   GIRO,
+  GIRO_EMBALO,
   GIRO_PARADO,
   PAREDE,
   PASSO,
@@ -22,6 +24,7 @@ import {
   type Choque,
   type PlanoDeGiro,
 } from './globo-fisica';
+import { avancarFogo, desenharFogo, forcaDoFogo, semFogo } from './globo-fogo';
 
 /** Um sorteio em andamento: o globo gira por `giroMs`, para com a boca para baixo e a bola cai no copinho. */
 export type SorteioNoGlobo = {
@@ -45,7 +48,9 @@ type Props = {
   total: number;
   /** Do começo do giro até a bola grande aparecer. Nulo: gira devagar, sem parar. */
   sorteio: SorteioNoGlobo | null;
-  /** A cada quadro do giro do sorteio: as batidas das bolas e a velocidade da gaiola (para o som). Zero quando para. */
+  /** Alguém está segurando a tecla de sortear: gira cada vez mais rápido, até pegar fogo. Sem isto, não há embalo na tela. */
+  embalando?: boolean;
+  /** A cada quadro do embalo e do giro: as batidas das bolas e a velocidade da gaiola (para o som). Zero quando para. */
   aoGirar?: (choques: Choque[], velocidade: number) => void;
 };
 
@@ -72,13 +77,18 @@ const CAIU = SAIDA.ate + SAIDA.queda + SAIDA.quique; // cabe em QUEDA_MS
 /** Em que parte do giro a bola que vai sair recebe o número sorteado: com tudo rolando, ninguém vê a troca. */
 const MOMENTO_TROCA = 0.45;
 const ADESIVO = 0.66; // raio do número impresso, em raios da bola
+/** Rápido, os arames da frente deixam rastro, cada vez mais comprido entre estas duas velocidades (rad/s). */
+const RASTRO = { de: 4, ate: 8, fica: 0.62 };
+/** Quanto as camadas do fogo passam de cada lado do globo (em lados do globo). Igual ao CSS de .globo-fogo. */
+const SOBRA_FOGO = 0.25;
+/** Pixels do fogo por pixel do globo. Ele é todo macio: um terço não se nota, e computador fraco aguenta. */
+const NITIDEZ_FOGO = 1 / 3;
 
 const COR = {
   azul: '#312783',
   tinta: '#1f1960',
   vermelho: '#e30613',
   vermelhoEscuro: '#b0040e',
-  arame: '#eef1f8',
   arameSombra: 'rgba(16, 12, 58, 0.55)',
   arameFundo: 'rgba(206, 212, 234, 0.26)',
   cromo: '#d9deea',
@@ -199,9 +209,13 @@ function desenharAdesivo(n: number, raioPx: number, fonte: string) {
 }
 
 const suave = (t: number) => t * t * (3 - 2 * t);
+/** Uma cor entre duas (vermelho, verde e azul). */
+const misturar = (a: Vetor, b: Vetor, t: number) => `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * t)).join(', ')})`;
 
-export function Globo({ ref, numeros, total, sorteio, aoGirar }: Props) {
+export function Globo({ ref, numeros, total, sorteio, embalando, aoGirar }: Props) {
   const telaRef = useRef<HTMLCanvasElement>(null);
+  const fogoAtrasRef = useRef<HTMLCanvasElement>(null);
+  const fogoFrenteRef = useRef<HTMLCanvasElement>(null);
   const avisarGiro = useRef(aoGirar);
   avisarGiro.current = aoGirar;
   const sim = useRef({
@@ -212,6 +226,8 @@ export function Globo({ ref, numeros, total, sorteio, aoGirar }: Props) {
     ang: 0,
     w: GIRO_PARADO,
     sobra: 0,
+    embalando: false,
+    fogo: semFogo(),
     menosMovimento: false,
     iniciado: false,
     /** Centro do copinho no canvas e tamanho da bola nele, em pixels CSS. */
@@ -256,6 +272,10 @@ export function Globo({ ref, numeros, total, sorteio, aoGirar }: Props) {
     for (const n of novos) s.bolas.push(novaBola(n, (Math.random() - 0.5) * 0.3, 0.4, (Math.random() - 0.5) * 0.3));
   }, [numeros, total]);
 
+  useEffect(() => {
+    sim.current.embalando = !!embalando;
+  }, [embalando]);
+
   // Começo e fim de um sorteio.
   useEffect(() => {
     const s = sim.current;
@@ -284,7 +304,8 @@ export function Globo({ ref, numeros, total, sorteio, aoGirar }: Props) {
   useEffect(() => {
     const tela = telaRef.current;
     const c = tela?.getContext('2d');
-    if (!tela || !c) return;
+    const camadas = [fogoAtrasRef.current, fogoFrenteRef.current].flatMap((x) => x?.getContext('2d') ?? []);
+    if (!tela || !c || camadas.length < 2) return;
     const s = sim.current;
     const consulta = window.matchMedia('(prefers-reduced-motion: reduce)');
     s.menosMovimento = consulta.matches;
@@ -305,6 +326,7 @@ export function Globo({ ref, numeros, total, sorteio, aoGirar }: Props) {
       const dpr = Math.min(window.devicePixelRatio || 1, 2, 1400 / Math.max(tela.clientWidth, 1));
       lado = Math.round(tela.clientWidth * dpr);
       tela.width = tela.height = lado;
+      for (const { canvas } of camadas) canvas.width = canvas.height = Math.round(lado * (1 + 2 * SOBRA_FOGO) * NITIDEZ_FOGO);
       const pontos: Ponto[] = [];
       for (const x of [-BASE.x, BASE.x])
         for (const y of [BASE.topo, BASE.fundo]) for (const z of [-BASE.z, BASE.z]) pontos.push(projetar(x, y, z));
@@ -336,11 +358,11 @@ export function Globo({ ref, numeros, total, sorteio, aoGirar }: Props) {
 
     // Utilitários de desenho, em pixels do canvas.
     const tela2 = (p: Ponto) => [ox + p.x * escala, oy + p.y * escala] as const;
-    const linha = (pts: Ponto[]) =>
+    const linha = (pts: Ponto[], em = c) =>
       pts.forEach((p, i) => {
         const [x, y] = tela2(p);
-        if (i === 0) c.moveTo(x, y);
-        else c.lineTo(x, y);
+        if (i === 0) em.moveTo(x, y);
+        else em.lineTo(x, y);
       });
     const poligono = (pts: Ponto[], cor: string | CanvasGradient) => {
       c.fillStyle = cor;
@@ -349,12 +371,12 @@ export function Globo({ ref, numeros, total, sorteio, aoGirar }: Props) {
       c.closePath();
       c.fill();
     };
-    const tracar = (grupos: Ponto[][], cor: string | CanvasGradient, largura: number) => {
-      c.strokeStyle = cor;
-      c.lineWidth = largura;
-      c.beginPath();
-      for (const g of grupos) linha(g);
-      c.stroke();
+    const tracar = (grupos: Ponto[][], cor: string | CanvasGradient, largura: number, em = c) => {
+      em.strokeStyle = cor;
+      em.lineWidth = largura;
+      em.beginPath();
+      for (const g of grupos) linha(g, em);
+      em.stroke();
     };
     /** Círculo no plano perpendicular ao eixo X (mancais), ou horizontal (pés, copinho, sombra). */
     const circulo = (cx: number, cy: number, cz: number, raio: number, plano: 'x' | 'y', de = 0, ate = 2 * Math.PI) =>
@@ -443,9 +465,15 @@ export function Globo({ ref, numeros, total, sorteio, aoGirar }: Props) {
     let ultimo = performance.now();
     let quadro = 0;
     let girava = false;
+    let ardia = false;
+    const telaRastro = document.createElement('canvas');
+    const cRastro = telaRastro.getContext('2d')!;
+    telaRastro.width = telaRastro.height = 1;
     const desenhar = (agora: number) => {
       quadro = requestAnimationFrame(desenhar);
-      const dt = Math.min((agora - ultimo) / 1000, 1 / 20);
+      // A física não dá saltos grandes; o embalo e o fogo seguem o relógio, mesmo se o computador engasgar.
+      const passou = Math.min((agora - ultimo) / 1000, 1 / 4);
+      const dt = Math.min(passou, 1 / 20);
       ultimo = agora;
       if (!lado) return;
 
@@ -475,18 +503,27 @@ export function Globo({ ref, numeros, total, sorteio, aoGirar }: Props) {
           s.sobra = 0;
         }
       } else {
-        if (girava) avisarGiro.current?.([], 0);
-        girava = false;
-        // Entre os sorteios a gaiola gira devagar, sem parar; enquanto a bola cai, ela espera parada.
-        const alvo = s.menosMovimento || s.saindo ? 0 : GIRO_PARADO;
-        s.w = s.saindo ? 0 : s.w + (alvo - s.w) * (1 - Math.exp(-ACELERACAO * dt));
+        // Entre os sorteios a gaiola gira devagar, sem parar; enquanto a bola cai, ela espera parada. Com a tecla de
+        // sortear segurada, ganha cada vez mais embalo.
+        const alvo = s.menosMovimento || s.saindo ? 0 : s.embalando ? GIRO_EMBALO : GIRO_PARADO;
+        if (s.saindo) s.w = 0;
+        else if (alvo === GIRO_EMBALO) s.w = Math.min(alvo, s.w + ACELERACAO_EMBALO * passou);
+        else s.w += (alvo - s.w) * (1 - Math.exp(-ACELERACAO * dt));
+        // Devagar, ela é silenciosa.
+        const soa = s.w > GIRO_PARADO * 1.2;
+        const choques: Choque[] = [];
         s.sobra += dt;
         while (s.sobra >= PASSO) {
           s.sobra -= PASSO;
           s.ang += s.w * PASSO;
-          passo(s.bolas, s.r, s.w, PASSO);
+          passo(s.bolas, s.r, s.w, PASSO, Math.random, soa ? choques : undefined);
         }
+        if (soa || girava) avisarGiro.current?.(choques, soa ? s.w : 0);
+        girava = soa;
       }
+
+      avancarFogo(s.fogo, s.embalando && !giro && s.w >= GIRO_EMBALO, passou);
+      const brasa = forcaDoFogo(s.fogo);
 
       const cosA = Math.cos(s.ang);
       const senA = Math.sin(s.ang);
@@ -501,6 +538,17 @@ export function Globo({ ref, numeros, total, sorteio, aoGirar }: Props) {
       c.clearRect(0, 0, lado, lado);
       c.lineCap = 'round';
       c.lineJoin = 'round';
+
+      // Fumaça e fogo, em canvas próprios e maiores que o do globo: um atrás dele, outro na frente.
+      const arde = s.fogo.particulas.length > 0 || brasa > 0;
+      if (arde || ardia) {
+        const [centroX, centroY] = tela2(projetar(0, 0, 0)).map((v) => (v + lado * SOBRA_FOGO) * NITIDEZ_FOGO);
+        camadas.forEach((camada, i) => {
+          camada.clearRect(0, 0, camada.canvas.width, camada.canvas.height);
+          desenharFogo(camada, s.fogo, i === 1, centroX, centroY, escala * NITIDEZ_FOGO);
+        });
+      }
+      ardia = arde;
 
       desenharBase();
       // O suporte de trás vai antes da gaiola; o da frente, depois.
@@ -628,13 +676,29 @@ export function Globo({ ref, numeros, total, sorteio, aoGirar }: Props) {
 
       // Arames da frente, por cima das bolas: contorno escuro e brilho de metal, mais claro em cima.
       const brilho = c.createLinearGradient(0, oy - escala, 0, oy + escala);
-      brilho.addColorStop(0, '#ffffff');
-      brilho.addColorStop(0.55, COR.arame);
-      brilho.addColorStop(1, '#a9b1ca');
-      tracar(frente, COR.arameSombra, escala * 0.027);
-      tracar(frenteGrosso, COR.arameSombra, escala * 0.045);
-      tracar(frente, brilho, Math.max(1, escala * 0.014));
-      tracar(frenteGrosso, brilho, escala * 0.03);
+      // Em chamas, o metal fica em brasa.
+      brilho.addColorStop(0, misturar([255, 255, 255], [255, 214, 120], brasa));
+      brilho.addColorStop(0.55, misturar([238, 241, 248], [255, 150, 40], brasa));
+      brilho.addColorStop(1, misturar([169, 177, 202], [226, 66, 12], brasa));
+      const rapido = Math.max(0, Math.min(1, (s.w - RASTRO.de) / (RASTRO.ate - RASTRO.de)));
+      if (rapido > 0) {
+        // O rastro é o que os últimos quadros deixaram, apagando aos poucos: custa quase nada, por mais rápido que gire.
+        if (telaRastro.width !== lado) telaRastro.width = telaRastro.height = lado;
+        cRastro.globalCompositeOperation = 'destination-out';
+        cRastro.fillStyle = `rgba(0, 0, 0, ${1 - RASTRO.fica * rapido})`;
+        cRastro.fillRect(0, 0, lado, lado);
+        cRastro.globalCompositeOperation = 'source-over';
+        cRastro.lineCap = cRastro.lineJoin = 'round';
+        tracar(frente, brilho, Math.max(1, escala * 0.014), cRastro);
+        tracar(frenteGrosso, brilho, escala * 0.03, cRastro);
+        c.drawImage(telaRastro, 0, 0);
+      } else {
+        if (telaRastro.width > 1) telaRastro.width = telaRastro.height = 1;
+        tracar(frente, COR.arameSombra, escala * 0.027);
+        tracar(frenteGrosso, COR.arameSombra, escala * 0.045);
+        tracar(frente, brilho, Math.max(1, escala * 0.014));
+        tracar(frenteGrosso, brilho, escala * 0.03);
+      }
       for (const p of polos) if (p.frente) boca(p.polo);
 
       // Suporte da frente e a manivela, que gira junto com a gaiola.
@@ -687,11 +751,15 @@ export function Globo({ ref, numeros, total, sorteio, aoGirar }: Props) {
   }, []);
 
   return (
-    <canvas
-      ref={telaRef}
-      className="block aspect-square w-full"
-      role="img"
-      aria-label={`Globo de bingo com ${numeros.length} de ${total} bolas`}
-    />
+    <div className="relative">
+      <canvas ref={fogoAtrasRef} className="globo-fogo" hidden={embalando === undefined} aria-hidden />
+      <canvas
+        ref={telaRef}
+        className="relative block aspect-square w-full"
+        role="img"
+        aria-label={`Globo de bingo com ${numeros.length} de ${total} bolas`}
+      />
+      <canvas ref={fogoFrenteRef} className="globo-fogo" hidden={embalando === undefined} aria-hidden />
+    </div>
   );
 }

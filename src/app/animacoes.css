@@ -240,7 +240,7 @@
     transform: rotate(2.6deg);
   }
 }
-/* Cai do alto, amassa e assenta. O baque do som é em POUSA_MS (42%), em presente.tsx. */
+/* Cai do alto, amassa e assenta. */
 @keyframes presente-cair {
   0% {
     transform: translateY(-24em) rotate(-7deg);

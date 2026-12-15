@@ -513,6 +513,15 @@ body {
     width: var(--lado);
     translate: -50% -50%;
   }
+  /* A fumaça e o fogo do embalo máximo, atrás do globo e um pouco maiores que ele. */
+  .globo-fogo {
+    position: absolute;
+    inset: -25%;
+    width: 150%;
+    height: 150%;
+    max-width: none;
+    pointer-events: none;
+  }
   .palco-bola {
     --sobra: calc((100cqw - min(100cqw, 100cqh)) / 2);
     --bola: min(52cqh, var(--sobra) + 11cqh);
