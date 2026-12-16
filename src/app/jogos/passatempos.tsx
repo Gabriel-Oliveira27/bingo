@@ -1,8 +1,9 @@
 import Link from 'next/link';
 import { FrenteCarta, VersoCarta } from '@/components/carta-baralho';
 import { Bandeira, Enfeite, Produto } from '@/components/desenhos';
-import { Titulo } from '@/components/titulo';
+import { Titulo, TituloPixel } from '@/components/titulo';
 import { CHAVES_JOGOS, type ChaveJogo } from './catalogo';
+import capaPixel from './jogo-pixel/capa.png';
 
 /** Um pedaço de campo: neve em volta, dois números e o enfeite que apareceu. */
 const CAMPO = [
@@ -67,6 +68,11 @@ const CAPAS: Record<ChaveJogo, { resumo: string; capa: React.ReactNode }> = {
       </div>
     ),
   },
+  'jogo-pixel': {
+    resumo: 'Resgate de helicóptero no meio da tempestade. Por Weslle Lacerda.',
+    // eslint-disable-next-line @next/next/no-img-element -- arte em pixels ampliada sem suavizar: o otimizador borraria.
+    capa: <img src={capaPixel.src} alt="" className="capa rounded-[7px] object-cover [image-rendering:pixelated]" />,
+  },
 };
 
 /** Os jogos de uma pessoa só, para quem está esperando o bingo começar. */
@@ -80,7 +86,7 @@ export function Passatempos() {
               <div className="scale-[1.75]">{CAPAS[chave].capa}</div>
             </div>
             <div className="mt-4">
-              <Titulo nome={chave} altura="2.200rem" />
+              {chave === 'jogo-pixel' ? <TituloPixel altura="1.400rem" className="mt-[0.3rem] mb-4" /> : <Titulo nome={chave} altura="2.200rem" />}
               <span className="mt-2 block leading-snug text-white/90">{CAPAS[chave].resumo}</span>
             </div>
           </Link>

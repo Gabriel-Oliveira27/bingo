@@ -38,7 +38,7 @@ export function Cabecalho({ usuario, evento, atual, jogo }: Props) {
   return (
     <header className="no-vermelho bg-azul text-white">
       <div className="fita h-1.5" />
-      <div className="conteudo flex h-9.5 items-center gap-2 text-sm sm:gap-4">
+      <div className="conteudo flex h-9.5 items-center gap-1 text-sm sm:gap-4">
         <Marca altura={20} />
         {evento && <p className="min-w-0 truncate font-extrabold max-sm:hidden">{evento.nome}</p>}
         {atalhos.length > 0 && (

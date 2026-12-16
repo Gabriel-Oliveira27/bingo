@@ -30,10 +30,10 @@ export function volumeAtual() {
 }
 
 /** O ouvido não é linear: ao quadrado, metade do controle soa como metade do som. */
-const ganho = () => volumeAtual() ** 2;
+export const ganhoAtual = () => volumeAtual() ** 2;
 
 function avisarVolume() {
-  mesa?.volume.gain.setTargetAtTime(ganho(), mesa.c.currentTime, 0.02);
+  mesa?.volume.gain.setTargetAtTime(ganhoAtual(), mesa.c.currentTime, 0.02);
   ouvintes.forEach((f) => f());
 }
 
@@ -89,7 +89,7 @@ function contexto() {
     const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AC) return null;
     mesa = timbres.montarMesa(new AC());
-    mesa.volume.gain.value = ganho();
+    mesa.volume.gain.value = ganhoAtual();
   }
   return { mesa, c: mesa.c as AudioContext };
 }

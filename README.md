@@ -28,7 +28,7 @@ login o sistema pede uma senha nova; depois disso a provisória não vale mais e
 | `/eventos/:slug/sorteio`    | Telão: o globo, a bola da vez e o histórico. Mouse parado esconde o menu "⋯".                         |
 | `/eventos/:slug/central`    | Andamento, quem ganhou o quê, quanto falta para o próximo prêmio, cartelas e comandos da rodada.     |
 | `/jogar/:slug`              | O jogador põe o nome, recebe uma cartela única, vê as instruções e marca no celular.                 |
-| `/jogos`                    | Passatempos, pelo ícone no topo: `campo-minado`, `paciencia` e `casa-cheia`.                         |
+| `/jogos`                    | Passatempos, pelo ícone no topo: `campo-minado`, `paciencia`, `casa-cheia` e `jogo-pixel`.           |
 
 ### Caminho de um evento
 
@@ -137,6 +137,9 @@ No fim da partida, ganhando ou perdendo, um aviso mostra a pontuação, o record
 - **Paciência:** compra de uma ou de três. Clicar leva a carta para o melhor lugar; também dá para arrastar. C compra, Z
   desfaz (até um "Novo jogo" sem querer), H dá uma dica, e 1 a 7 levam a carta escolhida para a coluna.
 - **Casa cheia:** um 2048 com os produtos da loja, do ventilador até a casa pronta. Setas, WASD ou deslizar o dedo.
+- **Jogo Pixel:** de Weslle Lacerda ([original](https://github.com/WeslleeeBR/Jogo-pixel)). Resgate de helicóptero no meio
+  da tempestade. O código é o dele, em `src/app/jogos/jogo-pixel/motor.js`; o que mudou para caber aqui e para jogar no
+  computador está marcado com `central:`. Setas ou WASD pilotam, P pausa. O fim de jogo é a tela do próprio jogo.
 
 ## Quem decide é o servidor
 

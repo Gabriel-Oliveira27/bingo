@@ -1,0 +1,108 @@
+/* Os botões e o palco do Jogo Pixel, como no original (ver motor.js), presos à página dele. */
+.jogo-pixel {
+  --cream: #ede6cf;
+  --glass: rgba(8, 8, 7, 0.55);
+  --b: 68px;
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: #000;
+  color: var(--cream);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+/* A página é só o jogo: cabe na janela, sem a altura mínima dos outros. */
+.pagina-jogo:has(.jogo-pixel) {
+  height: 100dvh;
+}
+.jogo-pixel > div {
+  position: relative;
+  overflow: hidden;
+}
+.jogo-pixel canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
+  background: #000;
+  touch-action: none;
+}
+.jogo-pixel .btn {
+  position: absolute;
+  box-sizing: border-box;
+  width: var(--b);
+  height: var(--b);
+  padding: 0;
+  margin: 0;
+  border: 2px solid var(--cream);
+  background: var(--glass);
+  color: var(--cream);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+  outline: none;
+  cursor: pointer;
+  clip-path: polygon(
+    0 6px, 3px 6px, 3px 3px, 6px 3px, 6px 0,
+    calc(100% - 6px) 0, calc(100% - 6px) 3px, calc(100% - 3px) 3px, calc(100% - 3px) 6px, 100% 6px,
+    100% calc(100% - 6px), calc(100% - 3px) calc(100% - 6px), calc(100% - 3px) calc(100% - 3px), calc(100% - 6px) calc(100% - 3px), calc(100% - 6px) 100%,
+    6px 100%, 6px calc(100% - 3px), 3px calc(100% - 3px), 3px calc(100% - 6px), 0 calc(100% - 6px)
+  );
+}
+.jogo-pixel .btn[hidden] {
+  display: none;
+}
+.jogo-pixel .btn svg {
+  width: 46%;
+  height: 46%;
+  fill: currentColor;
+  pointer-events: none;
+}
+.jogo-pixel .btn.on {
+  background: rgba(237, 230, 207, 0.32);
+}
+/* O recorte em degraus esconde um anel por fora: o foco acende o botão por dentro. */
+.jogo-pixel .btn:focus-visible {
+  background: rgba(237, 230, 207, 0.45);
+}
+.jogo-pixel [data-b='bl'] {
+  left: 16px;
+}
+.jogo-pixel [data-b='br'] {
+  left: calc(16px + var(--b) + 12px);
+}
+.jogo-pixel [data-b='bu'] {
+  right: 16px;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 18px + var(--b) + 12px);
+}
+.jogo-pixel [data-b='bd'] {
+  right: 16px;
+}
+.jogo-pixel :is([data-b='bl'], [data-b='br'], [data-b='bd']) {
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 18px);
+}
+.jogo-pixel [data-b='bp'] {
+  top: calc(env(safe-area-inset-top, 0px) + 8px);
+  right: 10px;
+  width: calc(var(--b) * 0.66);
+  height: calc(var(--b) * 0.66);
+}
+.jogo-pixel [data-b='bp'] i {
+  display: block;
+  width: 16%;
+  height: 42%;
+  background: var(--cream);
+  margin: 0 8%;
+}
+.jogo-pixel [data-b='bp'] i + i {
+  margin-left: 0;
+}
