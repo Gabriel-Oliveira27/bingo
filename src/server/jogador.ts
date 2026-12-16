@@ -1,13 +1,17 @@
 import 'server-only';
+import { randomUUID } from 'node:crypto';
 import { and, eq, gt, sql } from 'drizzle-orm';
 import { cookies } from 'next/headers';
 import { assinaturaCartela, gerarCartela } from '@/domain/bingo';
 import { modoValido } from '@/domain/jogo';
-import { lerRegras, progressoDaCartela } from '@/domain/premios';
+import { limparNome } from '@/domain/nome';
+import { foraDaDisputa, lerRegras, progressoDaCartela } from '@/domain/premios';
 import { db, schema } from './db';
-import { buscarEvento, eventoComBolas, marcacoesDa, naRodada, restricaoVioladaUnica, UUID } from './eventos';
+import { buscarEvento, eventoComBolas, restricaoVioladaUnica, UUID } from './eventos';
 import { bloquearPor, contarTentativa } from './limites';
 import { marcarPresenca } from './presenca';
+import { comRegistro, registrar } from './registros';
+import { marcacoesDa, naRodada } from './rodada';
 import { hashToken, novoToken } from './senha';
 import { cookieSeguro, ipDoCliente } from './sessao';
 
@@ -68,12 +72,15 @@ export async function estadoDoJogador(slug: string) {
   const cartela = await cartelaDoAparelho(evento);
   const ordem = new Map(bolas.map((b) => [b.numero, b.ordem]));
   // O prêmio que sai com a bola que ainda está a caminho do histórico não pode aparecer antes dela.
-  const premios = dados.premios.map((p) => (p.bola !== null && p.bola <= bolas.length ? p : { ...p, bola: null, ganhador: null, empatados: [] }));
+  const premios = dados.premios.map((p) =>
+    p.bola !== null && p.bola <= bolas.length ? p : { ...p, bola: null, ganhador: null, empatados: [], deFora: [], jogo: null },
+  );
+  const deFora = foraDaDisputa(premios, dados.disputa);
 
   let minha = null;
   if (cartela) {
     marcarPresenca(cartela.id);
-    const p = progressoDaCartela(naRodada(cartela, bolas), ordem, premios);
+    const p = progressoDaCartela(naRodada(cartela, bolas), ordem, premios, deFora);
     const bloqueio: Bloqueio | null = cartela.pausadaPorMs > 0 ? { bloqueadoPorMs: cartela.pausadaPorMs, motivo: 'erros' } : null;
     minha = {
       codigo: cartela.codigo,
@@ -85,6 +92,8 @@ export async function estadoDoJogador(slug: string) {
       /** Os prêmios que esta cartela levou nesta rodada. */
       vitorias: p.vitorias.map((v) => v.premio),
       acabou: p.acabou,
+      /** Já ganhou um prêmio e, pelas regras do evento, não leva outro. */
+      fora: p.fora,
       alvo: p.alvo,
       faltam: p.faltam,
       bloqueio,
@@ -105,28 +114,23 @@ export async function estadoDoJogador(slug: string) {
     },
     bolas: bolas.map((b) => b.numero),
     // Só o nome de quem ganhou: o id das cartelas dos outros não sai do servidor.
-    premios: premios.map(({ premio, bola, ganhador, empatados }) => ({
+    premios: premios.map(({ premio, bola, ganhador, empatados, deFora: semLevar, jogo }) => ({
       premio,
       bola,
       ganhador: ganhador && (dados.nomes.get(ganhador) ?? null),
-      /** Esta cartela fechou na mesma bola e perdeu o desempate. */
+      /** Saiu empatado e o telão ainda vai mostrar quem leva. */
+      decidindo: bola !== null && ganhador === null,
+      /** Esta cartela fechou na mesma bola: disputa o desempate ou já perdeu. */
       empatei: !!cartela && empatados.includes(cartela.id),
+      /** Esta cartela também fechou, mas já tinha ganhado outro prêmio. */
+      jaTinhaGanhado: !!cartela && semLevar.includes(cartela.id),
+      jogo,
     })),
     cartela: minha,
   };
 }
 
 export type EstadoJogador = NonNullable<Awaited<ReturnType<typeof estadoDoJogador>>>;
-
-/**
- * Nome como vai aparecer no telão: sem caracteres invisíveis ou de controle (que deixariam o nome em branco ou
- * embaralhado), espaços normalizados e no máximo 40 letras, sem cortar emoji ao meio.
- */
-export function limparNome(bruto: unknown) {
-  if (typeof bruto !== 'string') return '';
-  const limpo = bruto.normalize('NFC').replace(/\p{C}/gu, '').trim().replace(/\s+/g, ' ');
-  return Array.from(limpo).slice(0, 40).join('').trim();
-}
 
 /** Reabre a cartela de um pedido já atendido (a resposta anterior se perdeu): troca o segredo e devolve o id. */
 async function reabrirPedido(eventoId: number, pedido: string, token: string) {
@@ -183,20 +187,27 @@ export async function pegarCartela(
   for (let tentativa = 0; tentativa < 10; tentativa++) {
     const numeros = gerarCartela(vaga.totalBolas);
     try {
-      const [c] = await db
-        .insert(schema.cartelas)
-        .values({
-          eventoId: evento.id,
-          codigo: vaga.codigo,
-          nome,
-          numeros,
-          assinatura: assinaturaCartela(numeros),
-          tokenHash: hashToken(token),
-          rodadaMarcada: evento.rodada,
-          pedido,
-        })
-        .returning({ id: schema.cartelas.id });
-      await gravarCookie(evento.id, c.id, token);
+      const id = randomUUID();
+      await comRegistro(
+        evento,
+        db
+          .insert(schema.cartelas)
+          .values({
+            id,
+            eventoId: evento.id,
+            codigo: vaga.codigo,
+            nome,
+            numeros,
+            assinatura: assinaturaCartela(numeros),
+            tokenHash: hashToken(token),
+            rodadaMarcada: evento.rodada,
+            pedido,
+          })
+          .returning({ id: schema.cartelas.id })
+          .getSQL(),
+        { tipo: 'cartela-entregue', cartela: { id, codigo: vaga.codigo, nome }, dados: { numeros } },
+      );
+      await gravarCookie(evento.id, id, token);
       return { ok: true };
     } catch (e) {
       const restricao = restricaoVioladaUnica(e);
@@ -244,8 +255,11 @@ export async function marcarNumero(slug: string, numero: unknown, marcar: unknow
   if (typeof marcar !== 'boolean') return { ok: false, erro: 'Pedido inválido.', status: 400 };
 
   const toques = await contarTentativa(`toque:${cartela.id}`, LIMITE_TOQUES.janelaMs);
-  if (toques.contagem > LIMITE_TOQUES.max)
+  if (toques.contagem > LIMITE_TOQUES.max) {
+    // Uma linha por pausa, não uma por toque.
+    if (toques.contagem === LIMITE_TOQUES.max + 1) await registrar(evento, { tipo: 'toques-demais', cartela });
     return { ok: false, erro: 'Muitos toques seguidos.', status: 429, bloqueadoPorMs: toques.restanteMs, motivo: 'toques' };
+  }
   if (cartela.pausadaPorMs > 0)
     return {
       ok: false,
@@ -268,7 +282,9 @@ export async function marcarNumero(slug: string, numero: unknown, marcar: unknow
         return { ok: false, erro: 'Essa bola acabou de sair. Ela vale assim que for para o histórico.', status: 409, aguardeMs: liberaEm - agora };
       const chave = `erro:${cartela.id}`;
       const e = await contarTentativa(chave, LIMITE_ERROS.janelaMs);
-      if (e.contagem >= LIMITE_ERROS.max) {
+      const pausou = e.contagem >= LIMITE_ERROS.max;
+      await registrar(evento, { tipo: 'errou', cartela, dados: { numero, pausou } });
+      if (pausou) {
         const ms = await bloquearPor(chave, LIMITE_ERROS.pausaMs);
         return { ok: false, erro: 'Esse número ainda não saiu.', status: 422, bloqueadoPorMs: ms, motivo: 'erros' };
       }
@@ -276,25 +292,29 @@ export async function marcarNumero(slug: string, numero: unknown, marcar: unknow
     }
   }
 
-  const r = await db.execute<{ marcados: number[]; versao: number }>(sql`
-    update bingo_cartelas c set
-      rodada_marcada = ${evento.rodada},
-      marcacoes_versao = c.marcacoes_versao + 1,
-      marcados = coalesce((
-        select jsonb_agg(n order by n) from (
-          select t.v::int as n
-          from jsonb_array_elements_text(
-            case when c.rodada_marcada = ${evento.rodada} then c.marcados else '[]'::jsonb end
-          ) as t(v)
-          where t.v::int <> ${numero}::int
-          union
-          select ${numero}::int where ${marcar}::boolean
-        ) s
-      ), '[]'::jsonb)
-    where c.id = ${cartela.id}::uuid
-    returning c.marcados as marcados, c.marcacoes_versao as versao
-  `);
-  const linha = r.rows[0];
+  const r = await comRegistro<{ marcados: number[]; versao: number }>(
+    evento,
+    sql`
+      update bingo_cartelas c set
+        rodada_marcada = ${evento.rodada},
+        rodada_tocada = ${evento.rodada},
+        marcacoes_versao = c.marcacoes_versao + 1,
+        marcados = coalesce((
+          select jsonb_agg(n order by n) from (
+            select t.v::int as n
+            from jsonb_array_elements_text(
+              case when c.rodada_marcada = ${evento.rodada} then c.marcados else '[]'::jsonb end
+            ) as t(v)
+            where t.v::int <> ${numero}::int
+            union
+            select ${numero}::int where ${marcar}::boolean
+          ) s
+        ), '[]'::jsonb)
+      where c.id = ${cartela.id}::uuid
+      returning c.marcados as marcados, c.marcacoes_versao as versao`,
+    { tipo: marcar ? 'marcou' : 'desmarcou', cartela, dados: { numero } },
+  );
+  const [linha] = r;
   if (!linha) return { ok: false, erro: 'Esta cartela não está mais neste aparelho.', status: 403 };
   return { ok: true, marcados: linha.marcados, versao: Number(linha.versao) };
 }
@@ -315,13 +335,20 @@ export async function mudarAutomarcacao(slug: string, ligar: unknown): Promise<{
   if (toques.contagem > LIMITE_TOQUES.max) return { ok: false, erro: 'Muitos toques seguidos. Espere um pouco.', status: 429 };
 
   const { cartelas } = schema;
-  await db
-    .update(cartelas)
-    .set({
-      automarcacao: ligar,
-      marcacoesVersao: sql`${cartelas.marcacoesVersao} + 1`,
-      ...(ligar ? {} : { marcados: marcacoesDa(cartela, evento.rodada, liberadas(bolas)), rodadaMarcada: evento.rodada }),
-    })
-    .where(and(eq(cartelas.id, cartela.id), eq(cartelas.automarcacao, !ligar)));
+  await comRegistro(
+    evento,
+    db
+      .update(cartelas)
+      .set({
+        automarcacao: ligar,
+        rodadaTocada: evento.rodada,
+        marcacoesVersao: sql`${cartelas.marcacoesVersao} + 1`,
+        ...(ligar ? {} : { marcados: marcacoesDa(cartela, evento.rodada, liberadas(bolas)), rodadaMarcada: evento.rodada }),
+      })
+      .where(and(eq(cartelas.id, cartela.id), eq(cartelas.automarcacao, !ligar)))
+      .returning({ id: cartelas.id })
+      .getSQL(),
+    { tipo: ligar ? 'automatica-ligada' : 'automatica-desligada', cartela },
+  );
   return { ok: true };
 }

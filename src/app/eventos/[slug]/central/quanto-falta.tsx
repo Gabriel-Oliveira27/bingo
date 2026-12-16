@@ -1,7 +1,7 @@
 'use client';
 
 import { Bola } from '@/components/bola';
-import { nomesDosPremios, premiosEmJogo } from '@/domain/premios';
+import { disputando, nomesDosPremios, premiosEmJogo } from '@/domain/premios';
 import type { EstadoEvento } from '@/server/eventos';
 import type { Filtro } from './lista-cartelas';
 
@@ -10,7 +10,7 @@ const MAX_LINHAS = 8;
 /** Cartelas por distância do próximo prêmio delas, em faixas: as mais próximas uma a uma, e o resto junto numa faixa final. */
 export function faixasDeDistancia(jogadores: EstadoEvento['jogadores']) {
   const conta = new Map<number, number>();
-  for (const j of jogadores) if (!j.acabou) conta.set(j.faltam, (conta.get(j.faltam) ?? 0) + 1);
+  for (const j of jogadores) if (disputando(j)) conta.set(j.faltam, (conta.get(j.faltam) ?? 0) + 1);
   const ordem = [...conta].sort((a, b) => a[0] - b[0]);
   const inteiras = ordem.length > MAX_LINHAS ? ordem.slice(0, MAX_LINHAS - 1) : ordem;
   const faixas = inteiras.map(([n, cartelas]) => ({ de: n, ate: n, cartelas }));
@@ -43,7 +43,9 @@ export function QuantoFalta({ dados, restantes, filtro, aoFiltrar }: Props) {
           {faixas.length > 0 && 'Cartelas por quantidade de números que faltam. Clique para ver quais são.'}
         </p>
         {faixas.length === 0 ? (
-          <p className="mt-4 font-semibold">{varios ? 'Todos os prêmios já saíram.' : 'O prêmio já saiu.'}</p>
+          <p className="mt-4 font-semibold">
+            {emJogo.length ? 'Todo mundo já ganhou um prêmio.' : varios ? 'Todos os prêmios já saíram.' : 'O prêmio já saiu.'}
+          </p>
         ) : (
           <ul className="mt-3 grid gap-0.5">
             {faixas.map((f) => {

@@ -14,7 +14,7 @@ export default async function PaginaAdmin() {
   const [site, usuarios] = await Promise.all([ajustesDoSite(), listarUsuarios()]);
   return (
     <>
-      <Cabecalho usuario={usuario} administrando />
+      <Cabecalho site={site} usuario={usuario} administrando />
       <main className="conteudo pt-8 pb-16">
         <h1 className="text-2xl font-extrabold text-azul">Administração</h1>
         <div className="mt-6 grid items-start gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)]">

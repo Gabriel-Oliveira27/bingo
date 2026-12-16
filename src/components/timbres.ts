@@ -189,12 +189,13 @@ function amostra(m: Mesa, qual: Timbre) {
   return versoes[Math.floor(Math.random() * versoes.length)];
 }
 
-export type Cena = 'globo' | 'campo-minado' | 'paciencia' | 'casa-cheia';
+export type Cena = 'globo' | 'desempate' | 'campo-minado' | 'paciencia' | 'casa-cheia';
 
 /** Fabrica antes os timbres de uma cena, para o primeiro som dela não engasgar a animação. */
 export function aquecer(m: Mesa, cena: Cena) {
   const timbres: Record<Cena, Timbre[]> = {
     globo: ['bola', 'copinho', 'trinco', 'ar'],
+    desempate: ['bola', 'copinho', 'trinco', 'ar', 'prato'],
     'campo-minado': ['placa', 'terra', 'trinco'],
     paciencia: ['carta', 'trinco'],
     'casa-cheia': ['copinho', 'trinco', 'ar'],
@@ -525,6 +526,50 @@ export function ganhou(m: Mesa, t: number) {
   ['G5', 'C6', 'E6', 'G6', 'C7'].forEach((s, i) => sino(m, t + i * 0.085, s, 0.24, 0.9, (i - 2) * 0.2));
   ['C6', 'E6', 'G6'].forEach((s) => sino(m, t + 0.55, s, 0.2, 1.7));
   [0, 0.17, 0.34, 0.55].forEach((d) => guizos(m, t + d, 0.12));
+}
+
+/* ─────────────── O desempate ─────────────── */
+
+/** 3, 2, 1: a mesma nota, mais forte a cada número. `forca` de 0 a 1. */
+export function contagem(m: Mesa, t: number, forca: number) {
+  sino(m, t, 'G5', 0.24 * forca, 0.5);
+  grave(m, t, 110, 70, 0.3, 0.5 * forca);
+}
+
+/** Já: a nota de cima e o prato. */
+export function largada(m: Mesa, t: number) {
+  sino(m, t, 'G6', 0.3, 1.1);
+  tocar(m, t, 'trinco', { volume: 0.3 });
+  tocar(m, t, 'prato', { volume: 0.2, eco: 0.2 });
+}
+
+/** Uma bolinha bate em algo. */
+export function toque(m: Mesa, t: number, forca: number) {
+  tocar(m, t, 'bola', { volume: 0.08 + 0.42 * forca, tom: sorteio(0.85, 1.2), lado: sorteio(-0.35, 0.35), eco: 0.1 });
+}
+
+/** A roleta passa por um pino, a lista passa por um nome. */
+export function tique(m: Mesa, t: number, forca: number) {
+  tocar(m, t, 'trinco', { volume: 0.34 * forca, tom: sorteio(0.97, 1.03), eco: 0.1 });
+  tocar(m, t, 'copinho', { volume: 0.16 * forca, tom: 2, eco: 0.05 });
+}
+
+/** Rufo de tambor que cresce até a largada. */
+export function rufo(m: Mesa, t: number, forca: number) {
+  const dura = 2.65;
+  for (let d = 0; d < dura; d += 0.065) grave(m, t + d, 98 + (d * 20) % 9, 84, 0.12, forca * (0.05 + 0.3 * (d / dura) ** 2));
+}
+
+/** Ar passando: a roleta arranca, a bolinha sobe do pote. */
+export function vento(m: Mesa, t: number, forca: number) {
+  sopro(m, t, 0.25 + 0.45 * forca, 300, 1400, 0.22 * forca);
+}
+
+/** Já dá para ver quem levou: o acorde que abre a festa, antes da música do prêmio. */
+export function decidiu(m: Mesa, t: number) {
+  ['C5', 'E5', 'G5', 'C6'].forEach((s, i) => sino(m, t + i * 0.07, s, 0.22, 1.2, (i - 1.5) * 0.2));
+  metais(m, t + 0.28, ['C4', 'E4', 'G4', 'C5'], 0.7, 0.3);
+  grave(m, t + 0.28, 130, 70, 0.7, 0.6);
 }
 
 /* ─────────────── Os jogos de passar o tempo ─────────────── */

@@ -172,6 +172,11 @@ export const somVitoria = () => tocar(timbres.vitoria);
 /** BINGO no celular e na central. */
 export const somGanhou = () => tocar(timbres.ganhou);
 
+/** Os sons das brincadeiras do desempate. `forca` de 0 a 1. */
+const DO_DESEMPATE = { contagem: timbres.contagem, largada: timbres.largada, toque: timbres.toque, tique: timbres.tique, rufo: timbres.rufo, sopro: timbres.vento };
+export const somDoDesempate = (qual: keyof typeof DO_DESEMPATE, forca: number) => tocar((m, t) => DO_DESEMPATE[qual](m, t, forca));
+export const somDecidiu = () => tocar(timbres.decidiu);
+
 /* Os jogos de passar o tempo. */
 /** Ganhar num deles soa igual o ano inteiro: estes jogos não entram no clima de Natal. */
 export const somVenceu = () => tocar((m, t) => timbres.ganhou({ ...m, natal: false }, t));

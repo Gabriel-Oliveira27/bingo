@@ -31,6 +31,8 @@ const DESENHOS = {
   pausa: 'M8 5v14M16 5v14',
   novaRodada: 'M20 12a8 8 0 1 1-2.5-5.8M20 3.5V8h-4.5',
   encerrar: 'M12 3v8M6.5 6.5a8 8 0 1 0 11 0',
+  arquivo: 'M3.5 4.5h17v5h-17zM5 9.5V20h14V9.5M10 13h4',
+  baixar: 'M12 4v11M7 10.5l5 5 5-5M4.5 20h15',
   bandeira: 'M6 21V3.5l12 5-12 5M3.5 21h5',
   baralho: 'M4.5 7.5l8-2.2 3.5 13-8 2.2zM13 6.5l1-3 7.5 2.2-3.2 11.8-1.5-.4M9.5 10.5v4',
   desfazer: 'M4 9h10a5.5 5.5 0 0 1 0 11H8M8.5 4.5 4 9l4.5 4.5',

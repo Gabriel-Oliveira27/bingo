@@ -10,7 +10,7 @@ import { podeComo } from '@/domain/papeis';
 import { listarEventos } from '@/server/eventos';
 import { exigirUsuario } from '@/server/sessao';
 import { ajustesDoSite } from '@/server/site';
-import { capaDe } from './capas';
+import { CartoesJogos } from './cartoes-jogos';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,7 +28,7 @@ export default async function Inicio() {
   return (
     <>
       <Abertura de="central" />
-      <Cabecalho usuario={usuario} atual="jogos" />
+      <Cabecalho site={site} usuario={usuario} atual="jogos" />
       <main className="conteudo pt-8 pb-16">
         <h1 className="text-2xl font-extrabold text-azul">O que vamos jogar?</h1>
         <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(19rem,5fr)_minmax(0,9fr)]">
@@ -70,24 +70,7 @@ export default async function Inicio() {
             </div>
           </section>
 
-          <ul className="grid content-start gap-5 sm:grid-cols-2">
-            {jogos.map((chave) => {
-              const { titulo, resumo, capa } = capaDe(chave);
-              return (
-                <li key={chave}>
-                  <Link href={`/jogos/${chave}`} className="no-vermelho block h-full overflow-hidden rounded-[24px] bg-azul text-white hover:bg-[#2a2172]">
-                    <div className="capa-moldura" aria-hidden>
-                      {capa}
-                    </div>
-                    <div className="px-5 pt-4 pb-5">
-                      {titulo}
-                      <span className="mt-2 block leading-snug text-white/90">{resumo}</span>
-                    </div>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
+          <CartoesJogos jogos={jogos} className="content-start sm:grid-cols-2" />
         </div>
       </main>
     </>

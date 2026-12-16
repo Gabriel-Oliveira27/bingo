@@ -33,7 +33,7 @@ export async function listarUsuarios(): Promise<UsuarioLista[]> {
       ultimoAcesso: usuarios.ultimoAcesso,
       // Com o nome da tabela escrito: aqui dentro o Drizzle poria só "id", que seria o da tabela de dentro.
       aparelhos: sql<number>`(select count(*)::int from ${sessoes} s where s.usuario_id = bingo_usuarios.id and s.expira_em > now())`,
-      eventos: sql<number>`(select count(*)::int from ${eventos} e where e.criado_por = bingo_usuarios.id)`,
+      eventos: sql<number>`(select count(*)::int from ${eventos} e where e.criado_por = bingo_usuarios.id and e.excluido_em is null)`,
     })
     .from(usuarios)
     .orderBy(asc(sql`lower(${usuarios.nome})`), asc(usuarios.id));

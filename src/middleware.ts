@@ -1,10 +1,11 @@
 import { NextResponse, type NextRequest } from 'next/server';
 
 /**
- * Porteiro: tudo exige sessão, menos a tela de entrada e a área dos jogadores (/jogar), que entram pelo QR code.
+ * Porteiro: tudo exige sessão, menos a tela de entrada, a área dos jogadores (/jogar), que entram pelo QR code, e os
+ * jogos de uma pessoa só: a página de cada um confere se ele está aberto a convidados (src/app/jogos/pagina-jogo.tsx).
  * Aqui só se confere se há cookie; a validade da sessão é conferida no servidor (src/server/sessao.ts).
  */
-const PUBLICOS = [/^\/entrar$/, /^\/jogar\//, /^\/api\/jogar\//, /^\/api\/entrar$/];
+const PUBLICOS = [/^\/entrar$/, /^\/convidado$/, /^\/jogos\/[a-z-]+$/, /^\/jogar\//, /^\/api\/jogar\//, /^\/api\/entrar$/];
 
 export function middleware(req: NextRequest) {
   const { pathname, search } = req.nextUrl;

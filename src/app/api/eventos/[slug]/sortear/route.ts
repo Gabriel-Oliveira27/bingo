@@ -14,6 +14,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
   const evento = await buscarEvento((await params).slug);
   if (!evento) return NextResponse.json({ erro: 'Evento não encontrado.' }, { status: 404 });
   const corpo = (await req.json().catch(() => null)) as { automatico?: unknown } | null;
-  const r = await sortearBola(evento, corpo?.automatico === true);
+  const r = await sortearBola(evento, corpo?.automatico === true, u);
   return r.ok ? NextResponse.json(r) : NextResponse.json({ erro: r.erro }, { status: r.status });
 }

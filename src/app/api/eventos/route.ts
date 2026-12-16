@@ -19,6 +19,6 @@ export async function POST(req: Request) {
   const nome = typeof corpo.nome === 'string' ? corpo.nome.trim().replace(/\s+/g, ' ') : '';
   if (nome.length < 2 || nome.length > 60)
     return NextResponse.json({ erro: 'Dê um nome de 2 a 60 letras, como "Bingo da T.I".' }, { status: 400 });
-  const e = await criarEvento(nome, u.id);
+  const e = await criarEvento(nome, u);
   return NextResponse.json({ slug: e.slug });
 }

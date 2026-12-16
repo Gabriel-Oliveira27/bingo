@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Globo } from '@/components/globo';
@@ -75,9 +76,15 @@ export function TelaBingo({ eventos }: { eventos: EventoResumo[] }) {
       </section>
 
       <section aria-labelledby="t-eventos" className="min-w-0">
-        <h2 id="t-eventos" className="text-xl font-extrabold text-azul">
-          Eventos
-        </h2>
+        <div className="flex items-center justify-between gap-3">
+          <h2 id="t-eventos" className="text-xl font-extrabold text-azul">
+            Eventos
+          </h2>
+          <Link href="/arquivo" className="botao botao-claro px-4 py-2 text-sm">
+            <Icone nome="arquivo" className="size-4.5" />
+            Arquivo
+          </Link>
+        </div>
         {eventos.length === 0 ? (
           <p className="superficie mt-4 max-w-xl p-6">
             Nenhum evento ainda. Cada setor pode ter o seu bingo, com cartelas e rodadas separadas. Comece pelo botão Criar evento.

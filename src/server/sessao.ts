@@ -69,6 +69,13 @@ export async function exigirUsuario(minimo: Papel = 'jogador') {
   return u;
 }
 
+/** Para o que também é aberto a convidados: quem entrou, com a senha já definitiva, ou null. */
+export async function usuarioOuConvidado() {
+  const u = await usuarioAtual();
+  if (u?.trocarSenha) redirect('/trocar-senha');
+  return u;
+}
+
 /** Para rotas de API: devolve o usuário ou uma resposta 401/403 pronta. */
 export async function usuarioDaApi(minimo: Papel): Promise<UsuarioSessao | NextResponse> {
   const u = await usuarioAtual();

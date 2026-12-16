@@ -72,9 +72,16 @@ export function Instrucoes({ regras, aoEntender }: { regras: Regras; aoEntender:
             <>
               <p className="mt-2 leading-snug">
                 {regras.premios.length > 1
-                  ? 'Cada prêmio é de uma pessoa só: a primeira que completar. Depois o sorteio continua, com a mesma cartela, até o próximo. Se der empate, o ganhador sai por sorteio.'
-                  : 'Ganha uma pessoa só: a primeira que completar. Se der empate, o ganhador sai por sorteio.'}
+                  ? 'Cada prêmio é de uma pessoa só: a primeira que completar. Depois o sorteio continua, com a mesma cartela, até o próximo. Se der empate, o telão sorteia quem leva.'
+                  : 'Ganha uma pessoa só: a primeira que completar. Se der empate, o telão sorteia quem leva.'}
               </p>
+              {regras.repetir !== 'pode' && (
+                <p className="mt-2 leading-snug font-bold text-azul">
+                  {regras.repetir === 'nao-pode'
+                    ? `Cada pessoa leva um prêmio só${regras.alcance === 'rodada' ? ' por rodada' : ''}.`
+                    : 'Quem já ganhou pode ganhar de novo, mas, se empatar, o prêmio fica com quem ainda não ganhou.'}
+                </p>
+              )}
               <ul className="mt-5 grid gap-4">
                 {regras.premios.map((p) => (
                   <li key={p} className="flex items-center gap-4">

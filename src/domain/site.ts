@@ -16,13 +16,19 @@ export type Site = {
   tema: Tema;
   /** Jogos que não aparecem na central. */
   desligados: ChaveJogo[];
+  /** Jogos abertos a quem não tem usuário. Vazio: ninguém entra como convidado. */
+  convidados: ChaveJogo[];
 };
-export const SITE_PADRAO: Site = { tema: 'normal', desligados: [] };
+export const SITE_PADRAO: Site = { tema: 'normal', desligados: [], convidados: ['campo-minado', 'paciencia'] };
+
+/** O que o convidado pode jogar agora: um jogo desligado não aparece para ninguém. */
+export const jogosDoConvidado = (site: Site) => site.convidados.filter((c) => !site.desligados.includes(c));
 
 /** Confere um ajuste vindo do banco ou da tela. O que não serve é ignorado. */
 export function lerSite(linhas: Partial<Record<keyof Site, unknown>>): Site {
-  return {
-    tema: ehTema(linhas.tema) ? linhas.tema : SITE_PADRAO.tema,
-    desligados: Array.isArray(linhas.desligados) ? CHAVES_JOGOS.filter((c) => (linhas.desligados as unknown[]).includes(c)) : SITE_PADRAO.desligados,
+  const jogos = (qual: 'desligados' | 'convidados') => {
+    const lista = linhas[qual];
+    return Array.isArray(lista) ? CHAVES_JOGOS.filter((c) => lista.includes(c)) : SITE_PADRAO[qual];
   };
+  return { tema: ehTema(linhas.tema) ? linhas.tema : SITE_PADRAO.tema, desligados: jogos('desligados'), convidados: jogos('convidados') };
 }

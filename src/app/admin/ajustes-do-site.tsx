@@ -92,19 +92,37 @@ export function AjustesDoSite({ site }: { site: Site }) {
         <h2 id="t-jogos" className="text-xl font-extrabold text-azul">
           Jogos na central
         </h2>
-        <p className="mt-1 text-sm text-tinta/80">Um jogo desligado some do início e do menu de todo mundo.</p>
-        <ul className="mt-3 divide-y-2 divide-azul-claro">
+        <p className="mt-1 text-sm text-tinta/80">
+          Um jogo desligado some do início e do menu de todo mundo. O que estiver aberto a convidados funciona sem usuário, pelo botão da tela de entrada.
+          Convidado não vê os bingos.
+        </p>
+        <p aria-hidden className="mt-4 flex justify-end gap-3 text-sm font-bold">
+          <span className="w-22 text-center">Na central</span>
+          <span className="w-22 text-center">Convidados</span>
+        </p>
+        <ul className="divide-y-2 divide-azul-claro">
           {CHAVES_JOGOS.map((chave) => {
             const ligado = !atual.desligados.includes(chave);
+            const { nome, icone } = JOGOS[chave];
             return (
               <li key={chave} className="flex items-center gap-3 py-3">
-                <Icone nome={JOGOS[chave].icone} className="size-5.5 text-azul" />
-                <span className="flex-1 font-bold">{JOGOS[chave].nome}</span>
-                <Interruptor
-                  ligado={ligado}
-                  rotulo={JOGOS[chave].nome}
-                  aoMudar={(liga) => mudar({ desligados: CHAVES_JOGOS.filter((c) => (c === chave ? !liga : atual.desligados.includes(c))) })}
-                />
+                <Icone nome={icone} className="size-5.5 text-azul" />
+                <span className="flex-1 leading-tight font-bold">{nome}</span>
+                <span className="flex w-22 justify-center">
+                  <Interruptor
+                    ligado={ligado}
+                    rotulo={`${nome} na central`}
+                    aoMudar={(liga) => mudar({ desligados: CHAVES_JOGOS.filter((c) => (c === chave ? !liga : atual.desligados.includes(c))) })}
+                  />
+                </span>
+                <span className="flex w-22 justify-center">
+                  <Interruptor
+                    ligado={ligado && atual.convidados.includes(chave)}
+                    disabled={!ligado}
+                    rotulo={`${nome} para convidados`}
+                    aoMudar={(liga) => mudar({ convidados: CHAVES_JOGOS.filter((c) => (c === chave ? liga : atual.convidados.includes(c))) })}
+                  />
+                </span>
               </li>
             );
           })}

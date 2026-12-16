@@ -5,12 +5,16 @@ import { useState } from 'react';
 import { type AcaoRodada, CONFIRMAR } from '@/components/acoes-rodada';
 import { Bola } from '@/components/bola';
 import { Icone, type NomeIcone } from '@/components/icones';
+import { NovaRodada } from '@/components/nova-rodada';
 import { letraDo } from '@/domain/bingo';
 import { NOME_ETAPA } from '@/domain/jogo';
+import { esperaDesempate } from '@/domain/premios';
 import type { EstadoEvento } from '@/server/eventos';
 
 type Props = {
   slug: string;
+  /** Mostra o caminho para o arquivo do evento. */
+  auditar: boolean;
   dados: EstadoEvento;
   /** Só as que já chegaram ao histórico. */
   bolas: EstadoEvento['bolas'];
@@ -28,9 +32,11 @@ function duracao(ms: number) {
 }
 
 /** Faixa do topo da central: em que pé está o sorteio, o ritmo e os comandos que também existem no telão. */
-export function Comando({ slug, dados, bolas, aoEnviar }: Props) {
+export function Comando({ slug, auditar, dados, bolas, aoEnviar }: Props) {
   const { evento, agora } = dados;
   const [confirmando, setConfirmando] = useState<AcaoRodada | null>(null);
+  const [pedindoRodada, setPedindoRodada] = useState(false);
+  const [marcou, setMarcou] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
   const total = evento.totalBolas;
@@ -39,6 +45,12 @@ export function Comando({ slug, dados, bolas, aoEnviar }: Props) {
   const saindo = dados.bolas.length > bolas.length;
   const emRevisao = evento.pausa === 'revisao';
   const impressa = evento.modo === 'impressa';
+  const empate = !evento.encerrado && dados.premios.some(esperaDesempate);
+  const situacao = () => {
+    if (emRevisao) return impressa ? 'Conferindo uma cartela' : 'Telão em revisão';
+    if (dados.desempate) return 'Desempate no telão';
+    return empate ? 'Empate: o sorteio espera o desempate' : NOME_ETAPA[evento.etapa];
+  };
 
   async function enviar(url: string, metodo: 'PATCH' | 'POST', corpo: object) {
     setEnviando(true);
@@ -75,7 +87,7 @@ export function Comando({ slug, dados, bolas, aoEnviar }: Props) {
           </div>
         )}
         <div className="min-w-60 flex-1">
-          <h1 className="text-2xl leading-tight font-extrabold">{emRevisao ? (impressa ? 'Conferindo uma cartela' : 'Telão em revisão') : NOME_ETAPA[evento.etapa]}</h1>
+          <h1 className="text-2xl leading-tight font-extrabold">{situacao()}</h1>
           <p className="mt-0.5 font-semibold">
             {saindo ? 'Saindo uma bola agora…' : ultima ? `Última bola: ${letraDo(ultima.numero, total)}-${ultima.numero}` : 'Nenhuma bola saiu nesta rodada.'}
           </p>
@@ -121,21 +133,37 @@ export function Comando({ slug, dados, bolas, aoEnviar }: Props) {
               <Icone nome="globo" className="size-4.5" />
               Abrir sorteador
             </Link>
+            {auditar && (
+              <Link href={`/arquivo/${evento.id}`} className="botao botao-vidro order-last px-4 py-2.5 text-sm">
+                <Icone nome="arquivo" className="size-4.5" />
+                Ver no arquivo
+              </Link>
+            )}
             {evento.encerrado ? (
               comando('jogar', 'Reabrir evento', () => setConfirmando('reabrir'))
             ) : (
               <>
                 {emRevisao
                   ? comando('jogar', 'Voltar ao sorteio', () => void acao('retomar'))
-                  : comando('pessoas', impressa ? 'Conferir uma cartela' : 'Fazer revisão', () => void acao('revisao'), saindo || bolas.length === 0)}
+                  : comando('pessoas', impressa ? 'Conferir uma cartela' : 'Fazer revisão', () => void (setMarcou(false), acao('revisao')), saindo || bolas.length === 0)}
+                {emRevisao &&
+                  dados.pendentes > 0 &&
+                  comando('check', `Marcar para quem falta (${dados.pendentes} ${dados.pendentes === 1 ? 'cartela' : 'cartelas'})`, async () =>
+                    setMarcou(!(await enviar(`/api/eventos/${slug}/marcar-pendentes`, 'POST', {}))),
+                  )}
                 {comando(evento.autoAtivo ? 'pausa' : 'jogar', evento.autoAtivo ? 'Pausar automático' : 'Ligar automático', () =>
                   void enviar(`/api/eventos/${slug}`, 'PATCH', { autoAtivo: !evento.autoAtivo }),
                 )}
-                {comando('novaRodada', 'Nova rodada', () => setConfirmando('nova-rodada'), saindo || dados.bolas.length === 0)}
+                {comando('novaRodada', 'Nova rodada', () => setPedindoRodada(true), saindo || dados.bolas.length === 0 || dados.desempate !== null)}
                 {comando('encerrar', 'Encerrar evento', () => setConfirmando('encerrar'))}
               </>
             )}
           </>
+        )}
+        {emRevisao && !impressa && dados.pendentes === 0 && (
+          <p role="status" className="w-full text-sm font-semibold">
+            {marcou ? 'Pronto, os números que faltavam foram marcados.' : 'Todas as cartelas estão em dia.'}
+          </p>
         )}
         {erro && (
           <p role="alert" className="w-full rounded-[10px] bg-white px-3 py-2 text-sm font-semibold text-vermelho-escuro">
@@ -143,6 +171,13 @@ export function Comando({ slug, dados, bolas, aoEnviar }: Props) {
           </p>
         )}
       </div>
+      {pedindoRodada && (
+        <NovaRodada
+          dados={dados}
+          aoConfirmar={(rodada) => aoEnviar(`/api/eventos/${slug}/acao`, 'POST', { acao: 'nova-rodada', rodada })}
+          aoFechar={() => setPedindoRodada(false)}
+        />
+      )}
     </section>
   );
 }

@@ -4,18 +4,21 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Abertura } from '@/components/abertura';
 import { Bola } from '@/components/bola';
+import { EscolhaDesempate, PalcoDesempate } from '@/components/desempate/tela-desempate';
 import { Icone } from '@/components/icones';
+import { NovaRodada } from '@/components/nova-rodada';
 import { IDA_MS, PalcoGlobo, type FasePalco } from '@/components/palco-globo';
 import { liberarAudio, narrar, prepararSons, somDoGlobo, somPortinhola, somPouso, somQueda, somRevelar, somVitoria } from '@/components/sons';
 import { useConsulta } from '@/components/use-consulta';
 import { useTelaAcesa } from '@/components/use-tela-acesa';
 import { letraDo } from '@/domain/bingo';
+import { COMO_GANHOU, type Jogo, reveladoDepoisDe } from '@/domain/desempate';
 import { BATIDA_MS, nomeDaTecla, QUEDA_MS, type Velocidade } from '@/domain/jogo';
-import { type Premio, PREMIOS } from '@/domain/premios';
+import { esperaDesempate, type Premio, PREMIOS } from '@/domain/premios';
 import type { EstadoEvento } from '@/server/eventos';
+import type { Encenacao } from '@/server/rodada';
 import { AvisoRevisao, FestaBingo, Revisao } from './avisos-telao';
 import { MenuTelao } from './menu-telao';
-import { useSaidosNoPapel } from './use-saidos-no-papel';
 
 /**
  * A fase na tela, quando ela termina (performance.now()), quanto tempo a bola fica em destaque e se esta janela é a que
@@ -27,8 +30,16 @@ const PARADO: Cena = { fase: { tipo: 'parado' }, ate: 0, destaqueMs: 0, comSom: 
 const GIRO_MINIMO_MS = 1200;
 const DESTAQUE_MINIMO_MS = 500;
 
-/** Um prêmio que acabou de sair: o id da cartela ou, com cartelas impressas, o nome digitado na conferência. */
-type Festa = { premio: Premio; id?: string; nome?: string };
+/**
+ * Um prêmio que acabou de sair: o id da cartela ou, com cartelas impressas, o nome digitado na conferência e, se houve
+ * empate, com quem e em que brincadeira foi decidido.
+ */
+type Festa = { premio: Premio; id?: string; nome?: string; empatados?: string[]; jogo?: Jogo };
+
+/** Um desempate em cena: o resultado que veio do servidor e quando começou, em performance.now(). */
+type EmCena = { dados: Encenacao; inicio: number; comSom: boolean; acabou: boolean };
+/** Até aqui, o desempate foi pedido por esta janela agora mesmo: começa do zero. Depois, entra no meio do que já corre. */
+const RECEM_PEDIDO_MS = 1500;
 
 /** Sem mexer no mouse por esse tempo, os botões do operador somem e o telão fica limpo. */
 const OCIOSO_MS = 3000;
@@ -64,6 +75,10 @@ export function TelaSorteio({ slug, nome }: { slug: string; nome: string }) {
   const [dispensados, setDispensados] = useState<ReadonlySet<string>>(new Set());
   /** Comemorações na fila: uma bola pode dar mais de um prêmio, e cada um tem a sua vez. */
   const [festas, setFestas] = useState<Festa[]>([]);
+  const [emCenaEmpate, setEmCenaEmpate] = useState<EmCena | null>(null);
+  /** Com cartelas impressas, quem a conferência disse que empatou, esperando a escolha da brincadeira. */
+  const [empateNoPapel, setEmpateNoPapel] = useState<{ premio: Premio; nomes: string[] } | null>(null);
+  const [pedindoRodada, setPedindoRodada] = useState(false);
   const [autoDesde, setAutoDesde] = useState<number | null>(null);
   const [retomadoEm, setRetomadoEm] = useState(0);
   const [esperarAte, setEsperarAte] = useState(0);
@@ -74,6 +89,7 @@ export function TelaSorteio({ slug, nome }: { slug: string; nome: string }) {
   const [mostrada, setMostrada] = useState<string | null>(null);
   const [visivel, setVisivel] = useState(true);
   const vistos = useRef<Set<string> | null>(null);
+  const desempatesVistos = useRef(new Set<number>());
   const sorteando = useRef(false);
   const offset = useRef(0);
   const segurando = useRef<string | null>(null);
@@ -117,12 +133,22 @@ export function TelaSorteio({ slug, nome }: { slug: string; nome: string }) {
   const acabou = bolas.length >= total;
   const emRevisao = evento?.pausa === 'revisao';
   const temBingoNaTela = festas.length > 0 && fase.tipo === 'parado';
-  const noPapel = useSaidosNoPapel(slug, impressa ? evento.rodada : null);
-  /** Os prêmios que já saíram: apurados pelo servidor ou, com cartelas impressas, anotados na conferência. */
+  /** Os prêmios que já saíram: apurados pelo servidor ou, com cartelas impressas, confirmados na conferência. */
   const saidos = useMemo(
-    () => (impressa ? PREMIOS.filter((p) => noPapel.saidos[p]) : (dados?.premios ?? []).filter((p) => p.bola !== null).map((p) => p.premio)),
-    [impressa, noPapel.saidos, dados],
+    () =>
+      impressa
+        ? PREMIOS.filter((p) => dados?.noPapel.some((x) => x.premio === p))
+        : (dados?.premios ?? []).filter((p) => p.bola !== null).map((p) => p.premio),
+    [impressa, dados],
   );
+  /** O empate que espera a escolha da brincadeira. O sorteio não anda enquanto ele não se resolve. */
+  const empate = useMemo(() => {
+    if (!dados || dados.evento.encerrado || dados.evento.modo === 'impressa') return empateNoPapel;
+    const p = dados.premios.find(esperaDesempate);
+    const nomeDe = new Map(dados.jogadores.map((j) => [j.id, j.nome]));
+    return p ? { premio: p.premio, nomes: p.empatados.map((id) => nomeDe.get(id) ?? '') } : null;
+  }, [dados, empateNoPapel]);
+  const desempatando = empate !== null || emCenaEmpate !== null;
   const porSair = evento?.regras.premios.filter((p) => !saidos.includes(p)) ?? [];
   const rodadaDecidida = !!evento && porSair.length === 0;
 
@@ -139,6 +165,8 @@ export function TelaSorteio({ slug, nome }: { slug: string; nome: string }) {
       setCena(PARADO);
       vistos.current = null;
       setFestas([]);
+      setEmCenaEmpate(null);
+      setEmpateNoPapel(null);
       setDispensados(new Set());
     }
     rodadaVista.current = evento.rodada;
@@ -226,7 +254,16 @@ export function TelaSorteio({ slug, nome }: { slug: string; nome: string }) {
   }, [cena, fase, narrarBolas, total, recarregar]);
 
   const podeSortear =
-    fase.tipo === 'parado' && !acabou && !emRevisao && !!evento && !evento.encerrado && !pendente && !temBingoNaTela && !abertura;
+    fase.tipo === 'parado' &&
+    !acabou &&
+    !emRevisao &&
+    !!evento &&
+    !evento.encerrado &&
+    !pendente &&
+    !temBingoNaTela &&
+    !desempatando &&
+    !pedindoRodada &&
+    !abertura;
 
   const sortear = useCallback(async (automatico = false) => {
     if (sorteando.current || !podeSortear || !evento) return;
@@ -292,12 +329,13 @@ export function TelaSorteio({ slug, nome }: { slug: string; nome: string }) {
     atrasados.length >= evento.limiteRevisao &&
     atrasados.some((a) => !dispensados.has(a.id)) &&
     fase.tipo === 'parado' &&
+    !desempatando &&
     !temBingoNaTela;
 
   // Sorteio automático: espera o intervalo a partir da chegada da última bola ao histórico (ou de quando voltou de uma
-  // pausa). Fica parado durante a abertura, o BINGO na tela, a revisão e a sugestão de revisão, depois que todos os
-  // prêmios saíram, e também com o telão escondido: ninguém veria a bola sair, e escondido ele não fica sabendo se
-  // desligaram o automático pela central.
+  // pausa). Fica parado durante a abertura, o BINGO na tela, o desempate, a revisão e a sugestão de revisão, a pergunta da
+  // nova rodada, depois que todos os prêmios saíram, e também com o telão escondido: ninguém veria a bola sair, e escondido
+  // ele não fica sabendo se desligaram o automático pela central.
   useEffect(() => {
     if (evento?.autoAtivo) setAutoDesde((d) => d ?? Date.now() + offset.current);
     else setAutoDesde(null);
@@ -314,6 +352,8 @@ export function TelaSorteio({ slug, nome }: { slug: string; nome: string }) {
     !pendente &&
     !abertura &&
     !temBingoNaTela &&
+    !desempatando &&
+    !pedindoRodada &&
     fase.tipo === 'parado';
   const proximaAuto = autoEsperando
     ? Math.max(ultima?.liberadaEm ?? 0, autoDesde ?? agoraServidor, retomadoEm) + (ultima ? evento.autoIntervaloS * 1000 : 5000)
@@ -340,8 +380,73 @@ export function TelaSorteio({ slug, nome }: { slug: string; nome: string }) {
     };
   }, [desistir]);
 
-  // Prêmio novo: espera a bola pousar no histórico e então faz a festa.
+  /** Põe em cena um desempate já sorteado: do começo, se acabou de ser pedido, ou no meio, se outro telão começou antes. */
+  const encenar = useCallback(
+    (d: Encenacao) => {
+      if (desempatesVistos.current.has(d.id)) return;
+      desempatesVistos.current.add(d.id);
+      const passou = Date.now() + offset.current - d.comecouEm;
+      const inicio = performance.now() - (passou < RECEM_PEDIDO_MS ? 0 : passou);
+      setEmCenaEmpate({ dados: d, inicio, comSom: !abertura && assumirSom(`${slug}:desempate:${d.id}`), acabou: false });
+    },
+    [abertura, slug],
+  );
   const faseTipo = fase.tipo;
+  // Um desempate que outro telão pediu, ou que já corria quando esta página foi recarregada.
+  const rodando = dados?.desempate ?? null;
+  useEffect(() => {
+    if (rodando && faseTipo === 'parado' && !abertura) encenar(rodando);
+  }, [rodando, faseTipo, abertura, encenar]);
+
+  async function desempatar(jogo: Jogo): Promise<string | null> {
+    if (!empate) return null;
+    try {
+      const r = await fetch(`/api/eventos/${slug}/desempate`, {
+        method: 'POST',
+        body: JSON.stringify({ premio: empate.premio, jogo, nomes: impressa ? empate.nomes : undefined }),
+      });
+      const corpo = await r.json().catch(() => ({}));
+      if (r.status === 401) irParaEntrar();
+      if (!r.ok) {
+        void recarregar();
+        return corpo.erro ?? 'Não deu certo. Tente de novo.';
+      }
+      encenar(corpo as Encenacao);
+      return null;
+    } catch {
+      return 'Sem conexão com o servidor. Confira a rede e tente de novo.';
+    }
+  }
+
+  /** A brincadeira acabou: com cartelas impressas a festa sai daqui; nas outras, do próximo estado do servidor. */
+  const acabouDesempate = useCallback(() => {
+    setEmCenaEmpate((e) => e && { ...e, acabou: true });
+    void recarregar();
+  }, [recarregar]);
+  useEffect(() => {
+    if (!emCenaEmpate?.acabou || !dados) return;
+    const { premio, jogo, ganhador, participantes, comecouEm } = emCenaEmpate.dados;
+    // O último quadro fica na tela até chegar um estado de depois da revelação, para o empate não reaparecer no meio.
+    if (dados.agora < comecouEm + reveladoDepoisDe(jogo)) {
+      const t = setTimeout(() => void recarregar(), 300);
+      return () => clearTimeout(t);
+    }
+    setEmCenaEmpate(null);
+    setEmpateNoPapel(null);
+    if (dados.evento.modo !== 'impressa') return;
+    setFestas([
+      {
+        premio,
+        jogo,
+        nome: participantes.find((p) => p.id === ganhador)?.nome,
+        empatados: participantes.filter((p) => p.id !== ganhador).map((p) => p.nome),
+      },
+    ]);
+    somVitoria();
+  }, [emCenaEmpate, dados, recarregar]);
+
+  // Prêmio novo: espera a bola pousar no histórico, ou o desempate acabar, e então faz a festa.
+  const encenando = emCenaEmpate !== null && !emCenaEmpate.acabou;
   useEffect(() => {
     if (!dados) return;
     const chave = (premio: Premio, id: string) => `${dados.evento.rodada}:${premio}:${id}`;
@@ -349,7 +454,7 @@ export function TelaSorteio({ slug, nome }: { slug: string; nome: string }) {
       vistos.current = new Set(dados.premios.flatMap((p) => (p.ganhador ? [chave(p.premio, p.ganhador)] : [])));
       return;
     }
-    if (faseTipo !== 'parado') return;
+    if (faseTipo !== 'parado' || encenando) return;
     const novas = dados.premios.flatMap(({ premio, ganhador }): Festa[] => {
       if (!ganhador || vistos.current!.has(chave(premio, ganhador))) return [];
       vistos.current!.add(chave(premio, ganhador));
@@ -359,7 +464,7 @@ export function TelaSorteio({ slug, nome }: { slug: string; nome: string }) {
       setFestas((f) => [...f, ...novas]);
       somVitoria();
     }
-  }, [dados, faseTipo]);
+  }, [dados, faseTipo, encenando]);
 
   const comecarSorteio = useCallback(() => {
     prepararSons('globo');
@@ -386,6 +491,11 @@ export function TelaSorteio({ slug, nome }: { slug: string; nome: string }) {
     [recarregar],
   );
   const acao = useCallback((nomeAcao: string) => enviar(`/api/eventos/${slug}/acao`, 'POST', { acao: nomeAcao }), [enviar, slug]);
+  const novaRodada = useCallback((atual: number) => enviar(`/api/eventos/${slug}/acao`, 'POST', { acao: 'nova-rodada', rodada: atual }), [enviar, slug]);
+  const fecharPergunta = useCallback(() => {
+    setPedindoRodada(false);
+    setRetomadoEm(Date.now() + offset.current);
+  }, []);
 
   async function alternarAuto() {
     if (!evento || evento.encerrado) return;
@@ -427,7 +537,9 @@ export function TelaSorteio({ slug, nome }: { slug: string; nome: string }) {
       if (e.code === 'Space' || e.code === 'Enter') e.preventDefault();
       return;
     }
-    if (e.ctrlKey || e.metaKey || e.altKey || abertura || menu || temBingoNaTela || !evento) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || abertura || menu || temBingoNaTela || pedindoRodada || !evento) return;
+    // No desempate, as teclas são da brincadeira. Na revisão dá para voltar ao sorteio, e ele reaparece.
+    if (desempatando && !(emRevisao && !impressa && !emCenaEmpate)) return;
     if (e.code === 'KeyR') {
       if (emRevisao) void acao('retomar');
       else if (podeConferir) void acao('revisao');
@@ -505,9 +617,9 @@ export function TelaSorteio({ slug, nome }: { slug: string; nome: string }) {
 
   const festa = festas[0];
   const vencedor = dados?.jogadores.find((j) => j.id === festa?.id) ?? null;
-  const empatados = vencedor
-    ? (dados?.premios.find((p) => p.premio === festa.premio)?.empatados ?? []).flatMap((id) => dados?.jogadores.find((j) => j.id === id)?.nome ?? [])
-    : [];
+  const nomesDe = (ids: string[] = []) => ids.flatMap((id) => dados?.jogadores.find((j) => j.id === id)?.nome ?? []);
+  const apurado = vencedor ? dados?.premios.find((p) => p.premio === festa.premio) : null;
+  const jogoDaFesta = apurado ? apurado.jogo : festa?.jogo;
 
   const limpo = ocioso && !menu && embalo !== 'botao';
   const escondido = `transition-opacity duration-500 ${limpo ? 'pointer-events-none opacity-0' : ''}`;
@@ -527,7 +639,7 @@ export function TelaSorteio({ slug, nome }: { slug: string; nome: string }) {
 
   return (
     <main
-      className={`no-vermelho flex h-dvh flex-col overflow-hidden bg-azul text-white ${limpo ? 'cursor-none' : ''}`}
+      className={`no-vermelho flex h-dvh flex-col overflow-clip bg-azul text-white ${limpo ? 'cursor-none' : ''}`}
       onPointerDown={liberarAudio}
     >
       <Abertura de="bingo" evento={nome} rotulo="Começar sorteio" aoComecar={comecarSorteio} />
@@ -564,6 +676,8 @@ export function TelaSorteio({ slug, nome }: { slug: string; nome: string }) {
               aoAbrir={setMenu}
               podeConferir={podeConferir}
               aoConferir={() => void acao('revisao')}
+              podeNovaRodada={bolas.length > 0 && fase.tipo === 'parado' && !encenando}
+              aoNovaRodada={() => setPedindoRodada(true)}
               aoAlternarAuto={() => void alternarAuto()}
               aoAcao={acao}
             />
@@ -668,17 +782,51 @@ export function TelaSorteio({ slug, nome }: { slug: string; nome: string }) {
           impressa={impressa}
           bolas={liberadas}
           total={total}
-          atrasados={atrasados.length}
+          pendentes={dados?.pendentes ?? 0}
           regras={evento.regras}
           saidos={saidos}
           aoContinuar={() => void acao('retomar')}
-          aoBingo={(premio, nomeDeQuem) => {
-            noPapel.anotar(premio, nomeDeQuem);
-            setFestas([{ premio, nome: nomeDeQuem }]);
+          aoMarcar={() => enviar(`/api/eventos/${slug}/marcar-pendentes`, 'POST', {})}
+          aoBingo={async (premio, nomes) => {
+            if (nomes.length > 1) {
+              setEmpateNoPapel({ premio, nomes });
+              return null;
+            }
+            const erro = await enviar(`/api/eventos/${slug}/premio`, 'POST', { premio, nome: nomes[0] });
+            if (erro) return erro;
+            setFestas([{ premio, nome: nomes[0] }]);
             somVitoria();
+            return null;
           }}
         />
       )}
+
+      {/* Na revisão, o empate das cartelas do celular espera: primeiro todo mundo confere. */}
+      {empate && !emCenaEmpate && !temBingoNaTela && !abertura && fase.tipo === 'parado' && (impressa || !emRevisao) && evento && (
+        <EscolhaDesempate
+          key={empate.premio}
+          premio={empate.premio}
+          brinde={evento.regras.brindes[empate.premio]}
+          nomes={empate.nomes}
+          aoEscolher={desempatar}
+          aoVoltar={impressa ? () => setEmpateNoPapel(null) : undefined}
+        />
+      )}
+      {emCenaEmpate && !temBingoNaTela && evento && (
+        <PalcoDesempate
+          key={emCenaEmpate.dados.id}
+          premio={emCenaEmpate.dados.premio}
+          brinde={evento.regras.brindes[emCenaEmpate.dados.premio]}
+          jogo={emCenaEmpate.dados.jogo}
+          nomes={emCenaEmpate.dados.participantes.map((p) => p.nome)}
+          ganhador={emCenaEmpate.dados.participantes.findIndex((p) => p.id === emCenaEmpate.dados.ganhador)}
+          semente={emCenaEmpate.dados.semente}
+          inicio={emCenaEmpate.inicio}
+          comSom={emCenaEmpate.comSom}
+          aoTerminar={acabouDesempate}
+        />
+      )}
+
 
       {temBingoNaTela && evento && (
         <FestaBingo
@@ -686,16 +834,20 @@ export function TelaSorteio({ slug, nome }: { slug: string; nome: string }) {
           premio={festa.premio}
           brinde={evento.regras.brindes[festa.premio]}
           vencedor={vencedor}
-          empatados={empatados}
+          empatados={apurado ? nomesDe(apurado.empatados) : (festa.empatados ?? [])}
+          desempate={jogoDaFesta ? COMO_GANHOU[jogoDaFesta] : undefined}
+          deFora={nomesDe(apurado?.deFora)}
           nome={festa.nome}
           bolas={liberadas}
           total={total}
           restantes={porSair}
           temOutro={maisFestas}
           aoVoltar={fecharBingo}
-          aoNovaRodada={() => void acao('nova-rodada')}
+          aoNovaRodada={() => setPedindoRodada(true)}
         />
       )}
+
+      {pedindoRodada && dados && <NovaRodada dados={dados} aoConfirmar={novaRodada} aoFechar={fecharPergunta} />}
     </main>
   );
 }

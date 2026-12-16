@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { MiniCartela } from '@/components/mini-cartela';
 import { MostrarNomes } from '@/components/nomes';
-import { NOME_PREMIO } from '@/domain/premios';
+import { disputando, NOME_PREMIO } from '@/domain/premios';
 import type { EstadoEvento } from '@/server/eventos';
 
 type Jogador = EstadoEvento['jogadores'][number];
@@ -14,10 +14,10 @@ export type Filtro = { tipo: 'todas' } | { tipo: 'atrasadas' } | { tipo: 'fechad
 const venceu = (j: Jogador) => j.acabou && j.vitorias.length > 0;
 
 function passa(j: Jogador, f: Filtro) {
-  if (f.tipo === 'atrasadas') return !j.acabou && j.semMarcar.length > 0;
+  if (f.tipo === 'atrasadas') return disputando(j) && j.semMarcar.length > 0;
   if (f.tipo === 'fechadas') return !j.presente;
   if (f.tipo === 'bingo') return j.vitorias.length > 0;
-  if (f.tipo === 'faltam') return !j.acabou && j.faltam >= f.de && j.faltam <= f.ate;
+  if (f.tipo === 'faltam') return disputando(j) && j.faltam >= f.de && j.faltam <= f.ate;
   return true;
 }
 
@@ -135,7 +135,7 @@ export function ListaCartelas(p: Props) {
                   </td>
                   <td className="px-2 py-2 text-sm font-semibold tabular-nums max-sm:hidden">
                     {j.acertos === 0 ? 'nada saiu ainda' : `${j.marcados.filter((n) => sorteados.has(n)).length} de ${j.acertos}`}
-                    {!j.acabou && j.semMarcar.length > 0 && <b className="text-vermelho-escuro"> para trás</b>}
+                    {disputando(j) && j.semMarcar.length > 0 && <b className="text-vermelho-escuro"> para trás</b>}
                   </td>
                   <td className="px-2 py-2 max-sm:hidden">
                     <span className={`inline-block rounded-[6px] p-1 ${venceu(j) ? 'bg-white' : ''}`}>
@@ -143,7 +143,8 @@ export function ListaCartelas(p: Props) {
                     </span>
                   </td>
                   <td className="rounded-r-[8px] px-3 py-2 text-right font-extrabold">
-                    {!j.acabou &&
+                    {j.fora && <span className="text-azul">{j.vitorias.length ? 'Já tem o seu' : 'Já ganhou antes'}</span>}
+                    {disputando(j) &&
                       (j.faltam === 1 ? (
                         <span className="text-vermelho-escuro">Falta o {j.numerosFaltando[0]}</span>
                       ) : (

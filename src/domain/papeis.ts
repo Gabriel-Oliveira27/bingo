@@ -14,6 +14,10 @@ export const ehPapel = (x: unknown): x is Papel => PAPEIS.some((p) => p === x);
 export const papelValido = (x: unknown): Papel => (ehPapel(x) ? x : 'jogador');
 export const podeComo = (papel: Papel, minimo: Papel) => PAPEIS.indexOf(papel) >= PAPEIS.indexOf(minimo);
 
+/** O arquivo de um evento (cartelas, marcações e diário) é de quem o criou. O administrador vê o de todos. */
+export const podeAuditar = (u: { id: number; papel: Papel }, criadoPor: number | null) =>
+  u.papel === 'admin' || (podeComo(u.papel, 'organizador') && criadoPor === u.id);
+
 /** Nome de entrada: minúsculas, números, ponto, _ ou -. O mesmo formato de scripts/acesso.mjs. */
 export const USUARIO_VALIDO = /^[a-z0-9._-]{3,32}$/;
 
