@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Bola } from '@/components/bola';
 import { Icone, type NomeIcone } from '@/components/icones';
 import { SeloNovo } from './cartao-evento';
-import type { EventoResumo } from './tela-inicio';
+import type { EventoResumo } from './tela-bingo';
 
 const BALANCO_MS = 950;
 const ABRIR_MS = 1350;

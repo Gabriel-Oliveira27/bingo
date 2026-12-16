@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { Montserrat } from 'next/font/google';
+import { NOME_SITE } from '@/domain/site';
+import { ajustesDoSite } from '@/server/site';
 import './globals.css';
 import './animacoes.css';
 import './jogos/jogos.css';
@@ -12,19 +14,23 @@ const montserrat = Montserrat({
 });
 
 export const metadata: Metadata = {
-  title: { default: 'Bingo de Natal Zenir', template: '%s • Bingo de Natal Zenir' },
-  description: 'Sorteio, acompanhamento e cartela digital do Bingo de Natal da Zenir.',
+  title: { default: NOME_SITE, template: `%s • ${NOME_SITE}` },
+  description: 'Bingo com telão e cartela no celular, e jogos para passar o tempo.',
 };
 
 export const viewport: Viewport = {
-  themeColor: '#e30613',
+  themeColor: '#312783',
   width: 'device-width',
   initialScale: 1,
 };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+// O clima do site vem do banco: nenhuma página pode ficar pronta desde a montagem, nem a de "não encontrada".
+export const dynamic = 'force-dynamic';
+
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  const { tema } = await ajustesDoSite();
   return (
-    <html lang="pt-BR" className={`${montserrat.variable} h-full antialiased`}>
+    <html lang="pt-BR" data-tema={tema} className={`${montserrat.variable} h-full antialiased`}>
       <body className="min-h-full font-sans">{children}</body>
     </html>
   );

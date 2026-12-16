@@ -1,34 +1,55 @@
-# Bingo de Natal Zenir
+# Central de Jogos
 
-O sorteio roda no telão, cada pessoa marca a própria cartela no celular (ou numa cartela impressa) e a central mostra
-quanto falta para o BINGO. Cada setor tem o seu evento, com cartelas, rodadas e placar separados. Funciona pela internet
-ou [sem internet](#sem-internet), na rede do local. Next.js 15 + Drizzle + Postgres (Neon, ou local no modo off-line).
+Um site com jogos para a turma: um bingo completo, para muita gente ao mesmo tempo, e jogos de uma pessoa só para passar
+o tempo. No bingo, o sorteio roda no telão, cada pessoa marca a própria cartela no celular (ou numa cartela impressa) e o
+acompanhamento mostra quanto falta para o BINGO. Funciona pela internet ou [sem internet](#sem-internet), na rede do
+local. Next.js 15 + Drizzle + Postgres (Neon, ou local no modo off-line).
 
 ## Acesso
 
-A operação (eventos, sorteador, central) pede login. Os jogadores não: entram pelo QR code e a cartela fica presa ao
-celular.
+A central pede login. Só quem vai jogar um bingo não precisa: entra pelo QR code e a cartela fica presa ao celular.
+
+| Papel         | O que pode                                                             |
+| ------------- | ---------------------------------------------------------------------- |
+| Jogador       | Jogar os jogos da central.                                             |
+| Organizador   | O mesmo, e criar e conduzir os bingos.                                 |
+| Administrador | Tudo, e cuidar dos usuários, do clima do site e dos jogos que aparecem. |
+
+Usuários são criados em **Administrar** (`/admin`). Cada um recebe uma senha provisória, mostrada uma vez só, e escolhe a
+própria no primeiro acesso. Ali também dá para mudar o papel, gerar outra senha, tirar dos aparelhos conectados, desligar
+o acesso e excluir. Ninguém mexe no próprio papel nem se exclui: assim sempre sobra um administrador.
+
+O primeiro administrador, ou um que perdeu a senha, sai pelo terminal:
 
 ```powershell
-npm run acesso -- sorteador             # cria (ou zera) o usuário com uma senha provisória
-npm run acesso -- sorteador --remover   # apaga o usuário
+npm run acesso -- fulano --papel admin   # cria com senha provisória; se já existe, só muda o papel
+npm run acesso -- fulano                 # cria, ou zera a senha de quem já existe
+npm run acesso -- fulano --remover       # apaga o usuário
 ```
 
-A senha provisória vai para o `.env.local` (`SENHA_PROVISORIA_<USUARIO>`) e nunca aparece no terminal. No primeiro
-login o sistema pede uma senha nova; depois disso a provisória não vale mais e a linha pode ser apagada.
+Por aqui, a senha provisória vai para o `.env.local` (`SENHA_PROVISORIA_<USUARIO>`) e nunca aparece no terminal. Depois do
+primeiro login ela não vale mais e a linha pode ser apagada.
+
+## Clima do site
+
+Em **Administrar**, o site fica no clima **Normal** ou **Natal**. No Natal, a fita do topo vira papel de presente, a
+cartela ganha o "de natal", as aberturas mostram enfeites pendurados e o BINGO toca Jingle Bells. Os jogos de uma pessoa
+só não mudam. A escolha vale para todo mundo, na próxima tela que cada um abrir.
 
 ## Telas
 
 | Caminho                     | Para quê                                                                                             |
 | --------------------------- | ---------------------------------------------------------------------------------------------------- |
 | `/entrar`                   | Login.                                                                                               |
-| `/`                         | Eventos: criar, renomear, excluir e abrir as telas de cada um.                                       |
+| `/`                         | Início: o bingo e os jogos da central. `/jogos` leva para cá.                                        |
+| `/bingo`                    | Eventos do bingo: criar, renomear, excluir e abrir as telas de cada um.                              |
 | `/eventos/:slug/configurar` | Configuração em quatro passos, com uma demonstração do globo ao vivo.                                 |
 | `/eventos/:slug/cartelas`   | QR code e link para os jogadores (tela cheia para projetar), encerrar a distribuição, remover cartela. |
 | `/eventos/:slug/sorteio`    | Telão: o globo, a bola da vez e o histórico. Mouse parado esconde o menu "⋯".                         |
 | `/eventos/:slug/central`    | Andamento, quem ganhou o quê, quanto falta para o próximo prêmio, cartelas e comandos da rodada.     |
 | `/jogar/:slug`              | O jogador põe o nome, recebe uma cartela única, vê as instruções e marca no celular.                 |
-| `/jogos`                    | Passatempos, pelo ícone no topo: `campo-minado`, `paciencia`, `casa-cheia` e `jogo-pixel`.           |
+| `/jogos/:jogo`              | Jogos de uma pessoa só: `jogo-pixel`, `campo-minado`, `paciencia` e `casa-cheia`.                    |
+| `/admin`                    | Usuários, clima do site e quais jogos aparecem.                                                      |
 
 ### Caminho de um evento
 
@@ -124,22 +145,23 @@ Na central e na lista de cartelas os nomes ficam desligados: aparece "Cartela 12
 naquele navegador e até fechar a aba. Quando sai um prêmio, o telão mostra "Prêmio Liberado!", o nome de quem ganhou e o
 que levou.
 
-### Passatempos
+### Jogos de uma pessoa só
 
-Ficam no ícone "Passatempos" do topo, com o mesmo login. Rodam inteiros no navegador, sem tocar no banco, e funcionam no modo sem
+Ficam na página inicial (o ícone "Jogos" do topo leva a ela), com o mesmo login. Rodam inteiros no navegador, sem tocar no banco, e funcionam no modo sem
 internet. A partida da paciência e a da casa cheia continuam de onde pararam; os recordes ficam guardados em cada aparelho.
+Para tirar um deles do ar, desligue em **Administrar**.
 
 No fim da partida, ganhando ou perdendo, um aviso mostra a pontuação, o recorde e o botão de jogar de novo. Na paciência, perder
 é não ter mais jogada que ajude; dali dá para repetir as mesmas cartas ou voltar para a mesa e desfazer.
 
-- **Campo minado:** enfeites de vidro escondidos na neve. A primeira casa nunca quebra. Botão direito, F ou segurar o dedo
-  põe a bandeira. No celular em pé os campos são mais estreitos e têm recorde próprio.
-- **Paciência:** compra de uma ou de três. Clicar leva a carta para o melhor lugar; também dá para arrastar. C compra, Z
-  desfaz (até um "Novo jogo" sem querer), H dá uma dica, e 1 a 7 levam a carta escolhida para a coluna.
-- **Casa cheia:** um 2048 com os produtos da loja, do ventilador até a casa pronta. Setas, WASD ou deslizar o dedo.
 - **Jogo Pixel:** de Weslle Lacerda ([original](https://github.com/WeslleeeBR/Jogo-pixel)). Resgate de helicóptero no meio
   da tempestade. O código é o dele, em `src/app/jogos/jogo-pixel/motor.js`; o que mudou para caber aqui e para jogar no
   computador está marcado com `central:`. Setas ou WASD pilotam, P pausa. O fim de jogo é a tela do próprio jogo.
+- **Campo minado:** a primeira casa nunca explode. Botão direito, F ou segurar o dedo põe a bandeira. No celular em pé os
+  campos são mais estreitos e têm recorde próprio.
+- **Paciência:** compra de uma ou de três. Clicar leva a carta para o melhor lugar; também dá para arrastar. C compra, Z
+  desfaz (até um "Novo jogo" sem querer), H dá uma dica, e 1 a 7 levam a carta escolhida para a coluna.
+- **Casa cheia:** um 2048 com as coisas de casa, do ventilador até a casa pronta. Setas, WASD ou deslizar o dedo.
 
 ## Quem decide é o servidor
 
@@ -168,8 +190,11 @@ No fim da partida, ganhando ou perdendo, um aviso mostra a pontuação, o record
 - `src/domain/`: regras puras (cartela, sorteio, prêmios, estatísticas), testadas em `src/domain/__tests__`.
 - `src/domain/premios.ts`: o que dá prêmio, quem ganhou e o que falta. Fica na coluna `padroes` do evento.
 - `src/domain/jogo.ts`: modos, limites, teclas e etapas de um evento.
-- `src/domain/jogos/`: as regras dos jogos de passar o tempo. As telas ficam em `src/app/jogos/`.
-- `src/components/titulo.tsx`: os títulos desses jogos na letra do logotipo (Rimouski). A licença gratuita só permite imagens
+- `src/domain/catalogo.ts`: os jogos de uma pessoa só. Para pôr mais um: uma linha aqui, a página em `src/app/jogos/` e a
+  capa em `src/app/capas.tsx`.
+- `src/domain/jogos/`: as regras desses jogos. As telas ficam em `src/app/jogos/`.
+- `src/domain/papeis.ts` e `site.ts`: o que cada papel pode e os ajustes do site. Quem confere é `src/server/sessao.ts`.
+- `src/components/titulo.tsx`: os títulos de três jogos na Rimouski. A licença gratuita só permite imagens
   prontas: não embuta a fonte no site nem ponha o arquivo dela no repositório.
 - `src/server/`: banco (`db/schema.ts`), sessões e senhas, limites de tentativa, eventos e jogador.
 - `src/app/api/*`: rotas finas sobre `src/server`.
@@ -192,6 +217,11 @@ npm install
 npm run db:push   # cria ou atualiza as tabelas bingo_* no banco do .env (DB / DB_POOLER)
 npm run dev       # desenvolvimento, http://localhost:3500
 ```
+
+Num banco de antes da central, o `db:push` só acrescenta (a tabela `bingo_ajustes` e as colunas `papel`, `ativo` e
+`ultimo_acesso` dos usuários); sem ele o login não funciona. Quem já tinha acesso vira organizador, então escolha também o
+primeiro administrador: `npm run acesso -- sorteador --papel admin`. A senha não muda. O clima começa no de todo dia: o Natal se liga em
+**Administrar**.
 
 **No dia da festa, use o build de produção**; o de desenvolvimento é bem mais lento. Medido com o servidor e os
 celulares simulados no mesmo computador: 120 celulares pela internet, 95% das consultas em até 0,18 s; 150 celulares no

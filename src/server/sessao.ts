@@ -3,6 +3,7 @@ import { and, eq, gt, lt } from 'drizzle-orm';
 import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { NextResponse } from 'next/server';
+import { papelValido, podeComo, type Papel } from '@/domain/papeis';
 import { db, schema } from './db';
 import { limparLimitesVencidos } from './limites';
 import { hashToken, novoToken } from './senha';
@@ -23,7 +24,11 @@ export async function abrirSessao(usuarioId: number) {
   const token = novoToken();
   const expiraEm = new Date(Date.now() + DURACAO_MS);
   await db.insert(sessoes).values({ id: hashToken(token), usuarioId, expiraEm });
-  await Promise.all([db.delete(sessoes).where(lt(sessoes.expiraEm, new Date())), limparLimitesVencidos()]);
+  await Promise.all([
+    db.update(usuarios).set({ ultimoAcesso: new Date() }).where(eq(usuarios.id, usuarioId)),
+    db.delete(sessoes).where(lt(sessoes.expiraEm, new Date())),
+    limparLimitesVencidos(),
+  ]);
   (await cookies()).set(COOKIE_SESSAO, token, {
     httpOnly: true,
     sameSite: 'lax',
@@ -45,29 +50,31 @@ export async function usuarioAtual() {
   const token = (await cookies()).get(COOKIE_SESSAO)?.value;
   if (!token) return null;
   const [linha] = await db
-    .select({ id: usuarios.id, usuario: usuarios.usuario, nome: usuarios.nome, trocarSenha: usuarios.trocarSenha })
+    .select({ id: usuarios.id, usuario: usuarios.usuario, nome: usuarios.nome, papel: usuarios.papel, trocarSenha: usuarios.trocarSenha })
     .from(sessoes)
     .innerJoin(usuarios, eq(usuarios.id, sessoes.usuarioId))
-    .where(and(eq(sessoes.id, hashToken(token)), gt(sessoes.expiraEm, new Date())))
+    .where(and(eq(sessoes.id, hashToken(token)), gt(sessoes.expiraEm, new Date()), eq(usuarios.ativo, true)))
     .limit(1);
-  return linha ?? null;
+  return linha ? { ...linha, papel: papelValido(linha.papel) } : null;
 }
 
 export type UsuarioSessao = NonNullable<Awaited<ReturnType<typeof usuarioAtual>>>;
 
-/** Para páginas: exige login e senha definitiva; senão redireciona. */
-export async function exigirUsuario() {
+/** Para páginas: exige login, senha definitiva e o papel. Quem não tem o papel volta para o início. */
+export async function exigirUsuario(minimo: Papel = 'jogador') {
   const u = await usuarioAtual();
   if (!u) redirect('/entrar');
   if (u.trocarSenha) redirect('/trocar-senha');
+  if (!podeComo(u.papel, minimo)) redirect('/');
   return u;
 }
 
 /** Para rotas de API: devolve o usuário ou uma resposta 401/403 pronta. */
-export async function usuarioDaApi(): Promise<UsuarioSessao | NextResponse> {
+export async function usuarioDaApi(minimo: Papel): Promise<UsuarioSessao | NextResponse> {
   const u = await usuarioAtual();
   if (!u) return NextResponse.json({ erro: 'Entre com seu usuário para continuar.' }, { status: 401 });
   if (u.trocarSenha) return NextResponse.json({ erro: 'Troque a senha provisória antes de continuar.' }, { status: 403 });
+  if (!podeComo(u.papel, minimo)) return NextResponse.json({ erro: 'Seu usuário não tem permissão para isso.' }, { status: 403 });
   return u;
 }
 

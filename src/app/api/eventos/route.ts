@@ -6,14 +6,14 @@ export const dynamic = 'force-dynamic';
 
 /** GET /api/eventos: lista para a tela inicial. */
 export async function GET() {
-  const u = await usuarioDaApi();
+  const u = await usuarioDaApi('organizador');
   if (u instanceof NextResponse) return u;
   return NextResponse.json(await listarEventos());
 }
 
 /** POST /api/eventos { nome }: cria um bingo de setor. */
 export async function POST(req: Request) {
-  const u = await usuarioDaApi();
+  const u = await usuarioDaApi('organizador');
   if (u instanceof NextResponse) return u;
   const corpo = (await req.json().catch(() => ({}))) as { nome?: unknown };
   const nome = typeof corpo.nome === 'string' ? corpo.nome.trim().replace(/\s+/g, ' ') : '';

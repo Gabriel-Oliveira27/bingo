@@ -7,5 +7,5 @@ export default defineConfig({
   dialect: 'postgresql',
   dbCredentials: { url: (process.env.DB || process.env.DB_POOLER)! },
   // Só as tabelas deste schema; as bingo_v1_* (primeira versão) ficam intocadas.
-  tablesFilter: ['bingo_usuarios', 'bingo_sessoes', 'bingo_limites', 'bingo_eventos', 'bingo_cartelas', 'bingo_sorteios'],
+  tablesFilter: ['bingo_usuarios', 'bingo_sessoes', 'bingo_limites', 'bingo_ajustes', 'bingo_eventos', 'bingo_cartelas', 'bingo_sorteios'],
 });

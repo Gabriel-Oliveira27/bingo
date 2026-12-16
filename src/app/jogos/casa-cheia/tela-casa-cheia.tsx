@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Produto } from '@/components/desenhos';
 import { Icone } from '@/components/icones';
-import { prepararSons, somAcabou, somDeslizar, somGanhou, somJuntar } from '@/components/sons';
+import { Telhado } from '@/components/telhado';
+import { prepararSons, somAcabou, somDeslizar, somJuntar, somVenceu } from '@/components/sons';
 import { casaValida, empurrar, LADO, maiorNivel, NIVEL_CASA, novaCasa, PRODUTOS, temJogada, type Casa, type Direcao, type Peca } from '@/domain/jogos/casa-cheia';
 import { FimDeJogo, Moldura } from '../moldura';
 import { guardar, ler, lerRecorde, tentarRecorde, useAviso } from '../partida';
@@ -81,7 +82,7 @@ export function TelaCasaCheia() {
 
     const maior = Math.max(0, ...casa.pecas.filter((p) => p.nova === 'junta').map((p) => p.nivel));
     if (ganhouAgora) {
-      somGanhou();
+      somVenceu();
       setVitoria(true);
     } else if (maior) somJuntar(maior);
     else somDeslizar();
@@ -257,22 +258,5 @@ function Vitrine({ maior }: { maior: number }) {
         </li>
       ))}
     </ol>
-  );
-}
-
-/** Telhado vermelho com neve: a casa do jogo é o próprio tabuleiro. */
-function Telhado() {
-  return (
-    <svg className="casa-telhado" viewBox="0 0 200 46" aria-hidden>
-      <path d="M146 30V5h17v32z" fill="#b0040e" />
-      <path d="M143 7.500c0-3.500 2.500-5 5-5h13c2.500 0 5 1.500 5 5s-3 4-5 2.500-4 2-6.500.5-4 1.500-6.500 0-5 .5-5-3z" fill="#fff" />
-      <path d="M2 46 100 4l98 42z" fill="#e30613" />
-      <circle cx="100" cy="30" r="7.500" fill="#f2b705" stroke="#fff" strokeWidth="2.500" />
-      <path d="M92.500 30h15M100 22.500v15" stroke="#fff" strokeWidth="2" />
-      <path
-        d="M5 46.8C8.7 51.4 17.6 47.5 16.8 41.7C19.4 44.7 26.3 41.8 25.9 37.8C29.9 43 39.6 38.9 38.6 32.3C41.4 35.7 49 32.4 48.6 28.1C52.9 33.6 63.2 29.2 62.2 22.2C65.2 25.7 73.5 22.1 73.1 17.5C77 22.4 86.6 18.3 85.8 12.1C88.6 15.4 96.2 12.2 95.7 7.8Q100 12.8 104.3 7.8C103.8 12.2 111.4 15.4 114.2 12.1C113.4 18.3 123 22.4 126.9 17.5C126.5 22.1 134.8 25.7 137.8 22.2C136.8 29.2 147.1 33.6 151.4 28.1C151 32.4 158.6 35.7 161.4 32.3C160.4 38.9 170.1 43 174.1 37.8C173.7 41.8 180.6 44.7 183.2 41.7C182.4 47.5 191.3 51.4 195 46.8C203.500 47.500 205 43 200.500 41L105 .6c-3.300-1.400-6.700-1.400-10 0L-.5 41C-5 43-3.500 47.500 5 46.8z"
-        fill="#fff"
-      />
-    </svg>
   );
 }

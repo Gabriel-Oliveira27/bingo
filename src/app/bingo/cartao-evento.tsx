@@ -3,8 +3,9 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { Icone, type NomeIcone } from '@/components/icones';
-import { NOME_ETAPA, type Etapa } from '@/domain/jogo';
-import type { EventoResumo } from './tela-inicio';
+import { COR_ETAPA } from '@/components/cor-etapa';
+import { NOME_ETAPA } from '@/domain/jogo';
+import type { EventoResumo } from './tela-bingo';
 
 type Tela = 'configurar' | 'cartelas' | 'sorteio' | 'central';
 
@@ -22,14 +23,6 @@ function proximoPasso(e: EventoResumo): Tela {
   if (e.etapa === 'distribuindo') return 'cartelas';
   return e.modo === 'impressa' ? 'sorteio' : 'cartelas';
 }
-
-const COR_ETAPA: Record<Etapa, string> = {
-  'nao-iniciado': 'bg-azul-borda',
-  distribuindo: 'bg-ouro',
-  pronto: 'bg-azul',
-  sorteando: 'bg-vermelho',
-  encerrado: 'bg-azul-borda/50',
-};
 
 /** Selo "Novo", nas cores da cartela. */
 export function SeloNovo() {

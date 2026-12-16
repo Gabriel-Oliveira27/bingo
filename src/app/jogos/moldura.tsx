@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Confete } from '@/components/enfeites';
 import { Icone } from '@/components/icones';
 import { Titulo, type NomeTitulo } from '@/components/titulo';
-import type { ChaveJogo } from './catalogo';
+import type { ChaveJogo } from '@/domain/catalogo';
 
 type Props = {
   jogo: ChaveJogo & NomeTitulo;

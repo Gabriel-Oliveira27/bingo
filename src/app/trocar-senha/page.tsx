@@ -14,13 +14,13 @@ export default async function PaginaTrocarSenha({ searchParams }: { searchParams
   const destino = destinoSeguro(volta);
 
   return (
-    <main className="no-vermelho relative grid min-h-dvh place-items-center bg-azul px-5 py-10">
+    <main className="no-vermelho relative grid min-h-dvh place-items-center bg-azul px-5 py-10 text-white">
       <div className="fita absolute inset-x-0 top-0" />
       <div className="w-full max-w-sm">
         <div className="mb-7 flex justify-center">
-          <Marca altura={58} link={false} />
+          <Marca altura={66} link={false} forma="bloco" />
         </div>
-        <div className="no-claro rounded-[24px] bg-white p-7">
+        <div className="no-claro rounded-[24px] bg-white p-7 text-tinta">
           <h1 className="text-2xl font-extrabold text-azul">{u.trocarSenha ? 'Crie sua senha' : 'Trocar senha'}</h1>
           <p className="mt-1.5 mb-5 text-sm text-tinta/80">
             {u.trocarSenha ? 'Você entrou com uma senha provisória. Escolha a sua para continuar.' : 'Digite a senha atual e a nova.'}

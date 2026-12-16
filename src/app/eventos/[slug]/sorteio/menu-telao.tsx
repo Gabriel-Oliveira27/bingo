@@ -137,9 +137,9 @@ export function MenuTelao({ evento, aberto, aoAbrir, podeConferir, aoConferir, a
                 },
                 { desligado: evento.encerrado },
               )}
-              <Link href="/" className="flex items-center gap-3 rounded-[10px] px-3 py-2.5 font-bold text-azul hover:bg-azul-claro">
-                <Icone nome="inicio" />
-                Voltar ao início
+              <Link href="/bingo" className="flex items-center gap-3 rounded-[10px] px-3 py-2.5 font-bold text-azul hover:bg-azul-claro">
+                <Icone nome="esquerda" />
+                Voltar aos eventos
               </Link>
               <div className="my-1.5 border-t-2 border-azul-claro" />
               {item('novaRodada', 'Nova rodada', () => setConfirmando('nova-rodada'), { desligado: evento.encerrado })}

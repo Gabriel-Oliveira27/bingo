@@ -25,7 +25,7 @@ export type EventoResumo = {
 
 const CINQUENTA = Array.from({ length: 50 }, (_, i) => i + 1);
 
-export function TelaInicio({ eventos }: { eventos: EventoResumo[] }) {
+export function TelaBingo({ eventos }: { eventos: EventoResumo[] }) {
   const router = useRouter();
   const [criando, setCriando] = useState(false);
   /** Evento que acabou de ser criado (o presente cai na lista). */
@@ -44,17 +44,16 @@ export function TelaInicio({ eventos }: { eventos: EventoResumo[] }) {
 
   return (
     <main className="conteudo grid overflow-x-clip items-start gap-x-12 gap-y-10 pt-8 pb-16 lg:grid-cols-[minmax(17rem,22rem)_minmax(0,1fr)]">
-      <section aria-labelledby="t-jogos">
-        <h2 id="t-jogos" className="text-xl font-extrabold text-azul">
-          Jogos disponíveis
-        </h2>
-        <div className="no-vermelho mt-4 overflow-hidden rounded-[24px] bg-azul text-white">
+      <section aria-labelledby="t-bingo">
+        <div className="no-vermelho overflow-hidden rounded-[24px] bg-azul text-white">
           {/* A capa é o próprio globo do jogo, girando. */}
           <div className="mx-auto w-[min(82%,20rem)] pt-5">
             <Globo numeros={CINQUENTA} total={50} sorteio={null} />
           </div>
           <div className="p-5 pt-2">
-            <h3 className="text-2xl font-black">Bingo 3D</h3>
+            <h1 id="t-bingo" className="text-2xl font-black">
+              Bingo 3D
+            </h1>
             <p className="mt-1 text-sm text-white/90">Globo no telão, cartelas no celular ou impressas.</p>
             {criando ? (
               <NovoEvento
@@ -76,12 +75,12 @@ export function TelaInicio({ eventos }: { eventos: EventoResumo[] }) {
       </section>
 
       <section aria-labelledby="t-eventos" className="min-w-0">
-        <h1 id="t-eventos" className="text-xl font-extrabold text-azul">
+        <h2 id="t-eventos" className="text-xl font-extrabold text-azul">
           Eventos
-        </h1>
+        </h2>
         {eventos.length === 0 ? (
           <p className="superficie mt-4 max-w-xl p-6">
-            Nenhum evento ainda. Cada setor pode ter o seu bingo, com cartelas e rodadas separadas. Crie o primeiro no Bingo 3D.
+            Nenhum evento ainda. Cada setor pode ter o seu bingo, com cartelas e rodadas separadas. Comece pelo botão Criar evento.
           </p>
         ) : (
           <>
@@ -100,7 +99,7 @@ export function TelaInicio({ eventos }: { eventos: EventoResumo[] }) {
                 ),
               )}
             </ul>
-            {abertos.length === 0 && <p className="superficie max-w-xl p-6">Todos os eventos foram encerrados. Crie um novo no Bingo 3D.</p>}
+            {abertos.length === 0 && <p className="superficie max-w-xl p-6">Todos os eventos foram encerrados. Crie um novo quando quiser.</p>}
             {encerrados.length > 0 && (
               <details className="mt-8">
                 <summary className="cursor-pointer font-bold text-azul">

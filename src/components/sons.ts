@@ -2,6 +2,7 @@
 
 import { GIRO } from './globo-fisica';
 import * as timbres from './timbres';
+import { climaDeNatal } from './tema';
 import type { Cena, Mesa } from './timbres';
 
 /**
@@ -91,6 +92,7 @@ function contexto() {
     mesa = timbres.montarMesa(new AC());
     mesa.volume.gain.value = ganhoAtual();
   }
+  mesa.natal = climaDeNatal();
   return { mesa, c: mesa.c as AudioContext };
 }
 
@@ -171,9 +173,12 @@ export const somVitoria = () => tocar(timbres.vitoria);
 export const somGanhou = () => tocar(timbres.ganhou);
 
 /* Os jogos de passar o tempo. */
-export const somNeve = (casas: number) => tocar((m, t) => timbres.neve(m, t, casas));
+/** Ganhar num deles soa igual o ano inteiro: estes jogos não entram no clima de Natal. */
+export const somVenceu = () => tocar((m, t) => timbres.ganhou({ ...m, natal: false }, t));
+export const somVenceuGrande = () => tocar((m, t) => timbres.vitoria({ ...m, natal: false }, t));
+export const somAbrirCasas = (casas: number) => tocar((m, t) => timbres.abrirCasas(m, t, casas));
 export const somBandeira = (pondo: boolean) => tocar((m, t) => timbres.bandeira(m, t, pondo));
-export const somQuebrar = () => tocar(timbres.quebrar);
+export const somExplodir = () => tocar(timbres.explodir);
 export const somCarta = (quantas = 1) => tocar((m, t) => timbres.carta(m, t, quantas));
 export const somNaBase = (valor: number) => tocar((m, t) => timbres.naBase(m, t, valor));
 export const somDeslizar = () => tocar(timbres.deslizar);

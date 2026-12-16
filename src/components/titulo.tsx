@@ -1,5 +1,5 @@
 /**
- * Títulos dos jogos na letra do logotipo da Zenir (Rimouski, da Typodermic), cada um desenhado como uma imagem só.
+ * Títulos dos jogos na Rimouski, da Typodermic, cada um desenhado como uma imagem só.
  *
  * A licença gratuita da fonte deixa usar imagens prontas, mas não deixa embutir a fonte no site nem guardar as letras
  * soltas para montar textos. Por isso aqui só há palavras inteiras, o arquivo da fonte não está no repositório, e os

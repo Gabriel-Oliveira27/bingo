@@ -10,7 +10,7 @@ export default async function PaginaCentral({ params }: { params: Promise<{ slug
   const { usuario, evento } = await carregarPaginaEvento(params);
   return (
     <>
-      <Cabecalho usuario={usuario.nome} evento={evento} atual="central" />
+      <Cabecalho usuario={usuario} evento={evento} atual="central" />
       <TelaCentral slug={evento.slug} />
     </>
   );

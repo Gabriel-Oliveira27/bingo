@@ -1,11 +1,12 @@
 @import 'tailwindcss';
 
 /*
- * Identidade: a própria cartela do PDF é o sistema visual. O azul da Zenir é o palco; o vermelho é o acento (o topo da
+ * Identidade: a cartela do bingo é o sistema visual. O azul é o palco; o vermelho é o acento (o topo da
  * cartela, a ação principal, o número que saiu). O rosa fica só nas células da cartela; superfícies neutras usam o
  * azul-claro. Montserrat Black só em números e no selo; títulos em ExtraBold.
  * Raios: 24px para faixas e palcos, 10px para células, botões e campos, pílula para bolas e chips.
- * O Natal entra como a fita listrada de presente e as bolas penduradas como enfeites.
+ * O clima de Natal (<html data-tema="natal">, ligado na administração) entra como a fita listrada de presente, o "de
+ * natal" da cartela e as peças da abertura penduradas como enfeites. `.so-natal` só aparece nele.
  */
 @theme {
   --font-sans: var(--font-montserrat), system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
@@ -76,10 +77,25 @@ body {
     padding-inline: clamp(1rem, 2.6vw, 3rem);
   }
 
-  /* Fita de presente: listras vermelhas e brancas na borda de cima das telas. */
+  /* A fita na borda de cima das telas: lisa; no Natal, listrada como a de um presente. */
   .fita {
     height: 10px;
-    background: repeating-linear-gradient(-45deg, var(--color-vermelho) 0 11px, #fff 11px 22px);
+    background: var(--fita);
+  }
+  .so-natal {
+    display: var(--so-natal);
+  }
+  /* Em variáveis, e não em seletores: na administração, a amostra de um clima vive dentro do outro. */
+  [data-tema] {
+    --fita: var(--color-vermelho);
+    --so-natal: none;
+    /* Sem o "de natal" embaixo, o título da cartela ocupa a faixa. */
+    --titulo-cartela: 21cqw;
+  }
+  [data-tema='natal'] {
+    --fita: repeating-linear-gradient(-45deg, var(--color-vermelho) 0 11px, #fff 11px 22px);
+    --so-natal: block;
+    --titulo-cartela: 17.4cqw;
   }
 
   /* Faixa vermelha: o topo da cartela, usado como bloco de destaque. */
@@ -339,7 +355,7 @@ body {
   }
   .cartela-titulo {
     font-weight: 900;
-    font-size: 17.4cqw;
+    font-size: var(--titulo-cartela);
     line-height: 0.95;
     letter-spacing: -0.01em;
   }

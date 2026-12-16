@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic';
 
 /** DELETE /api/eventos/:slug/cartelas/:id: tira uma cartela do evento. */
 export async function DELETE(_req: Request, { params }: { params: Promise<{ slug: string; id: string }> }) {
-  const u = await usuarioDaApi();
+  const u = await usuarioDaApi('organizador');
   if (u instanceof NextResponse) return u;
   const { slug, id } = await params;
   const evento = await buscarEvento(slug);

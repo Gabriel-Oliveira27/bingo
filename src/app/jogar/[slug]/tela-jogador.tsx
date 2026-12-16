@@ -344,7 +344,7 @@ export function TelaJogador({ slug }: { slug: string }) {
       <div className="no-vermelho bg-azul text-white">
         <div className="fita" />
         <header className="mx-auto flex max-w-md items-center justify-between gap-3 px-4 pt-2.5">
-          <Marca altura={22} link={false} />
+          <Marca altura={20} link={false} />
           <div className="min-w-0 text-right">
             <p className="truncate text-sm font-extrabold">{cartela.nome}</p>
             <p className="truncate text-xs text-white/80">
@@ -585,7 +585,7 @@ function Palco({ children }: { children: React.ReactNode }) {
     <main className="no-vermelho min-h-dvh bg-azul text-white">
       <div className="fita" />
       <div className="mx-auto max-w-md px-4 py-5">
-        <Marca altura={28} link={false} />
+        <Marca altura={24} link={false} />
         <SeloBingo largura="100%" className="mt-6" />
         {children}
       </div>

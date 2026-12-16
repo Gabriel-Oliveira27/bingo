@@ -10,7 +10,7 @@ export default function NaoEncontrada() {
       <div className="fita absolute inset-x-0 top-0" />
       <div className="max-w-md">
         <div className="mb-8 flex justify-center">
-          <Marca altura={48} link={false} />
+          <Marca altura={56} link={false} forma="bloco" />
         </div>
         <h1 className="text-3xl leading-tight font-extrabold">Esta página não existe</h1>
         <p className="mt-3 font-medium">

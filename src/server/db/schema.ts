@@ -14,17 +14,22 @@ import type { RegrasGravadas } from '@/domain/premios';
 
 /* ─────────────── Acessos ─────────────── */
 
-/** Quem opera o bingo (sorteador). Jogadores não têm usuário: a cartela fica presa ao aparelho por um cookie. */
+/** Quem entra na central. Para jogar bingo não precisa de usuário: a cartela fica presa ao celular por um cookie. */
 export const usuarios = pgTable('bingo_usuarios', {
   id: serial('id').primaryKey(),
   usuario: text('usuario').notNull().unique(),
   nome: text('nome').notNull(),
   /** scrypt$sal$hash (ver src/server/senha.ts). */
   senhaHash: text('senha_hash').notNull(),
+  /** O que pode fazer: 'admin', 'organizador' ou 'jogador' (ver PAPEIS em src/domain/papeis.ts). */
+  papel: text('papel').notNull().default('organizador'),
+  /** Desligado não entra, mas o nome e os eventos dele continuam. */
+  ativo: boolean('ativo').notNull().default(true),
   /** Senha provisória: o próximo acesso exige trocar. */
   trocarSenha: boolean('trocar_senha').notNull().default(true),
   criadoEm: timestamp('criado_em', { withTimezone: true }).notNull().defaultNow(),
   senhaTrocadaEm: timestamp('senha_trocada_em', { withTimezone: true }),
+  ultimoAcesso: timestamp('ultimo_acesso', { withTimezone: true }),
 });
 
 export const sessoes = pgTable('bingo_sessoes', {
@@ -42,6 +47,13 @@ export const limites = pgTable('bingo_limites', {
   chave: text('chave').primaryKey(),
   contagem: integer('contagem').notNull(),
   reiniciaEm: timestamp('reinicia_em', { withTimezone: true }).notNull(),
+});
+
+/** Ajustes do site inteiro, um por linha: 'tema' e 'desligados' (ver src/domain/site.ts). Sem a linha, vale o padrão. */
+export const ajustes = pgTable('bingo_ajustes', {
+  chave: text('chave').primaryKey(),
+  valor: jsonb('valor').notNull(),
+  mudadoEm: timestamp('mudado_em', { withTimezone: true }).notNull().defaultNow(),
 });
 
 /* ─────────────── Bingo ─────────────── */

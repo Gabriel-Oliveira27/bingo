@@ -39,6 +39,9 @@ export async function POST(req: Request) {
   const ok = await conferirSenha(senha, u?.senhaHash ?? HASH_FALSO);
   if (!u || !ok) return NextResponse.json({ erro: 'Usuário ou senha não conferem.' }, { status: 401 });
 
+  // Só quem acertou a senha fica sabendo que o acesso foi desligado.
+  if (!u.ativo) return NextResponse.json({ erro: 'Seu acesso está desligado. Fale com quem administra o site.' }, { status: 403 });
+
   await zerarTentativas(chave);
   await abrirSessao(u.id);
   return NextResponse.json({ trocarSenha: u.trocarSenha });

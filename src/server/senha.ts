@@ -1,5 +1,5 @@
 import 'server-only';
-import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, randomInt, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 
 const scryptAsync = promisify(scrypt) as (senha: string, sal: Buffer, tamanho: number) => Promise<Buffer>;
@@ -9,6 +9,14 @@ export async function gerarHashSenha(senha: string) {
   const sal = randomBytes(16);
   const hash = await scryptAsync(senha.normalize('NFKC'), sal, 64);
   return `scrypt$${sal.toString('base64url')}$${hash.toString('base64url')}`;
+}
+
+const LEGIVEIS = 'abcdefghjkmnpqrstuvwxyz23456789';
+
+/** Senha provisória fácil de ditar: três blocos de quatro, sem os que se confundem (0 e o, 1 e l). */
+export function senhaProvisoria() {
+  const bloco = () => Array.from({ length: 4 }, () => LEGIVEIS[randomInt(LEGIVEIS.length)]).join('');
+  return `${bloco()}-${bloco()}-${bloco()}7`;
 }
 
 /** Confere a senha em tempo constante. */

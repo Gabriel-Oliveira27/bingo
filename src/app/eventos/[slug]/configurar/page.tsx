@@ -13,7 +13,7 @@ export default async function PaginaConfigurar({ params }: { params: Promise<{ s
   const { config, cartelas, bolas } = await resumoParaConfigurar(evento);
   return (
     <>
-      <Cabecalho usuario={usuario.nome} evento={evento} atual="configurar" />
+      <Cabecalho usuario={usuario} evento={evento} atual="configurar" />
       <Suspense>
         <Configurador
           slug={evento.slug}

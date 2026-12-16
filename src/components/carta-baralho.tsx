@@ -1,3 +1,4 @@
+import { Simbolo } from '@/components/marca';
 import { letraDaCarta, naipeDe, valorDe, vermelha, type Carta, type Naipe } from '@/domain/jogos/paciencia';
 
 /** Os naipes numa grade de 24. A tela desenha em SVG e a chuva de cartas da vitória usa os mesmos no canvas. */
@@ -79,12 +80,11 @@ export function FrenteCarta({ carta }: { carta: Carta }) {
   );
 }
 
-/** As costas: o papel de presente vermelho com o símbolo da Zenir no meio. */
+/** As costas: o xadrez de losangos dos baralhos de sempre, com o símbolo da central no meio. */
 export function VersoCarta() {
   return (
     <span className="carta-verso">
-      {/* eslint-disable-next-line @next/next/no-img-element -- 52 cartas com a mesma imagem pequena: sem otimizador. */}
-      <img src="/brand/zenir-simbolo.png" alt="" draggable={false} />
+      <Simbolo className="carta-verso-simbolo" />
     </span>
   );
 }

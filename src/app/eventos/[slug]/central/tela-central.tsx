@@ -64,8 +64,8 @@ export function TelaCentral({ slug }: { slug: string }) {
     return (
       <main className="conteudo py-16 text-center">
         <p className="text-2xl font-extrabold text-azul">Este evento não existe mais.</p>
-        <Link href="/" className="botao botao-azul mt-6 px-6 py-3">
-          Voltar ao início
+        <Link href="/bingo" className="botao botao-azul mt-6 px-6 py-3">
+          Voltar aos eventos
         </Link>
       </main>
     );

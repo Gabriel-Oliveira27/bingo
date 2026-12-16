@@ -517,8 +517,8 @@ export function TelaSorteio({ slug, nome }: { slug: string; nome: string }) {
       <main className="no-vermelho grid min-h-dvh place-items-center bg-azul p-6 text-center text-white">
         <div>
           <p className="text-2xl font-extrabold">Este evento não existe mais.</p>
-          <Link href="/" className="botao botao-branco mt-6 px-6 py-3">
-            Voltar ao início
+          <Link href="/bingo" className="botao botao-branco mt-6 px-6 py-3">
+            Voltar aos eventos
           </Link>
         </div>
       </main>
@@ -530,7 +530,7 @@ export function TelaSorteio({ slug, nome }: { slug: string; nome: string }) {
       className={`no-vermelho flex h-dvh flex-col overflow-hidden bg-azul text-white ${limpo ? 'cursor-none' : ''}`}
       onPointerDown={liberarAudio}
     >
-      <Abertura quando="sempre" evento={nome} rotulo="Começar sorteio" aoComecar={comecarSorteio} />
+      <Abertura de="bingo" evento={nome} rotulo="Começar sorteio" aoComecar={comecarSorteio} />
       <div className="fita flex-none" />
       {semConexao && (
         <p role="status" className="bg-vermelho px-4 py-2 text-center font-bold">

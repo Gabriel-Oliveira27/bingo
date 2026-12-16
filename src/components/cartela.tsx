@@ -1,6 +1,7 @@
 'use client';
 
 import { INDICE_LIVRE, LETRAS } from '@/domain/bingo';
+import { TopoCartela } from './topo-cartela';
 
 type Props = {
   numeros: number[];
@@ -26,7 +27,7 @@ type Props = {
 const letraDaCasa = (i: number) => LETRAS[i % 5];
 
 /**
- * A cartela do Bingo de Natal, desenhada igual ao PDF: topo vermelho com "Bingo / de natal", abas azuis com as letras e
+ * A cartela, desenhada igual ao PDF: topo vermelho com "Bingo" (e "de natal", no clima de Natal), abas azuis com as letras e
  * células rosadas com os números em Montserrat Black; o centro tem o símbolo da Zenir.
  * Para leitor de tela: na versão de tocar, cada número é um botão "B 7" com estado pressionado; na de conferir, um
  * resumo em texto substitui a grade.
@@ -47,10 +48,7 @@ export function Cartela(props: Props) {
 
   return (
     <div className="cartela" data-bloqueada={bloqueada ?? false}>
-      <div className="cartela-topo" aria-hidden>
-        <div className="cartela-titulo">Bingo</div>
-        <div className="cartela-subtitulo">de natal</div>
-      </div>
+      <TopoCartela />
       {resumo && <p className="sr-only">Cartela: {resumo}.</p>}
       <div
         className="cartela-grade"
