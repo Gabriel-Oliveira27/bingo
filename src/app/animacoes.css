@@ -3,7 +3,11 @@
  * Só transform e opacidade. Quem pediu menos movimento vê tudo parado (regra no fim).
  */
 
-/* ── Abertura: bolas de bingo penduradas como enfeites de Natal ── */
+/* ── Abertura: as peças saltam para os seus lugares; no Natal, descem penduradas como enfeites ── */
+/* A página de baixo não rola enquanto a abertura está na frente. */
+html:has(.abertura) {
+  overflow: hidden;
+}
 .abertura {
   position: fixed;
   inset: 0;
@@ -28,11 +32,53 @@
   display: flex;
   flex-direction: column;
   align-items: center;
+  animation:
+    peca-saltar 0.85s cubic-bezier(0.2, 0.9, 0.3, 1) both,
+    peca-flutuar var(--periodo, 2.4s) ease-in-out infinite alternate;
+  animation-delay: var(--atraso), calc(var(--atraso) + 0.85s);
+}
+[data-tema='natal'] .enfeite {
   transform-origin: top center;
   animation:
     enfeite-descer 0.9s cubic-bezier(0.25, 1.25, 0.5, 1) both,
-    enfeite-balancar var(--periodo, 2.4s) ease-in-out 0.9s infinite alternate;
+    enfeite-balancar var(--periodo, 2.4s) ease-in-out infinite alternate;
   animation-delay: var(--atraso), calc(var(--atraso) + 0.9s);
+}
+/* Fora do Natal o fio e a tampa continuam ocupando o lugar, só não aparecem. */
+:root:not([data-tema='natal']) :is(.enfeite-fio, .enfeite-tampa) {
+  visibility: hidden;
+}
+.peca-da-abertura {
+  display: block;
+  width: var(--lado);
+  height: auto;
+}
+span.peca-da-abertura {
+  height: var(--lado);
+}
+/* De trás da marca para o lugar de cada uma, passando um pouco do ponto. */
+@keyframes peca-saltar {
+  from {
+    transform: translate(var(--de-x), 62vh) rotate(-160deg) scale(0.2);
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  72% {
+    transform: translateY(-3vh) rotate(8deg) scale(1.05);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes peca-flutuar {
+  from {
+    rotate: calc(var(--amplitude, 3deg) * -1);
+  }
+  to {
+    rotate: var(--amplitude, 3deg);
+  }
 }
 .enfeite-fio {
   width: 2px;

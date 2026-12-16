@@ -1,5 +1,5 @@
 /**
- * Regras do Bingo de Natal Zenir. A cartela segue o PDF: grade 5x5, uma faixa de números por coluna (B, I, N, G, O),
+ * Regras do bingo. A cartela segue o PDF: grade 5x5, uma faixa de números por coluna (B, I, N, G, O),
  * números de cada coluna em ordem crescente de cima para baixo e o centro livre com o símbolo da Zenir.
  * Com 50 bolas as faixas são de 10 em 10, como no PDF; com 75 são de 15 em 15; com 100, de 20 em 20.
  * TypeScript puro, sem banco.

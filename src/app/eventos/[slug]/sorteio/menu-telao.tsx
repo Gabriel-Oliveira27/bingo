@@ -13,12 +13,15 @@ type Props = {
   aoAbrir: (aberto: boolean) => void;
   podeConferir: boolean;
   aoConferir: () => void;
+  /** Só depois da primeira bola: antes dela não há rodada para terminar. */
+  podeNovaRodada: boolean;
+  aoNovaRodada: () => void;
   aoAlternarAuto: () => void;
   aoAcao: (acao: AcaoRodada) => Promise<string | null>;
 };
 
 /** Menu discreto do canto do telão: o que o operador usa de vez em quando, fora da vista do público. */
-export function MenuTelao({ evento, aberto, aoAbrir, podeConferir, aoConferir, aoAlternarAuto, aoAcao }: Props) {
+export function MenuTelao({ evento, aberto, aoAbrir, podeConferir, aoConferir, podeNovaRodada, aoNovaRodada, aoAlternarAuto, aoAcao }: Props) {
   const [confirmando, setConfirmando] = useState<AcaoRodada | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
@@ -137,12 +140,20 @@ export function MenuTelao({ evento, aberto, aoAbrir, podeConferir, aoConferir, a
                 },
                 { desligado: evento.encerrado },
               )}
-              <Link href="/" className="flex items-center gap-3 rounded-[10px] px-3 py-2.5 font-bold text-azul hover:bg-azul-claro">
-                <Icone nome="inicio" />
-                Voltar ao início
+              <Link href="/bingo" className="flex items-center gap-3 rounded-[10px] px-3 py-2.5 font-bold text-azul hover:bg-azul-claro">
+                <Icone nome="esquerda" />
+                Voltar aos eventos
               </Link>
               <div className="my-1.5 border-t-2 border-azul-claro" />
-              {item('novaRodada', 'Nova rodada', () => setConfirmando('nova-rodada'), { desligado: evento.encerrado })}
+              {item(
+                'novaRodada',
+                'Nova rodada',
+                () => {
+                  aoNovaRodada();
+                  aoAbrir(false);
+                },
+                { desligado: evento.encerrado || !podeNovaRodada },
+              )}
               {evento.encerrado
                 ? item('jogar', 'Reabrir evento', () => setConfirmando('reabrir'))
                 : item('encerrar', 'Encerrar evento', () => setConfirmando('encerrar'), { forte: true })}

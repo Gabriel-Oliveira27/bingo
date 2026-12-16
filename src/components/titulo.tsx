@@ -1,5 +1,5 @@
 /**
- * Títulos dos jogos na letra do logotipo da Zenir (Rimouski, da Typodermic), cada um desenhado como uma imagem só.
+ * Títulos dos jogos na Rimouski, da Typodermic, cada um desenhado como uma imagem só.
  *
  * A licença gratuita da fonte deixa usar imagens prontas, mas não deixa embutir a fonte no site nem guardar as letras
  * soltas para montar textos. Por isso aqui só há palavras inteiras, o arquivo da fonte não está no repositório, e os
@@ -29,6 +29,15 @@ const TITULOS = {
 } as const;
 
 export type NomeTitulo = keyof typeof TITULOS;
+
+/** "JOGO PIXEL" nas letras de 5 por 7 que o próprio jogo desenha (ver motor.js). */
+export function TituloPixel({ altura, className = '' }: { altura: string; className?: string }) {
+  return (
+    <svg viewBox="0 0 57 7" role="img" aria-label="Jogo Pixel" className={`block max-w-full ${className}`} style={{ height: altura }} fill="currentColor" shapeRendering="crispEdges">
+      <path d="M2 0h3v1h-3zM3 1h1v1h-1zM3 2h1v1h-1zM3 3h1v1h-1zM3 4h1v1h-1zM0 5h1v1h-1zM3 5h1v1h-1zM1 6h2v1h-2zM7 0h3v1h-3zM6 1h1v1h-1zM10 1h1v1h-1zM6 2h1v1h-1zM10 2h1v1h-1zM6 3h1v1h-1zM10 3h1v1h-1zM6 4h1v1h-1zM10 4h1v1h-1zM6 5h1v1h-1zM10 5h1v1h-1zM7 6h3v1h-3zM13 0h3v1h-3zM12 1h1v1h-1zM16 1h1v1h-1zM12 2h1v1h-1zM12 3h1v1h-1zM14 3h3v1h-3zM12 4h1v1h-1zM16 4h1v1h-1zM12 5h1v1h-1zM16 5h1v1h-1zM13 6h4v1h-4zM19 0h3v1h-3zM18 1h1v1h-1zM22 1h1v1h-1zM18 2h1v1h-1zM22 2h1v1h-1zM18 3h1v1h-1zM22 3h1v1h-1zM18 4h1v1h-1zM22 4h1v1h-1zM18 5h1v1h-1zM22 5h1v1h-1zM19 6h3v1h-3zM28 0h4v1h-4zM28 1h1v1h-1zM32 1h1v1h-1zM28 2h1v1h-1zM32 2h1v1h-1zM28 3h4v1h-4zM28 4h1v1h-1zM28 5h1v1h-1zM28 6h1v1h-1zM35 0h3v1h-3zM36 1h1v1h-1zM36 2h1v1h-1zM36 3h1v1h-1zM36 4h1v1h-1zM36 5h1v1h-1zM35 6h3v1h-3zM40 0h1v1h-1zM44 0h1v1h-1zM40 1h1v1h-1zM44 1h1v1h-1zM41 2h1v1h-1zM43 2h1v1h-1zM42 3h1v1h-1zM41 4h1v1h-1zM43 4h1v1h-1zM40 5h1v1h-1zM44 5h1v1h-1zM40 6h1v1h-1zM44 6h1v1h-1zM46 0h5v1h-5zM46 1h1v1h-1zM46 2h1v1h-1zM46 3h4v1h-4zM46 4h1v1h-1zM46 5h1v1h-1zM46 6h5v1h-5zM52 0h1v1h-1zM52 1h1v1h-1zM52 2h1v1h-1zM52 3h1v1h-1zM52 4h1v1h-1zM52 5h1v1h-1zM52 6h5v1h-5z" />
+    </svg>
+  );
+}
 
 /** `altura` em qualquer unidade de CSS. Todos têm a mesma escala e a mesma linha de base. */
 export function Titulo({ nome, altura, className = '' }: { nome: NomeTitulo; altura: string; className?: string }) {

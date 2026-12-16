@@ -1,9 +1,9 @@
 'use client';
 
 import { memo, useEffect, useRef, useState } from 'react';
-import { Bandeira, Enfeite, EnfeiteQuebrado } from '@/components/desenhos';
+import { Bandeira, Mina, MinaExplodida } from '@/components/desenhos';
 import { Icone } from '@/components/icones';
-import { prepararSons, somBandeira, somGanhou, somNeve, somQuebrar } from '@/components/sons';
+import { prepararSons, somAbrirCasas, somBandeira, somExplodir, somVenceu } from '@/components/sons';
 import {
   abrir,
   abrirEmVolta,
@@ -21,13 +21,14 @@ import {
 } from '@/domain/jogos/campo-minado';
 import { Escolha, FimDeJogo, Moldura } from '../moldura';
 import { guardar, ler, lerRecorde, relogio, tentarRecorde, useAviso, useCronometro } from '../partida';
+import { bordas, raioDe } from './bordas';
 
 const SEGURAR_MS = 350;
-/** Tempo de ver os enfeites aparecerem antes de o resultado cobrir o campo. */
+/** Tempo de ver as minas aparecerem antes de o resultado cobrir o campo. */
 const RESULTADO_MS = 1100;
 const OPCOES = NIVEIS.map((n) => ({ valor: n, nome: NOME_NIVEL[n] }));
 const FERRAMENTAS = [
-  { valor: 'limpar', nome: 'Limpar' },
+  { valor: 'abrir', nome: 'Abrir' },
   { valor: 'marcar', nome: 'Marcar' },
 ] as const;
 type Ferramenta = (typeof FERRAMENTAS)[number]['valor'];
@@ -42,12 +43,12 @@ const chaveRecorde = (f: Formato) => `campo-minado:${f.colunas}x${f.linhas}`;
 export function TelaCampoMinado() {
   const [nivel, setNivel] = useState<Nivel>('facil');
   const [campo, setCampo] = useState<Campo>(() => novoCampo(FORMATOS.facil.deitado));
-  const [ferramenta, setFerramenta] = useState<Ferramenta>('limpar');
+  const [ferramenta, setFerramenta] = useState<Ferramenta>('abrir');
   const [segundos, setSegundos] = useCronometro(campo.situacao === 'jogando');
   const [recorde, setRecorde] = useState<number | null>(null);
   const [bateu, setBateu] = useState(false);
   const [resultado, fecharResultado] = useAviso(acabou(campo), RESULTADO_MS);
-  /** A casa da última jogada: os enfeites aparecem em onda a partir dela, e é nela que o teclado está. */
+  /** A casa da última jogada: as minas aparecem em onda a partir dela, e é nela que o teclado está. */
   const [foco, setFoco] = useState(0);
   const grade = useRef<HTMLDivElement>(null);
   const toque = useRef<{ x: number; y: number; timer: ReturnType<typeof setTimeout>; segurou: boolean } | null>(null);
@@ -76,15 +77,15 @@ export function TelaCampoMinado() {
     const abertas = novo.casas.filter((c, i) => c === 'aberta' && campo.casas[i] !== 'aberta').length;
     setCampo(novo);
     if (novo.situacao === 'perdeu') {
-      somQuebrar();
+      somExplodir();
       navigator.vibrate?.([60, 40, 120]);
     } else if (novo.situacao === 'ganhou') {
       const novoRecorde = tentarRecorde(chaveRecorde(novo), segundos, 'menor');
       if (novoRecorde) setRecorde(segundos);
       setBateu(novoRecorde);
-      somNeve(abertas);
-      somGanhou();
-    } else if (abertas) somNeve(abertas);
+      somAbrirCasas(abertas);
+      somVenceu();
+    } else if (abertas) somAbrirCasas(abertas);
   }
 
   function marcar(i: number) {
@@ -135,13 +136,11 @@ export function TelaCampoMinado() {
   }
 
   const fim = acabou(campo);
-  const coberta = (c: number, l: number) =>
-    c >= 0 && l >= 0 && c < campo.colunas && l < campo.linhas && campo.casas[l * campo.colunas + c] !== 'aberta';
   const longe = (i: number) =>
     Math.hypot((i % campo.colunas) - (foco % campo.colunas), Math.floor(i / campo.colunas) - Math.floor(foco / campo.colunas));
   const perdeu = campo.situacao === 'perdeu';
-  const { limpas, total, achados } = progresso(campo);
-  const faltam = total - limpas;
+  const { abertas, total, achadas } = progresso(campo);
+  const faltam = total - abertas;
   const marcaRecorde = { rotulo: 'Recorde', valor: recorde === null ? '–' : relogio(recorde) };
 
   return (
@@ -149,7 +148,7 @@ export function TelaCampoMinado() {
       <Moldura
         jogo="campo-minado"
         placar={[
-          { rotulo: 'Enfeites', valor: String(faltamMarcar(campo)) },
+          { rotulo: 'Minas', valor: String(faltamMarcar(campo)) },
           { rotulo: 'Tempo', valor: relogio(segundos) },
           marcaRecorde,
         ]}
@@ -158,18 +157,18 @@ export function TelaCampoMinado() {
         rodape={
           perdeu ? (
             <p role="status" className="text-base font-bold text-white">
-              Um enfeite quebrou. {faltam === 1 ? 'Faltava 1 casa.' : `Faltavam ${faltam} casas.`}
+              Uma mina explodiu. {faltam === 1 ? 'Faltava 1 casa.' : `Faltavam ${faltam} casas.`}
             </p>
           ) : campo.situacao === 'ganhou' ? (
             <p role="status" className="text-base font-bold text-white">
-              Neve limpa em {relogio(segundos)}, com todos os enfeites inteiros.
+              Campo limpo em {relogio(segundos)}, sem explodir nenhuma mina.
             </p>
           ) : (
             <>
               <Escolha className="so-toque" rotulo="O que o toque faz" opcoes={FERRAMENTAS} valor={ferramenta} aoMudar={setFerramenta} />
               <p className="so-toque">Segure o dedo para marcar sem trocar.</p>
               <p className="so-mouse">
-                Limpe a neve sem quebrar os enfeites. O número diz quantos há em volta. Botão direito ou F marca com a bandeira; clicar num número já marcado abre o
+                Abra o campo sem tocar nas minas. O número diz quantas há em volta. Botão direito ou F marca com a bandeira; clicar num número já marcado abre o
                 resto da volta.
               </p>
             </>
@@ -180,8 +179,8 @@ export function TelaCampoMinado() {
           <div
             ref={grade}
             role="group"
-            aria-label={`Campo com ${campo.linhas} linhas e ${campo.colunas} colunas, ${campo.enfeites} enfeites escondidos`}
-            className="nevada"
+            aria-label={`Campo com ${campo.linhas} linhas e ${campo.colunas} colunas, ${campo.minas} minas escondidas`}
+            className="minado"
             data-fim={fim}
             style={{ '--colunas': campo.colunas, '--linhas': campo.linhas } as React.CSSProperties}
             onKeyDown={tecla}
@@ -219,21 +218,22 @@ export function TelaCampoMinado() {
             {campo.casas.map((casa, i) => {
               const c = i % campo.colunas;
               const l = Math.floor(i / campo.colunas);
-              const [cima, direita, baixo, esquerda] = [coberta(c, l - 1), coberta(c + 1, l), coberta(c, l + 1), coberta(c - 1, l)];
-              const temEnfeite = !!campo.comEnfeite[i];
+              const mina = !!campo.temMina[i];
               const conteudo =
-                i === campo.quebrou
-                  ? 'quebrado'
+                i === campo.explodiu
+                  ? 'explodida'
                   : casa === 'aberta'
                     ? 'numero'
                     : casa === 'bandeira'
-                      ? perdeu && !temEnfeite
+                      ? perdeu && !mina
                         ? 'engano'
                         : campo.situacao === 'ganhou'
-                          ? 'enfeite'
+                          ? 'desarmada'
                           : 'bandeira'
-                      : fim && temEnfeite
-                        ? 'enfeite'
+                      : fim && mina
+                        ? campo.situacao === 'ganhou'
+                          ? 'desarmada'
+                          : 'mina'
                         : 'nada';
               return (
                 <Casinha
@@ -243,12 +243,10 @@ export function TelaCampoMinado() {
                   coluna={c + 1}
                   conteudo={conteudo}
                   numero={casa === 'aberta' ? campo.emVolta[i] : 0}
-                  neve={casa !== 'aberta'}
-                  // A neve é um manto só: os cantos arredondam onde ela acaba e a beira de baixo mostra a espessura.
-                  cantos={`${+(!cima && !esquerda)}${+(!cima && !direita)}${+(!baixo && !direita)}${+(!baixo && !esquerda)}`}
-                  beira={!baixo}
+                  fechada={casa !== 'aberta'}
+                  {...bordas(campo, i)}
                   noTeclado={i === foco}
-                  atraso={conteudo === 'enfeite' ? Math.round(longe(i) * 45) : 0}
+                  atraso={conteudo === 'mina' || conteudo === 'desarmada' ? Math.round(longe(i) * 45) : 0}
                 />
               );
             })}
@@ -261,12 +259,12 @@ export function TelaCampoMinado() {
           numeros={
             perdeu
               ? [
-                  { rotulo: 'Neve limpa', valor: `${Math.floor((limpas / total) * 100)}%` },
-                  { rotulo: 'Casas limpas', valor: `${limpas} de ${total}` },
-                  { rotulo: 'Enfeites achados', valor: `${achados} de ${campo.enfeites}` },
+                  { rotulo: 'Campo aberto', valor: `${Math.floor((abertas / total) * 100)}%` },
+                  { rotulo: 'Casas abertas', valor: `${abertas} de ${total}` },
+                  { rotulo: 'Minas achadas', valor: `${achadas} de ${campo.minas}` },
                   { rotulo: 'Tempo', valor: relogio(segundos) },
                 ]
-              : [{ rotulo: 'Tempo', valor: relogio(segundos) }, { rotulo: 'Enfeites salvos', valor: String(campo.enfeites) }, marcaRecorde]
+              : [{ rotulo: 'Tempo', valor: relogio(segundos) }, { rotulo: 'Minas no campo', valor: String(campo.minas) }, marcaRecorde]
           }
           recorde={bateu}
           fechar="Ver o campo"
@@ -279,15 +277,15 @@ export function TelaCampoMinado() {
           }
         >
           {perdeu
-            ? `Um enfeite quebrou. ${faltam === 1 ? 'Faltava só 1 casa' : `Faltavam ${faltam} casas`} para limpar o campo ${NO_CAMPO[nivel]}.`
-            : `O campo ${NO_CAMPO[nivel]} está limpo, com todos os enfeites inteiros.`}
+            ? `Uma mina explodiu. ${faltam === 1 ? 'Faltava só 1 casa' : `Faltavam ${faltam} casas`} para limpar o campo ${NO_CAMPO[nivel]}.`
+            : `O campo ${NO_CAMPO[nivel]} está limpo, sem nenhuma explosão.`}
         </FimDeJogo>
       )}
     </>
   );
 }
 
-type Conteudo = 'nada' | 'numero' | 'bandeira' | 'enfeite' | 'quebrado' | 'engano';
+type Conteudo = 'nada' | 'numero' | 'bandeira' | 'mina' | 'desarmada' | 'explodida' | 'engano';
 
 type PropsCasinha = {
   i: number;
@@ -295,43 +293,46 @@ type PropsCasinha = {
   coluna: number;
   conteudo: Conteudo;
   numero: number;
-  neve: boolean;
+  fechada: boolean;
   cantos: string;
   beira: boolean;
+  /** O tom mais claro do xadrez. */
+  clara: boolean;
   noTeclado: boolean;
   atraso: number;
 };
 
 const ROTULO: Record<Conteudo, string> = {
-  nada: 'neve',
-  numero: 'limpa',
+  nada: 'fechada',
+  numero: 'aberta',
   bandeira: 'marcada com bandeira',
-  enfeite: 'enfeite inteiro',
-  quebrado: 'enfeite quebrado',
+  mina: 'mina',
+  desarmada: 'mina desarmada',
+  explodida: 'mina que explodiu',
   engano: 'bandeira no lugar errado',
 };
 
 /** Uma casa do campo. Só desenha de novo quando algo dela muda: no difícil são 480. */
-const Casinha = memo(function Casinha({ i, linha, coluna, conteudo, numero, neve, cantos, beira, noTeclado, atraso }: PropsCasinha) {
-  const raio = [...cantos].map((c) => (c === '1' ? 'var(--raio)' : '0')).join(' ');
-  const oque = conteudo === 'numero' && numero ? `${numero} ${numero === 1 ? 'enfeite' : 'enfeites'} em volta` : ROTULO[conteudo];
+const Casinha = memo(function Casinha({ i, linha, coluna, conteudo, numero, fechada, cantos, beira, clara, noTeclado, atraso }: PropsCasinha) {
+  const oque = conteudo === 'numero' && numero ? `${numero} ${numero === 1 ? 'mina' : 'minas'} em volta` : ROTULO[conteudo];
   return (
     <button
       type="button"
       data-i={i}
-      data-neve={neve}
-      data-beira={neve && beira}
+      data-fechada={fechada}
+      data-beira={fechada && beira}
+      data-clara={clara}
       data-conteudo={conteudo}
       data-n={numero || undefined}
       tabIndex={noTeclado ? 0 : -1}
       aria-label={`Linha ${linha}, coluna ${coluna}: ${oque}`}
       className="casinha"
-      style={{ borderRadius: neve ? raio : undefined, '--atraso': `${atraso}ms` } as React.CSSProperties}
+      style={{ borderRadius: fechada ? raioDe(cantos) : undefined, '--atraso': `${atraso}ms` } as React.CSSProperties}
     >
       {conteudo === 'numero' && numero > 0 && <span>{numero}</span>}
       {(conteudo === 'bandeira' || conteudo === 'engano') && <Bandeira className="casinha-desenho" />}
-      {conteudo === 'enfeite' && <Enfeite cor={(linha * 3 + coluna) % 4} className="casinha-desenho casinha-enfeite" />}
-      {conteudo === 'quebrado' && <EnfeiteQuebrado className="casinha-desenho casinha-quebrado" />}
+      {(conteudo === 'mina' || conteudo === 'desarmada') && <Mina apagada={conteudo === 'desarmada'} className="casinha-desenho casinha-mina" />}
+      {conteudo === 'explodida' && <MinaExplodida className="casinha-desenho casinha-explodida" />}
     </button>
   );
 });

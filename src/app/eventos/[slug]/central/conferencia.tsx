@@ -3,8 +3,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Bola } from '@/components/bola';
 import { Cartela } from '@/components/cartela';
+import { Icone } from '@/components/icones';
 import { letraDo } from '@/domain/bingo';
-import { NOME_PREMIO, nomesDosPremios } from '@/domain/premios';
+import { disputando, NOME_PREMIO, nomesDosPremios } from '@/domain/premios';
 import type { EstadoEvento } from '@/server/eventos';
 
 type Jogador = EstadoEvento['jogadores'][number];
@@ -19,13 +20,15 @@ type Props = {
   aoFechar: () => void;
   /** Remove a cartela; devolve a mensagem de erro, ou null. */
   aoRemover: () => Promise<string | null>;
+  /** Só durante a revisão: marca pela pessoa os números que já saíram. Devolve a mensagem de erro, ou null. */
+  aoMarcar?: () => Promise<string | null>;
 };
 
 /**
  * Conferência de uma cartela: o carimbo mostra o que a pessoa marcou no celular, o contorno vermelho mostra o que saiu
  * e ela não marcou, o número pequeno é a ordem da bola e a borda dourada é o que fechou o maior prêmio que ela levou.
  */
-export function Conferencia({ jogador: j, nome, bolas, total, posicao, aoFechar, aoRemover }: Props) {
+export function Conferencia({ jogador: j, nome, bolas, total, posicao, aoFechar, aoRemover, aoMarcar }: Props) {
   const ordens = useMemo(() => new Map(bolas.map((b) => [b.numero, b.ordem])), [bolas]);
   const naCartela = useMemo(() => new Set(j.numeros.filter((n) => n && ordens.has(n))), [j.numeros, ordens]);
   const marcados = useMemo(() => new Set(j.marcados.filter((n) => naCartela.has(n))), [j.marcados, naCartela]);
@@ -37,6 +40,8 @@ export function Conferencia({ jogador: j, nome, bolas, total, posicao, aoFechar,
   const decisivas = new Set(j.vitorias.map((v) => bolaDe(v.bola)?.numero));
   const [removendo, setRemovendo] = useState<'nao' | 'perguntando' | 'indo'>('nao');
   const [erro, setErro] = useState<string | null>(null);
+  const [marcando, setMarcando] = useState(false);
+  const [erroAoMarcar, setErroAoMarcar] = useState<string | null>(null);
   const fechar = useRef(aoFechar);
   fechar.current = aoFechar;
   const botaoFechar = useRef<HTMLButtonElement>(null);
@@ -57,7 +62,8 @@ export function Conferencia({ jogador: j, nome, bolas, total, posicao, aoFechar,
     const bola = bolaDe(v.bola);
     return [NOME_PREMIO[v.premio], `Fechou na ${v.bola}ª bola${bola ? `, com o ${letraDo(bola.numero, total)}-${bola.numero}` : ''}`];
   });
-  if (!j.acabou)
+  if (j.fora) fatos.push(['Próximos prêmios', 'Não disputa: cada pessoa leva um só']);
+  if (disputando(j))
     fatos.push(
       [j.vitorias.length ? 'Próximo prêmio' : 'Mais perto de', NOME_PREMIO[j.alvo]],
       ['Falta', j.faltam === 1 ? `1 número: o ${j.numerosFaltando[0]}` : `${j.faltam} números: ${j.numerosFaltando.join(', ')}`],
@@ -108,7 +114,13 @@ export function Conferencia({ jogador: j, nome, bolas, total, posicao, aoFechar,
                   maior ? 'bg-vermelho text-white' : 'bg-azul-claro text-azul'
                 }`}
               >
-                {maior ? `Ganhou prêmio${j.acabou ? '' : ', e continua jogando'}` : j.acabou ? 'Não ganhou nesta rodada' : 'Ainda jogando'}
+                {maior
+                  ? `Ganhou prêmio${disputando(j) ? ', e continua jogando' : ''}`
+                  : j.acabou
+                    ? 'Não ganhou nesta rodada'
+                    : j.fora
+                      ? 'Já ganhou em outra rodada'
+                      : 'Ainda jogando'}
               </p>
               <h2 id="titulo-conferencia" className="mt-2 text-3xl font-extrabold text-azul">
                 {nome}
@@ -127,6 +139,29 @@ export function Conferencia({ jogador: j, nome, bolas, total, posicao, aoFechar,
               </div>
             ))}
           </dl>
+
+          {aoMarcar && marcados.size < naCartela.size && (
+            <div className="mt-5 flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                disabled={marcando}
+                className="botao botao-azul px-4 py-2.5 text-sm"
+                onClick={async () => {
+                  setMarcando(true);
+                  setErroAoMarcar(await aoMarcar());
+                  setMarcando(false);
+                }}
+              >
+                <Icone nome="check" className="size-4.5" />
+                {marcando ? 'Marcando…' : `Marcar por ela ${naCartela.size - marcados.size === 1 ? 'o número que falta' : `os ${naCartela.size - marcados.size} que faltam`}`}
+              </button>
+              {erroAoMarcar && (
+                <p role="alert" className="text-sm font-semibold text-vermelho-escuro">
+                  {erroAoMarcar}
+                </p>
+              )}
+            </div>
+          )}
 
           <h3 className="mt-7 text-lg font-extrabold text-azul">O sorteio, bola a bola</h3>
           <p className="text-sm text-tinta/75">Em vermelho, os números desta cartela.</p>

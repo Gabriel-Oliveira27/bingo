@@ -9,11 +9,11 @@ export const metadata: Metadata = { title: 'Configurar jogo' };
 export const dynamic = 'force-dynamic';
 
 export default async function PaginaConfigurar({ params }: { params: Promise<{ slug: string }> }) {
-  const { usuario, evento } = await carregarPaginaEvento(params);
+  const { usuario, evento, site } = await carregarPaginaEvento(params);
   const { config, cartelas, bolas } = await resumoParaConfigurar(evento);
   return (
     <>
-      <Cabecalho usuario={usuario.nome} evento={evento} atual="configurar" />
+      <Cabecalho site={site} usuario={usuario} evento={evento} atual="configurar" />
       <Suspense>
         <Configurador
           slug={evento.slug}

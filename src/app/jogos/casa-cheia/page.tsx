@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { JOGOS } from '../catalogo';
+import { JOGOS } from '@/domain/catalogo';
 import { PaginaJogo } from '../pagina-jogo';
 import { TelaCasaCheia } from './tela-casa-cheia';
 

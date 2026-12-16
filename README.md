@@ -1,34 +1,61 @@
-# Bingo de Natal Zenir
+# Central de Jogos
 
-O sorteio roda no telão, cada pessoa marca a própria cartela no celular (ou numa cartela impressa) e a central mostra
-quanto falta para o BINGO. Cada setor tem o seu evento, com cartelas, rodadas e placar separados. Funciona pela internet
-ou [sem internet](#sem-internet), na rede do local. Next.js 15 + Drizzle + Postgres (Neon, ou local no modo off-line).
+Um site com jogos para a turma: um bingo completo, para muita gente ao mesmo tempo, e jogos de uma pessoa só para passar
+o tempo. No bingo, o sorteio roda no telão, cada pessoa marca a própria cartela no celular (ou numa cartela impressa) e o
+acompanhamento mostra quanto falta para o BINGO. Funciona pela internet ou [sem internet](#sem-internet), na rede do
+local. Next.js 15 + Drizzle + Postgres (Neon, ou local no modo off-line).
 
 ## Acesso
 
-A operação (eventos, sorteador, central) pede login. Os jogadores não: entram pelo QR code e a cartela fica presa ao
-celular.
+A central pede login. Quem vai jogar um bingo não precisa: entra pelo QR code e a cartela fica presa ao celular.
+
+| Papel         | O que pode                                                                                         |
+| ------------- | -------------------------------------------------------------------------------------------------- |
+| Convidado     | Sem usuário. Jogar só os jogos que a administração abriu. Não vê os bingos nem o arquivo.          |
+| Jogador       | Jogar todos os jogos da central.                                                                   |
+| Organizador   | O mesmo, e criar e conduzir os bingos. No [arquivo](#arquivo), só vê os eventos que criou.         |
+| Administrador | Tudo, e cuidar dos usuários, do clima do site e dos jogos que aparecem. Vê o arquivo de todo mundo. |
+
+O convidado entra por **Jogar como convidado**, na tela de login. Quais jogos ele pode jogar se escolhe em **Administrar**
+(no começo, campo minado e paciência); sem nenhum aberto, o botão some. Só um administrador transforma alguém em organizador.
+
+Usuários são criados em **Administrar** (`/admin`). Cada um recebe uma senha provisória, mostrada uma vez só, e escolhe a
+própria no primeiro acesso. Ali também dá para mudar o papel, gerar outra senha, tirar dos aparelhos conectados, desligar
+o acesso e excluir. Ninguém mexe no próprio papel nem se exclui: assim sempre sobra um administrador.
+
+O primeiro administrador, ou um que perdeu a senha, sai pelo terminal:
 
 ```powershell
-npm run acesso -- sorteador             # cria (ou zera) o usuário com uma senha provisória
-npm run acesso -- sorteador --remover   # apaga o usuário
+npm run acesso -- fulano --papel admin   # cria com senha provisória; se já existe, só muda o papel
+npm run acesso -- fulano                 # cria, ou zera a senha de quem já existe
+npm run acesso -- fulano --remover       # apaga o usuário
 ```
 
-A senha provisória vai para o `.env.local` (`SENHA_PROVISORIA_<USUARIO>`) e nunca aparece no terminal. No primeiro
-login o sistema pede uma senha nova; depois disso a provisória não vale mais e a linha pode ser apagada.
+Por aqui, a senha provisória vai para o `.env.local` (`SENHA_PROVISORIA_<USUARIO>`) e nunca aparece no terminal. Depois do
+primeiro login ela não vale mais e a linha pode ser apagada.
+
+## Clima do site
+
+Em **Administrar**, o site fica no clima **Normal** ou **Natal**. No Natal, a fita do topo vira papel de presente, a
+cartela ganha o "de natal", as aberturas mostram enfeites pendurados e o BINGO toca Jingle Bells. Os jogos de uma pessoa
+só não mudam. A escolha vale para todo mundo, na próxima tela que cada um abrir.
 
 ## Telas
 
 | Caminho                     | Para quê                                                                                             |
 | --------------------------- | ---------------------------------------------------------------------------------------------------- |
 | `/entrar`                   | Login.                                                                                               |
-| `/`                         | Eventos: criar, renomear, excluir e abrir as telas de cada um.                                       |
+| `/`                         | Início: o bingo e os jogos da central. `/jogos` leva para cá.                                        |
+| `/bingo`                    | Eventos do bingo: criar, renomear, excluir e abrir as telas de cada um.                              |
+| `/convidado`                | Os jogos abertos a quem não tem usuário.                                                             |
+| `/arquivo`                  | Os jogos guardados, rodada por rodada, com o diário e planilhas para baixar.                         |
 | `/eventos/:slug/configurar` | Configuração em quatro passos, com uma demonstração do globo ao vivo.                                 |
 | `/eventos/:slug/cartelas`   | QR code e link para os jogadores (tela cheia para projetar), encerrar a distribuição, remover cartela. |
 | `/eventos/:slug/sorteio`    | Telão: o globo, a bola da vez e o histórico. Mouse parado esconde o menu "⋯".                         |
 | `/eventos/:slug/central`    | Andamento, quem ganhou o quê, quanto falta para o próximo prêmio, cartelas e comandos da rodada.     |
 | `/jogar/:slug`              | O jogador põe o nome, recebe uma cartela única, vê as instruções e marca no celular.                 |
-| `/jogos`                    | Passatempos, pelo ícone no topo: `campo-minado`, `paciencia` e `casa-cheia`.                         |
+| `/jogos/:jogo`              | Jogos de uma pessoa só: `jogo-pixel`, `campo-minado`, `paciencia` e `casa-cheia`.                    |
+| `/admin`                    | Usuários, clima do site, quais jogos aparecem e quais são abertos a convidados.                      |
 
 ### Caminho de um evento
 
@@ -46,6 +73,7 @@ login o sistema pede uma senha nova; depois disso a provisória não vale mais e
 | Bolas               | 50 a 100. Só muda antes da primeira cartela ou bola.                                                      |
 | Prêmios             | Linha, coluna, linha + coluna, diagonais (X), Z, cartela completa. Só muda antes da 1ª bola da rodada.    |
 | O que se ganha      | Opcional, um texto por prêmio ("Fogão 4 bocas"). Dá para corrigir no meio da rodada.                      |
+| Quem já ganhou      | Pode ganhar de novo, não pode mais, ou só perde o empate. Vale na rodada ou no evento todo.               |
 | Globo               | Velocidade (calma, normal, rápida), tempo de giro (2 a 10 s), bola em destaque (0,5 a 10 s).              |
 | Narração            | Uma voz fala a letra e o número. Começa desligada.                                                        |
 | Sons                | Volume e som do giro (liga ou desliga), no menu "⋯" do telão ou no ícone do topo. Guardados no aparelho.  |
@@ -58,17 +86,14 @@ R começa e termina a revisão. Esc fecha menus e avisos.
 Segurar a tecla de sortear (ou o botão) faz o globo girar cada vez mais rápido; a bola só é sorteada ao soltar. Em uns 3 s
 ele chega à velocidade máxima; 1,5 s depois começa a soltar fumaça e, se continuar, pega fogo. Se a janela perder o foco ou algo entrar na frente enquanto a tecla está segurada, ninguém sorteia.
 
-O sorteio automático espera durante a abertura, o BINGO na tela, a revisão, a sugestão de revisão e enquanto o telão
+O sorteio automático espera durante a abertura, o BINGO na tela, o desempate, a revisão, a sugestão de revisão e enquanto o telão
 estiver escondido (outra aba na frente ou janela minimizada), e recomeça a contagem do zero quando volta. Se o sorteio falhar, ele espera alguns segundos antes de tentar de novo.
 
 ### Vários prêmios na mesma rodada
 
 Cada prêmio marcado é de uma pessoa só: a primeira que completar. O sorteio continua com as mesmas cartelas até o próximo,
-e a rodada acaba quando o último sai (o automático para sozinho). A mesma pessoa pode ganhar mais de um.
-
-Se duas ou mais completam na mesma bola, o sistema sorteia entre elas na hora. O telão diz quem ganhou e com quem empatou, e
-o celular de quem perdeu o desempate avisa. O resultado é uma conta sobre as bolas que saíram e o código da cartela
-(`apurarPremios`, em `src/domain/premios.ts`): ninguém sabe antes da bola, e todas as telas chegam ao mesmo nome.
+e a rodada acaba quando o último sai (o automático para sozinho). Se a mesma pessoa pode levar mais de um é uma
+[escolha do evento](#quem-já-ganhou); se duas ou mais completam na mesma bola, há um [desempate](#desempate).
 
 - **Linha:** qualquer uma das cinco deitadas.
 - **Coluna:** qualquer uma das cinco em pé.
@@ -99,6 +124,56 @@ celulares recebem um aviso com as mesmas informações.
 
 Quem pega a cartela com o sorteio andando só ganha com uma bola que sair depois disso.
 
+### Quem já ganhou
+
+No segundo passo da configuração, até a primeira bola da rodada:
+
+- **Pode ganhar de novo:** cada prêmio vale para todo mundo. É o padrão.
+- **Um prêmio por pessoa:** depois do primeiro prêmio, a cartela sai da disputa. Se a mesma bola fechar dois prêmios, a
+  pessoa leva o maior e o outro continua valendo para os demais.
+- **Pode, mas perde o empate:** continua disputando, mas, se empatar com quem ainda não ganhou, o prêmio fica com quem não ganhou. Se só
+  uma pessoa sobrar, ela leva sem desempate.
+
+"Já ganhou" conta só a rodada ou o evento todo. Com cartelas impressas a regra não aparece: o sistema não sabe de quem é cada
+cartela.
+
+### Desempate
+
+Duas ou mais pessoas na mesma bola: o sorteio para e o telão pergunta como desempatar (teclas 1 a 4, ou "Surpresa").
+
+- **Corrida de bolinhas:** 3, 2, 1, e elas caem por pinos e cata-ventos. Leva a que chegar embaixo primeiro.
+- **Roleta:** uma pizza com os nomes gira até parar em um.
+- **Lista de nomes:** os nomes descem depressa e vão parando até sobrar um.
+- **Pote de bolinhas:** cada nome é escrito numa bolinha, o pote chacoalha e sai uma.
+
+Quem sorteia é o servidor, com o gerador de números do sistema (`node:crypto`), e todos têm a mesma chance em qualquer
+brincadeira; ela só mostra o resultado. Um empate tem um resultado só: clicar duas vezes ou ter dois telões abertos não
+sorteia de novo. A central e os celulares só mostram quem levou depois que a brincadeira termina no telão.
+
+Com cartelas impressas, ponha os nomes de quem fechou junto em "Outra pessoa fechou na mesma bola".
+
+### Revisão
+
+Quem ficou para trás aparece no aviso e na central. Durante a revisão, "Marcar para quem falta" marca de uma vez, em todas as
+cartelas, os números que já saíram. Na central também dá para marcar uma cartela só. Não muda quem ganha: isso é sempre pelas
+bolas.
+
+### Nova rodada
+
+O telão e a central mostram o que termina (bolas, prêmios que ninguém levou, empate sem decidir) e só começam a rodada
+seguinte segurando o botão por um segundo e meio. Um clique sem querer não faz nada.
+
+### Arquivo
+
+Fica em "Arquivo", no topo e na página do bingo. Cada organizador vê os eventos que criou; o administrador, os de todo mundo.
+Tem tudo de cada rodada: bolas com a hora, prêmios, empates e como foram decididos, todas as
+cartelas com o que cada pessoa marcou, e o diário. O diário anota cada bola, marcação, desmarcação, engano, pausa, marcação
+automática, cartela entregue ou removida, revisão, prêmio, desempate e mudança de configuração, com a hora e quem fez. Dá para
+filtrar e baixar os ganhadores e o diário em planilha, ou tudo em JSON.
+
+Excluir um evento tira ele da lista e fecha o acesso dos celulares, mas os jogos continuam no Arquivo. Das rodadas jogadas antes
+de o arquivo existir, só as bolas ficaram guardadas.
+
 ### A cartela no celular
 
 Na primeira vez, antes da cartela, aparecem as instruções: como marcar e, depois, o que dá prêmio e o que se ganha. "Eu
@@ -116,7 +191,7 @@ Quem liga continua assim nas rodadas seguintes, até desligar. Ela não muda que
 
 O sistema só sorteia: não há QR code nem placar de cartelas. Quando alguém gritar, use "Gritaram BINGO" no telão: o
 sorteio para e mostra todas as bolas que saíram, para conferir no olho. Valendo, quem confere diz qual prêmio foi e, se
-quiser, o nome de quem ganhou. Os prêmios que já saíram ficam anotados no navegador do telão.
+quiser, o nome de quem ganhou. Os prêmios que já saíram ficam guardados no evento e valem para todas as telas.
 
 ### Nomes
 
@@ -124,19 +199,23 @@ Na central e na lista de cartelas os nomes ficam desligados: aparece "Cartela 12
 naquele navegador e até fechar a aba. Quando sai um prêmio, o telão mostra "Prêmio Liberado!", o nome de quem ganhou e o
 que levou.
 
-### Passatempos
+### Jogos de uma pessoa só
 
-Ficam no ícone "Passatempos" do topo, com o mesmo login. Rodam inteiros no navegador, sem tocar no banco, e funcionam no modo sem
+Ficam na página inicial (o ícone "Jogos" do topo leva a ela), com o mesmo login. Rodam inteiros no navegador, sem tocar no banco, e funcionam no modo sem
 internet. A partida da paciência e a da casa cheia continuam de onde pararam; os recordes ficam guardados em cada aparelho.
+Para tirar um deles do ar, desligue em **Administrar**.
 
 No fim da partida, ganhando ou perdendo, um aviso mostra a pontuação, o recorde e o botão de jogar de novo. Na paciência, perder
 é não ter mais jogada que ajude; dali dá para repetir as mesmas cartas ou voltar para a mesa e desfazer.
 
-- **Campo minado:** enfeites de vidro escondidos na neve. A primeira casa nunca quebra. Botão direito, F ou segurar o dedo
-  põe a bandeira. No celular em pé os campos são mais estreitos e têm recorde próprio.
+- **Jogo Pixel:** de Weslle Lacerda ([original](https://github.com/WeslleeeBR/Jogo-pixel)). Resgate de helicóptero no meio
+  da tempestade. O código é o dele, em `src/app/jogos/jogo-pixel/motor.js`; o que mudou para caber aqui e para jogar no
+  computador está marcado com `central:`. Setas ou WASD pilotam, P pausa. O fim de jogo é a tela do próprio jogo.
+- **Campo minado:** a primeira casa nunca explode. Botão direito, F ou segurar o dedo põe a bandeira. No celular em pé os
+  campos são mais estreitos e têm recorde próprio.
 - **Paciência:** compra de uma ou de três. Clicar leva a carta para o melhor lugar; também dá para arrastar. C compra, Z
   desfaz (até um "Novo jogo" sem querer), H dá uma dica, e 1 a 7 levam a carta escolhida para a coluna.
-- **Casa cheia:** um 2048 com os produtos da loja, do ventilador até a casa pronta. Setas, WASD ou deslizar o dedo.
+- **Casa cheia:** um 2048 com as coisas de casa, do ventilador até a casa pronta. Setas, WASD ou deslizar o dedo.
 
 ## Quem decide é o servidor
 
@@ -151,8 +230,10 @@ No fim da partida, ganhando ou perdendo, um aviso mostra a pontuação, o record
   desfaz uma marcação nova.
 - A cartela é presa ao celular por um cookie com token (o banco guarda só o hash). Se a resposta se perder no Wi-Fi e
   a pessoa tocar de novo em "Pegar minha cartela", ela recebe a mesma cartela (não fica cartela fantasma no placar).
-- O sorteio só grava a bola se o evento ainda estiver como foi lido (mesma rodada, sem revisão, sem bola a caminho). O
-  pedido do automático só vale com o automático ligado.
+- O sorteio só grava a bola se o evento ainda estiver como foi lido (mesma rodada, sem revisão, sem bola a caminho, sem empate
+  por decidir). O pedido do automático só vale com o automático ligado.
+- Começar outra rodada guarda a que terminou no mesmo comando: ou as duas coisas acontecem, ou nenhuma. O pedido diz que
+  rodada está terminando, então dois cliques não pulam uma.
 - Nenhum telão mostra bola sem giro: com dois abertos, o globo do outro gira também e os dois terminam juntos.
 - Login: 5 tentativas a cada 5 minutos por aparelho e usuário, e 20 por aparelho no total. Sessão de 12 horas.
 - O `server.mjs` troca o `x-forwarded-for` pelo IP real da conexão, então um cabeçalho inventado não escapa dos
@@ -165,8 +246,16 @@ No fim da partida, ganhando ou perdendo, um aviso mostra a pontuação, o record
 - `src/domain/`: regras puras (cartela, sorteio, prêmios, estatísticas), testadas em `src/domain/__tests__`.
 - `src/domain/premios.ts`: o que dá prêmio, quem ganhou e o que falta. Fica na coluna `padroes` do evento.
 - `src/domain/jogo.ts`: modos, limites, teclas e etapas de um evento.
-- `src/domain/jogos/`: as regras dos jogos de passar o tempo. As telas ficam em `src/app/jogos/`.
-- `src/components/titulo.tsx`: os títulos desses jogos na letra do logotipo (Rimouski). A licença gratuita só permite imagens
+- `src/domain/catalogo.ts`: os jogos de uma pessoa só. Para pôr mais um: uma linha aqui, a página em `src/app/jogos/` e a
+  capa em `src/app/capas.tsx`.
+- `src/domain/jogos/`: as regras desses jogos. As telas ficam em `src/app/jogos/`.
+- `src/domain/papeis.ts` e `site.ts`: o que cada papel pode e os ajustes do site. Quem confere é `src/server/sessao.ts`.
+- `src/domain/desempate.ts` e `src/components/desempate/`: o desempate. Cada brincadeira é um desenho em canvas que é só uma
+  conta sobre o tempo e a semente do servidor; por isso dois telões mostram a mesma cena.
+- `src/domain/registros.ts`: os tipos do diário e a frase de cada um. `src/server/registros.ts` grava e lê.
+- `src/server/arquivo.ts`: as rodadas guardadas (`bingo_partidas`). `src/server/rodada.ts`: encerrar, nova rodada e
+  desempate.
+- `src/components/titulo.tsx`: os títulos de três jogos na Rimouski. A licença gratuita só permite imagens
   prontas: não embuta a fonte no site nem ponha o arquivo dela no repositório.
 - `src/server/`: banco (`db/schema.ts`), sessões e senhas, limites de tentativa, eventos e jogador.
 - `src/app/api/*`: rotas finas sobre `src/server`.
@@ -189,6 +278,12 @@ npm install
 npm run db:push   # cria ou atualiza as tabelas bingo_* no banco do .env (DB / DB_POOLER)
 npm run dev       # desenvolvimento, http://localhost:3500
 ```
+
+Num banco de antes da central, o `db:push` só acrescenta: as tabelas `bingo_ajustes`, `bingo_desempates`, `bingo_partidas` e
+`bingo_registros`, e as colunas `papel`, `ativo` e `ultimo_acesso` (usuários), `excluido_em` (eventos), `rodada_tocada`
+(cartelas) e `automatico` (sorteios). Sem ele o login não funciona. Quem já tinha acesso vira organizador, então escolha também o
+primeiro administrador: `npm run acesso -- sorteador --papel admin`. A senha não muda. O clima começa no de todo dia: o Natal se liga em
+**Administrar**.
 
 **No dia da festa, use o build de produção**; o de desenvolvimento é bem mais lento. Medido com o servidor e os
 celulares simulados no mesmo computador: 120 celulares pela internet, 95% das consultas em até 0,18 s; 150 celulares no
@@ -249,4 +344,4 @@ O que saber antes:
 ## Validar
 
 `npm test`, `npm run typecheck`, `npm run lint` validam. `npm run bingo:zerar -- --apagar-tudo` apaga todos os
-eventos e cartelas (inclusive os de verdade; sem a opção, só avisa).
+eventos e cartelas, e o Arquivo junto (inclusive os de verdade; sem a opção, só avisa).

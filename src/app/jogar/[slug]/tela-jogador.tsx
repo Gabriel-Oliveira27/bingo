@@ -13,6 +13,7 @@ import { liberarAudio, somGanhou } from '@/components/sons';
 import { useConsulta } from '@/components/use-consulta';
 import { useTelaAcesa } from '@/components/use-tela-acesa';
 import { letraDo } from '@/domain/bingo';
+import { COMO_GANHOU } from '@/domain/desempate';
 import { listar, NOME_PREMIO, nomesDosPremios, type Premio } from '@/domain/premios';
 import type { EstadoJogador } from '@/server/jogador';
 import { Instrucoes } from './instrucoes';
@@ -135,11 +136,12 @@ export function TelaJogador({ slug }: { slug: string }) {
   }, [cartela, evento, slug]);
 
   // Um prêmio saiu para outra pessoa: avisa quem está jogando. O que já tinha saído quando a tela abriu fica só na lista.
+  // Um empate só conta depois que o telão mostra quem levou.
   useEffect(() => {
     if (!dados?.cartela) return;
     const { premios, cartela: minha, evento: e } = dados;
     const chave = (p: Premio) => `${e.rodada}:${p}`;
-    const saidos = premios.filter((p) => p.bola !== null).map((p) => p.premio);
+    const saidos = premios.filter((p) => p.bola !== null && !p.decidindo).map((p) => p.premio);
     const vistos = premiosVistos.current;
     premiosVistos.current = new Set([...(vistos ?? []), ...saidos.map(chave)]);
     const novos = vistos ? saidos.filter((p) => !vistos.has(chave(p)) && !minha.vitorias.includes(p)) : [];
@@ -337,6 +339,7 @@ export function TelaJogador({ slug }: { slug: string }) {
   const { regras } = evento;
   const { premios } = dados;
   const restantes = premios.filter((p) => p.bola === null).map((p) => p.premio);
+  const decidindo = premios.filter((p) => p.decidindo);
   const aindaVale = restantes.length > 0 && `Ainda ${restantes.length === 1 ? 'vale' : 'valem'} ${nomesDosPremios(restantes)}.`;
 
   return (
@@ -344,7 +347,7 @@ export function TelaJogador({ slug }: { slug: string }) {
       <div className="no-vermelho bg-azul text-white">
         <div className="fita" />
         <header className="mx-auto flex max-w-md items-center justify-between gap-3 px-4 pt-2.5">
-          <Marca altura={22} link={false} />
+          <Marca altura={20} link={false} />
           <div className="min-w-0 text-right">
             <p className="truncate text-sm font-extrabold">{cartela.nome}</p>
             <p className="truncate text-xs text-white/80">
@@ -389,16 +392,25 @@ export function TelaJogador({ slug }: { slug: string }) {
             </button>
           </p>
         )}
+        {decidindo.map(({ premio, empatei }) => (
+          <div key={premio} role="status" className="surgir rounded-[24px] bg-ouro px-4 py-3 text-tinta">
+            <p className="text-lg leading-tight font-extrabold">{empatei ? 'Empate, e você está nele!' : 'Empate!'}</p>
+            <p className="mt-0.5 text-sm font-semibold">
+              Mais de uma pessoa fechou {nomesDosPremios([premio])} na mesma bola. Olhe para o telão: {empatei ? 'é lá que sai quem leva.' : 'vai sair quem leva.'}
+            </p>
+          </div>
+        ))}
         {saiuParaOutro.length > 0 && (
           <div role="status" className="no-vermelho surgir flex items-center justify-between gap-3 rounded-[24px] bg-vermelho px-4 py-3 text-sm font-bold text-white">
             <div>
               {saiuParaOutro.map((p) => {
-                const { ganhador, empatei } = premios.find((x) => x.premio === p) ?? {};
+                const { ganhador, empatei, jaTinhaGanhado, jogo } = premios.find((x) => x.premio === p) ?? {};
                 return (
                   <p key={p}>
                     {ganhador ? `${ganhador} ganhou com` : 'Saiu'} {nomesDosPremios([p])}!
                     {regras.brindes[p] && ` Prêmio: ${regras.brindes[p]}.`}
-                    {empatei && ' Você fechou na mesma bola, mas o desempate, por sorteio, não saiu para você.'}
+                    {empatei && ` Você fechou na mesma bola, mas o desempate${jogo ? ` ${COMO_GANHOU[jogo]}` : ', por sorteio,'} não saiu para você.`}
+                    {jaTinhaGanhado && ' Você também fechou, mas já tinha ganhado um prêmio.'}
                   </p>
                 );
               })}
@@ -413,7 +425,9 @@ export function TelaJogador({ slug }: { slug: string }) {
           <div role="status" className="no-vermelho surgir rounded-[24px] bg-azul px-4 py-3 text-sm font-bold text-white">
             <p>
               Pausa para revisão.{' '}
-              {automarcacao ? 'Seus números já estão marcados.' : 'Confira se marcou todos os números que já saíram.'}
+              {automarcacao || (marcados && faltaMarcar <= 0)
+                ? 'Seus números que saíram já estão marcados.'
+                : 'Confira se marcou todos os números que já saíram.'}
             </p>
             {!automarcacao && evento.revisoes >= REVISAO_OFERECE && (
               <>
@@ -464,6 +478,12 @@ export function TelaJogador({ slug }: { slug: string }) {
               {aguardando.size === 1 ? 'Esse número acabou de sair.' : 'Esses números acabaram de sair.'} Marca sozinho
               quando for para o histórico.
             </b>
+          ) : decidindo.length > 0 ? (
+            'O sorteio espera o desempate no telão.'
+          ) : cartela.fora ? (
+            <>
+              <b className="text-azul">Você já ganhou.</b> Neste bingo, cada pessoa leva um prêmio só{regras.alcance === 'rodada' && ' por rodada'}.
+            </>
           ) : cartela.acabou ? (
             cartela.vitorias.length > 0 ? (
               <b className="text-vermelho-escuro">Prêmio liberado! Avise o sorteador.</b>
@@ -504,7 +524,7 @@ export function TelaJogador({ slug }: { slug: string }) {
               Prêmios
             </h2>
             <ul className="mt-2.5 grid gap-2.5">
-              {premios.map(({ premio, bola, ganhador }) => {
+              {premios.map(({ premio, bola, ganhador, decidindo: empatado }) => {
                 const meu = cartela.vitorias.includes(premio);
                 return (
                   <li key={premio} className="flex items-center gap-3 text-sm">
@@ -514,7 +534,7 @@ export function TelaJogador({ slug }: { slug: string }) {
                       {regras.brindes[premio] && <span className="block leading-tight break-words">{regras.brindes[premio]}</span>}
                     </span>
                     <span className={`max-w-[45%] text-right leading-tight ${meu ? 'font-extrabold text-vermelho-escuro' : 'font-semibold'}`}>
-                      {meu ? 'É seu!' : bola === null ? 'Valendo' : `Saiu para ${ganhador}`}
+                      {meu ? 'É seu!' : bola === null ? 'Valendo' : empatado ? 'Empate' : `Saiu para ${ganhador}`}
                     </span>
                   </li>
                 );
@@ -568,7 +588,7 @@ export function TelaJogador({ slug }: { slug: string }) {
               {comemorando.some((p) => regras.brindes[p]) && ` Prêmio: ${listar(comemorando.flatMap((p) => regras.brindes[p] ?? []))}.`}
             </p>
             <p className="mt-1 text-white">Seu nome já está no telão. Mostre o celular para o sorteador conferir.</p>
-            {aindaVale && <p className="mt-3 font-bold">Continue marcando. {aindaVale}</p>}
+            {aindaVale && !cartela.fora && <p className="mt-3 font-bold">Continue marcando. {aindaVale}</p>}
             <button type="button" autoFocus className="botao botao-branco mt-8 px-6 py-3">
               {cartela.acabou ? 'Ver minha cartela' : 'Voltar para a cartela'}
             </button>
@@ -585,7 +605,7 @@ function Palco({ children }: { children: React.ReactNode }) {
     <main className="no-vermelho min-h-dvh bg-azul text-white">
       <div className="fita" />
       <div className="mx-auto max-w-md px-4 py-5">
-        <Marca altura={28} link={false} />
+        <Marca altura={24} link={false} />
         <SeloBingo largura="100%" className="mt-6" />
         {children}
       </div>

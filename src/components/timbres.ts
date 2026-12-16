@@ -10,10 +10,18 @@ import { GIRO, GIRO_EMBALO } from './globo-fisica';
 
 /** Frequência (Hz), tempo para sumir (s) e volume de cada modo. */
 type Modo = [freq: number, queda: number, volume: number];
-type Timbre = 'bola' | 'copinho' | 'guizo' | 'trinco' | 'prato' | 'ar' | 'carta' | 'neve' | 'vidro';
+type Timbre = 'bola' | 'copinho' | 'guizo' | 'trinco' | 'prato' | 'ar' | 'carta' | 'placa' | 'terra';
 
 /** Os timbres são fabricados no primeiro uso: o celular, que só toca o BINGO, não paga pelo globo. */
-export type Mesa = { c: BaseAudioContext; volume: GainNode; seco: GainNode; eco: GainNode; amostras: Partial<Record<Timbre, AudioBuffer[]>> };
+export type Mesa = {
+  c: BaseAudioContext;
+  volume: GainNode;
+  seco: GainNode;
+  eco: GainNode;
+  amostras: Partial<Record<Timbre, AudioBuffer[]>>;
+  /** Clima de Natal: guizos nas festas e "Jingle Bells" no BINGO. */
+  natal: boolean;
+};
 
 const TAU = 2 * Math.PI;
 const sorteio = (de: number, ate: number) => de + Math.random() * (ate - de);
@@ -115,21 +123,22 @@ const RECEITAS = {
         somarModos(d, taxa, [[sorteio(380, 460), 0.008, 0.5], [sorteio(1500, 1900), 0.004, 0.3]], 0.016);
       }),
     ),
-  // Neve pisada: vários grãos que cedem um atrás do outro.
-  neve: (c: BaseAudioContext) =>
+  // Uma placa solta do encaixe: um "toc" seco, meio madeira, meio plástico.
+  placa: (c: BaseAudioContext) =>
     varios(5, () =>
-      fabricar(c, 0.16, (d, taxa) => {
-        for (let i = 0; i < 26; i++) somarModos(d, taxa, [[sorteio(900, 3600), 0.0025, sorteio(0.2, 1)]], Math.random() ** 1.4 * 0.11);
-        somarChiado(d, taxa, 0.12, 0.035, 0.9, 0.01);
+      fabricar(c, 0.11, (d, taxa) => {
+        const f = sorteio(610, 700);
+        somarModos(d, taxa, [[f, 0.016, 1], [f * 2.42, 0.008, 0.5], [f * 4.1, 0.004, 0.25]]);
+        somarChiado(d, taxa, 0.5, 0.0025, 0.5);
       }),
     ),
-  // Enfeite de vidro fino quebrando: o estouro e os cacos que caem depois.
-  vidro: (c: BaseAudioContext) =>
+  // Explosão: o estalo, o estrondo sem agudos e os pedaços de terra que caem depois.
+  terra: (c: BaseAudioContext) =>
     varios(3, () =>
-      fabricar(c, 0.9, (d, taxa) => {
-        somarChiado(d, taxa, 0.9, 0.006, 1);
-        somarModos(d, taxa, varios(14, (): Modo => [sorteio(2400, 9800), sorteio(0.03, 0.12), sorteio(0.1, 0.4)]));
-        for (let i = 0; i < 16; i++) somarModos(d, taxa, [[sorteio(3800, 11500), sorteio(0.012, 0.05), sorteio(0.06, 0.28)]], 0.05 + Math.random() ** 1.6 * 0.6);
+      fabricar(c, 1.1, (d, taxa) => {
+        somarChiado(d, taxa, 0.8, 0.008, 0.7);
+        somarChiado(d, taxa, 0.07, 0.24, 2.6, 0.004);
+        for (let i = 0; i < 22; i++) somarModos(d, taxa, [[sorteio(180, 950), sorteio(0.006, 0.02), sorteio(0.05, 0.22)]], 0.12 + Math.random() ** 1.5 * 0.7);
       }),
     ),
   // Ar em movimento, para o voo da bola.
@@ -172,7 +181,7 @@ export function montarMesa(c: BaseAudioContext): Mesa {
   const sala = c.createConvolver();
   sala.buffer = salao(c);
   eco.connect(sala).connect(soma);
-  return { c, volume, seco, eco, amostras: {} };
+  return { c, volume, seco, eco, amostras: {}, natal: false };
 }
 
 function amostra(m: Mesa, qual: Timbre) {
@@ -180,15 +189,16 @@ function amostra(m: Mesa, qual: Timbre) {
   return versoes[Math.floor(Math.random() * versoes.length)];
 }
 
-export type Cena = 'globo' | 'campo-minado' | 'paciencia' | 'casa-cheia';
+export type Cena = 'globo' | 'desempate' | 'campo-minado' | 'paciencia' | 'casa-cheia';
 
 /** Fabrica antes os timbres de uma cena, para o primeiro som dela não engasgar a animação. */
 export function aquecer(m: Mesa, cena: Cena) {
   const timbres: Record<Cena, Timbre[]> = {
     globo: ['bola', 'copinho', 'trinco', 'ar'],
-    'campo-minado': ['neve', 'vidro', 'trinco', 'guizo'],
-    paciencia: ['carta', 'trinco', 'guizo'],
-    'casa-cheia': ['copinho', 'trinco', 'ar', 'guizo'],
+    desempate: ['bola', 'copinho', 'trinco', 'ar', 'prato'],
+    'campo-minado': ['placa', 'terra', 'trinco'],
+    paciencia: ['carta', 'trinco'],
+    'casa-cheia': ['copinho', 'trinco', 'ar'],
   };
   for (const qual of timbres[cena]) amostra(m, qual);
 }
@@ -335,7 +345,10 @@ function sopro(m: Mesa, t: number, dura: number, de: number, ate: number, volume
   s.stop(t + dura + 0.02);
 }
 
-const guizos = (m: Mesa, t: number, volume: number) => tocar(m, t, 'guizo', { volume, tom: sorteio(0.94, 1.06), lado: sorteio(-0.4, 0.4), eco: 0.2 });
+/** Guizos só soam no clima de Natal. */
+const guizos = (m: Mesa, t: number, volume: number) => {
+  if (m.natal) tocar(m, t, 'guizo', { volume, tom: sorteio(0.94, 1.06), lado: sorteio(-0.4, 0.4), eco: 0.2 });
+};
 
 /* ─────────────── O globo ─────────────── */
 
@@ -441,29 +454,60 @@ export function pouso(m: Mesa, t: number) {
 
 /* ─────────────── Músicas ─────────────── */
 
-/** BINGO no telão: "Jingle Bells" (1857, domínio público) com metais, sinos, guizos e tímpano. */
+/** Nota, quantos tempos dura e o acorde embaixo dela. Cada uma fecha 12 tempos, e depois vem o acorde final. */
+type Melodia = { notas: [nota: string, dura: number, acorde: string[]][]; baixos: string[] };
+
+/** "Jingle Bells" (1857, domínio público), para o clima de Natal. */
+const JINGLE_BELLS: Melodia = {
+  notas: [
+    ['E5', 1, ['C5', 'G4']],
+    ['E5', 1, ['C5', 'G4']],
+    ['E5', 2, ['C5', 'G4']],
+    ['E5', 1, ['C5', 'G4']],
+    ['E5', 1, ['C5', 'G4']],
+    ['E5', 2, ['C5', 'G4']],
+    ['E5', 1, ['C5', 'G4']],
+    ['G5', 1, ['D5', 'B4']],
+    ['C5', 1.5, ['A4', 'E4']],
+    ['D5', 0.5, ['B4', 'G4']],
+  ],
+  baixos: ['C3', 'G2', 'C3', 'G2', 'C3', 'A2'],
+};
+
+/** Fanfarra do resto do ano: sobe o acorde, passa pelo fá e chega de novo no dó. */
+const FANFARRA: Melodia = {
+  notas: [
+    ['G4', 0.5, ['E4', 'C4']],
+    ['G4', 0.5, ['E4', 'C4']],
+    ['C5', 1, ['G4', 'E4']],
+    ['E5', 2, ['C5', 'G4']],
+    ['A4', 0.5, ['F4', 'C4']],
+    ['A4', 0.5, ['F4', 'C4']],
+    ['C5', 1, ['A4', 'F4']],
+    ['F5', 2, ['C5', 'A4']],
+    ['D5', 1, ['B4', 'G4']],
+    ['E5', 1, ['C5', 'G4']],
+    ['F5', 1, ['D5', 'B4']],
+    ['G5', 1, ['D5', 'B4']],
+  ],
+  baixos: ['C3', 'C3', 'F2', 'F2', 'G2', 'G2'],
+};
+
+/** Uma oitava acima: "E5" vira "E6". */
+const oitava = (nota: string) => nota.slice(0, -1) + (Number(nota.at(-1)) + 1);
+
+/** BINGO no telão: metais, sinos e tímpano. A música é a do clima do site. */
 export function vitoria(m: Mesa, t: number) {
   const tempo = 0.2;
   const em = (n: number) => t + n * tempo;
-  const melodia: [string, number, string[]][] = [
-    ['E', 1, ['C5', 'G4']],
-    ['E', 1, ['C5', 'G4']],
-    ['E', 2, ['C5', 'G4']],
-    ['E', 1, ['C5', 'G4']],
-    ['E', 1, ['C5', 'G4']],
-    ['E', 2, ['C5', 'G4']],
-    ['E', 1, ['C5', 'G4']],
-    ['G', 1, ['D5', 'B4']],
-    ['C', 1.5, ['A4', 'E4']],
-    ['D', 0.5, ['B4', 'G4']],
-  ];
+  const { notas, baixos } = m.natal ? JINGLE_BELLS : FANFARRA;
   let n = 0;
-  for (const [nota, dura, acorde] of melodia) {
-    metais(m, em(n), [`${nota}5`, ...acorde], dura * tempo * 0.92, 0.34);
-    sino(m, em(n), `${nota}6`, 0.15, 0.7, 0.25);
+  for (const [nota, dura, acorde] of notas) {
+    metais(m, em(n), [nota, ...acorde], dura * tempo * 0.92, 0.34);
+    sino(m, em(n), oitava(nota), 0.15, 0.7, 0.25);
     n += dura;
   }
-  ['C3', 'G2', 'C3', 'G2', 'C3', 'A2'].forEach((b, i) => baixo(m, em(i * 2), b, 0.36, 0.34));
+  baixos.forEach((b, i) => baixo(m, em(i * 2), b, 0.36, 0.34));
   for (let i = 0; i < 12; i += 0.5) guizos(m, em(i), i % 1 ? 0.06 : 0.14);
   grave(m, t, 120, 88, 0.6, 0.6);
   tocar(m, t, 'prato', { volume: 0.12, eco: 0.2 });
@@ -484,24 +528,73 @@ export function ganhou(m: Mesa, t: number) {
   [0, 0.17, 0.34, 0.55].forEach((d) => guizos(m, t + d, 0.12));
 }
 
-/* ─────────────── Os jogos de passar o tempo ─────────────── */
+/* ─────────────── O desempate ─────────────── */
 
-/** Campo minado: a neve sai. Quanto mais casas abrem de uma vez, mais comprido. */
-export function neve(m: Mesa, t: number, casas: number) {
-  const vezes = Math.min(7, 1 + Math.floor(Math.sqrt(casas) / 1.6));
-  for (let i = 0; i < vezes; i++) tocar(m, t + i * 0.045, 'neve', { volume: 0.34 * 0.86 ** i, tom: sorteio(0.85, 1.15), lado: sorteio(-0.3, 0.3), eco: 0.06 });
+/** 3, 2, 1: a mesma nota, mais forte a cada número. `forca` de 0 a 1. */
+export function contagem(m: Mesa, t: number, forca: number) {
+  sino(m, t, 'G5', 0.24 * forca, 0.5);
+  grave(m, t, 110, 70, 0.3, 0.5 * forca);
 }
 
-/** Campo minado: a bandeira finca na neve, ou sai dela. */
+/** Já: a nota de cima e o prato. */
+export function largada(m: Mesa, t: number) {
+  sino(m, t, 'G6', 0.3, 1.1);
+  tocar(m, t, 'trinco', { volume: 0.3 });
+  tocar(m, t, 'prato', { volume: 0.2, eco: 0.2 });
+}
+
+/** Uma bolinha bate em algo. */
+export function toque(m: Mesa, t: number, forca: number) {
+  tocar(m, t, 'bola', { volume: 0.08 + 0.42 * forca, tom: sorteio(0.85, 1.2), lado: sorteio(-0.35, 0.35), eco: 0.1 });
+}
+
+/** A roleta passa por um pino, a lista passa por um nome. */
+export function tique(m: Mesa, t: number, forca: number) {
+  tocar(m, t, 'trinco', { volume: 0.34 * forca, tom: sorteio(0.97, 1.03), eco: 0.1 });
+  tocar(m, t, 'copinho', { volume: 0.16 * forca, tom: 2, eco: 0.05 });
+}
+
+/** Rufo de tambor que cresce até a largada. */
+export function rufo(m: Mesa, t: number, forca: number) {
+  const dura = 2.65;
+  for (let d = 0; d < dura; d += 0.065) grave(m, t + d, 98 + (d * 20) % 9, 84, 0.12, forca * (0.05 + 0.3 * (d / dura) ** 2));
+}
+
+/** Ar passando: a roleta arranca, a bolinha sobe do pote. */
+export function vento(m: Mesa, t: number, forca: number) {
+  sopro(m, t, 0.25 + 0.45 * forca, 300, 1400, 0.22 * forca);
+}
+
+/** Já dá para ver quem levou: o acorde que abre a festa, antes da música do prêmio. */
+export function decidiu(m: Mesa, t: number) {
+  ['C5', 'E5', 'G5', 'C6'].forEach((s, i) => sino(m, t + i * 0.07, s, 0.22, 1.2, (i - 1.5) * 0.2));
+  metais(m, t + 0.28, ['C4', 'E4', 'G4', 'C5'], 0.7, 0.3);
+  grave(m, t + 0.28, 130, 70, 0.7, 0.6);
+}
+
+/* ─────────────── Os jogos de passar o tempo ─────────────── */
+
+/** Campo minado: as casas abrem. Quanto mais de uma vez, mais comprido, e subindo. */
+export function abrirCasas(m: Mesa, t: number, casas: number) {
+  const vezes = Math.min(8, 1 + Math.floor(Math.sqrt(casas) / 1.4));
+  for (let i = 0; i < vezes; i++) tocar(m, t + i * 0.038, 'placa', { volume: 0.3 * 0.88 ** i, tom: 0.95 + i * 0.07 + sorteio(-0.03, 0.03), lado: sorteio(-0.3, 0.3), eco: 0.08 });
+}
+
+/** Campo minado: a bandeira finca na casa, ou sai dela. */
 export function bandeira(m: Mesa, t: number, pondo: boolean) {
-  tocar(m, t, 'neve', { volume: 0.2, tom: pondo ? 0.8 : 1.3, eco: 0.05 });
+  tocar(m, t, 'placa', { volume: 0.22, tom: pondo ? 0.75 : 1.2, eco: 0.05 });
   tocar(m, t + 0.02, 'trinco', { volume: 0.12, tom: pondo ? 0.9 : 1.2, eco: 0.1 });
 }
 
-/** Campo minado: um enfeite quebra, e os outros vão atrás. */
-export function quebrar(m: Mesa, t: number) {
-  tocar(m, t, 'vidro', { volume: 0.5, eco: 0.3 });
-  for (let i = 0; i < 5; i++) tocar(m, t + 0.28 + i * 0.13, 'vidro', { volume: 0.17 * 0.85 ** i, tom: sorteio(1.05, 1.4), lado: sorteio(-0.6, 0.6), eco: 0.35 });
+/** Campo minado: uma mina explode, e as outras vão atrás, mais longe. */
+export function explodir(m: Mesa, t: number) {
+  grave(m, t, 120, 38, 0.7, 0.6);
+  tocar(m, t, 'terra', { volume: 0.5, eco: 0.25 });
+  for (let i = 0; i < 4; i++) {
+    const quando = t + 0.3 + i * 0.17;
+    tocar(m, quando, 'terra', { volume: 0.18 * 0.82 ** i, tom: sorteio(1.1, 1.5), lado: sorteio(-0.6, 0.6), eco: 0.35 });
+    grave(m, quando, 110, 45, 0.3, 0.16 * 0.82 ** i);
+  }
 }
 
 /** Paciência: uma carta pousa. Comprar três soa como três. */

@@ -3,7 +3,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { FrenteCarta, SimboloNaipe, VersoCarta } from '@/components/carta-baralho';
 import { Icone } from '@/components/icones';
-import { prepararSons, somCarta, somNaBase, somVitoria } from '@/components/sons';
+import { prepararSons, somCarta, somNaBase, somVenceuGrande } from '@/components/sons';
 import {
   comprar,
   darCartas,
@@ -187,7 +187,7 @@ export function TelaPaciencia() {
         if (bateu) setRecorde(tempo.current);
         setTerminando(false);
         setVitoria({ recorde: bateu, painel: semMovimento() });
-        setTimeout(somVitoria, MOVER_MS);
+        setTimeout(somVenceuGrande, MOVER_MS);
       } else if (subiu >= 0) somNaBase(nova.bases[subiu].length);
       else somCarta(Math.max(1, Math.min(3, nova.descarte.length - mesa.descarte.length)));
       return true;

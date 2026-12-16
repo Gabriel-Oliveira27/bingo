@@ -3,8 +3,9 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { Icone, type NomeIcone } from '@/components/icones';
-import { NOME_ETAPA, type Etapa } from '@/domain/jogo';
-import type { EventoResumo } from './tela-inicio';
+import { COR_ETAPA } from '@/components/cor-etapa';
+import { NOME_ETAPA } from '@/domain/jogo';
+import type { EventoResumo } from './tela-bingo';
 
 type Tela = 'configurar' | 'cartelas' | 'sorteio' | 'central';
 
@@ -22,14 +23,6 @@ function proximoPasso(e: EventoResumo): Tela {
   if (e.etapa === 'distribuindo') return 'cartelas';
   return e.modo === 'impressa' ? 'sorteio' : 'cartelas';
 }
-
-const COR_ETAPA: Record<Etapa, string> = {
-  'nao-iniciado': 'bg-azul-borda',
-  distribuindo: 'bg-ouro',
-  pronto: 'bg-azul',
-  sorteando: 'bg-vermelho',
-  encerrado: 'bg-azul-borda/50',
-};
 
 /** Selo "Novo", nas cores da cartela. */
 export function SeloNovo() {
@@ -157,17 +150,16 @@ export function CartaoEvento({ evento: e, recem = false, aoMudar }: Props) {
 
       {modo === 'excluir' ? (
         <div role="alert" className="mt-4 rounded-[14px] bg-rosa p-4">
-          <p className="font-extrabold text-vermelho-escuro">Excluir “{e.nome}” de vez?</p>
+          <p className="font-extrabold text-vermelho-escuro">Excluir “{e.nome}”?</p>
           <p className="mt-1 text-sm">
-            {e.cartelas > 0
-              ? `${e.cartelas === 1 ? 'A cartela entregue' : `As ${e.cartelas} cartelas entregues`} e o histórico de bolas somem junto. `
-              : 'O histórico de bolas some junto. '}
-            Não dá para desfazer.
+            O evento sai desta lista e não volta mais.{' '}
+            {e.cartelas > 0 && `${e.cartelas === 1 ? 'A cartela entregue para' : `As ${e.cartelas} cartelas entregues param`} de funcionar no celular. `}
+            O que já foi jogado continua guardado no Arquivo.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" className="botao botao-vermelho px-4 py-2 text-sm" disabled={enviando} onClick={() => enviar('DELETE')}>
               <Icone nome="lixeira" className="size-4" />
-              {enviando ? 'Excluindo…' : 'Excluir de vez'}
+              {enviando ? 'Excluindo…' : 'Excluir evento'}
             </button>
             <button type="button" autoFocus className="botao bg-white px-4 py-2 text-sm text-azul" onClick={() => trocar('nada')}>
               Cancelar

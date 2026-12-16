@@ -1,4 +1,5 @@
 import {
+  bigserial,
   boolean,
   index,
   integer,
@@ -10,21 +11,28 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
-import type { RegrasGravadas } from '@/domain/premios';
+import type { Participante } from '@/domain/desempate';
+import type { Partida } from '@/domain/partida';
+import type { Premio, RegrasGravadas } from '@/domain/premios';
 
 /* ─────────────── Acessos ─────────────── */
 
-/** Quem opera o bingo (sorteador). Jogadores não têm usuário: a cartela fica presa ao aparelho por um cookie. */
+/** Quem entra na central. Para jogar bingo não precisa de usuário: a cartela fica presa ao celular por um cookie. */
 export const usuarios = pgTable('bingo_usuarios', {
   id: serial('id').primaryKey(),
   usuario: text('usuario').notNull().unique(),
   nome: text('nome').notNull(),
   /** scrypt$sal$hash (ver src/server/senha.ts). */
   senhaHash: text('senha_hash').notNull(),
+  /** O que pode fazer: 'admin', 'organizador' ou 'jogador' (ver PAPEIS em src/domain/papeis.ts). */
+  papel: text('papel').notNull().default('organizador'),
+  /** Desligado não entra, mas o nome e os eventos dele continuam. */
+  ativo: boolean('ativo').notNull().default(true),
   /** Senha provisória: o próximo acesso exige trocar. */
   trocarSenha: boolean('trocar_senha').notNull().default(true),
   criadoEm: timestamp('criado_em', { withTimezone: true }).notNull().defaultNow(),
   senhaTrocadaEm: timestamp('senha_trocada_em', { withTimezone: true }),
+  ultimoAcesso: timestamp('ultimo_acesso', { withTimezone: true }),
 });
 
 export const sessoes = pgTable('bingo_sessoes', {
@@ -42,6 +50,13 @@ export const limites = pgTable('bingo_limites', {
   chave: text('chave').primaryKey(),
   contagem: integer('contagem').notNull(),
   reiniciaEm: timestamp('reinicia_em', { withTimezone: true }).notNull(),
+});
+
+/** Ajustes do site inteiro, um por linha: 'tema' e 'desligados' (ver src/domain/site.ts). Sem a linha, vale o padrão. */
+export const ajustes = pgTable('bingo_ajustes', {
+  chave: text('chave').primaryKey(),
+  valor: jsonb('valor').notNull(),
+  mudadoEm: timestamp('mudado_em', { withTimezone: true }).notNull().defaultNow(),
 });
 
 /* ─────────────── Bingo ─────────────── */
@@ -86,6 +101,8 @@ export const eventos = pgTable('bingo_eventos', {
   criadoEm: timestamp('criado_em', { withTimezone: true }).notNull().defaultNow(),
   /** Primeira vez que alguém abriu uma tela do evento. Enquanto nulo, ele aparece como "Novo". */
   acessadoEm: timestamp('acessado_em', { withTimezone: true }),
+  /** Excluído: some das telas e dos celulares, mas os jogos continuam no arquivo. */
+  excluidoEm: timestamp('excluido_em', { withTimezone: true }),
 });
 
 export const cartelas = pgTable(
@@ -105,6 +122,8 @@ export const cartelas = pgTable(
     rodadaMarcada: integer('rodada_marcada').notNull().default(1),
     /** Ligada pela pessoa: todo número dela que sai conta como marcado, e `marcados` fica de lado (ver marcacoesDa). */
     automarcacao: boolean('automarcacao').notNull().default(false),
+    /** Última rodada em que a própria pessoa mexeu nas marcações. O que o sorteador marca por ela não conta. */
+    rodadaTocada: integer('rodada_tocada').notNull().default(0),
     /** Sobe a cada marcação: o celular descarta respostas mais velhas do que a última que já aplicou. */
     marcacoesVersao: integer('marcacoes_versao').notNull().default(0),
     /** Identificador aleatório do pedido, gerado no aparelho: repetir o pedido devolve a mesma cartela. */
@@ -136,10 +155,93 @@ export const sorteios = pgTable(
     criadoEm: timestamp('criado_em', { withTimezone: true }).notNull().defaultNow(),
     /** Quando a bola vai para o histórico e passa a valer para os jogadores (giro + tempo até o histórico). */
     liberadaEm: timestamp('liberada_em', { withTimezone: true }).notNull(),
+    /**
+     * Se foi o sorteio automático, e não uma pessoa. Nulo nas bolas de antes do desempate no telão: nelas, o empate
+     * continua decidido pela conta antiga (ver `antigas` em src/domain/premios.ts).
+     */
+    automatico: boolean('automatico'),
   },
   (t) => [
     uniqueIndex('bingo_sorteios_evento_numero').on(t.eventoId, t.rodada, t.numero),
     uniqueIndex('bingo_sorteios_evento_ordem').on(t.eventoId, t.rodada, t.ordem),
+  ],
+);
+
+/** Cada empate decidido no telão. */
+export const desempates = pgTable(
+  'bingo_desempates',
+  {
+    id: serial('id').primaryKey(),
+    eventoId: integer('evento_id')
+      .notNull()
+      .references(() => eventos.id, { onDelete: 'cascade' }),
+    rodada: integer('rodada').notNull(),
+    premio: text('premio').$type<Premio>().notNull(),
+    /** Ordem da bola em que empataram. */
+    bola: integer('bola').notNull(),
+    /** Quem disputou, numa chave só: o mesmo empate não é sorteado duas vezes. */
+    grupo: text('grupo').notNull(),
+    /** As cartelas que empataram. Com cartelas impressas, os nomes digitados na conferência, com ids 1, 2, 3… */
+    participantes: jsonb('participantes').$type<Participante[]>().notNull(),
+    ganhador: text('ganhador').notNull(),
+    /** A brincadeira escolhida (ver JOGOS em src/domain/desempate.ts) e a semente da animação dela. */
+    jogo: text('jogo').notNull(),
+    semente: integer('semente').notNull(),
+    criadoEm: timestamp('criado_em', { withTimezone: true }).notNull().defaultNow(),
+    /** Quando o telão já mostrou quem levou. Antes disso, os celulares e a central não ficam sabendo. */
+    reveladoEm: timestamp('revelado_em', { withTimezone: true }).notNull(),
+  },
+  (t) => [uniqueIndex('bingo_desempates_empate').on(t.eventoId, t.rodada, t.premio, t.bola, t.grupo)],
+);
+
+/* ─────────────── Arquivo ─────────────── */
+
+/** A rodada inteira, como terminou: regras, bolas, cartelas com as marcações e quem ganhou. Gravada ao começar outra. */
+export const partidas = pgTable(
+  'bingo_partidas',
+  {
+    id: serial('id').primaryKey(),
+    eventoId: integer('evento_id')
+      .notNull()
+      .references(() => eventos.id, { onDelete: 'cascade' }),
+    rodada: integer('rodada').notNull(),
+    /** Ids das cartelas que ganharam: quem já ganhou no evento, para as regras da rodada seguinte. */
+    ganhadores: jsonb('ganhadores').$type<string[]>().notNull().default([]),
+    dados: jsonb('dados').$type<Partida>().notNull(),
+    criadaEm: timestamp('criada_em', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('bingo_partidas_evento_rodada').on(t.eventoId, t.rodada)],
+);
+
+/**
+ * O diário: uma linha para cada coisa que acontece num evento, só acrescentada, nunca mudada. Nomes e códigos vão
+ * copiados, para continuarem legíveis depois que a cartela ou o usuário saírem do sistema.
+ */
+export const registros = pgTable(
+  'bingo_registros',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    eventoId: integer('evento_id')
+      .notNull()
+      .references(() => eventos.id, { onDelete: 'cascade' }),
+    rodada: integer('rodada').notNull(),
+    /** O que aconteceu (ver TIPOS em src/domain/registros.ts). */
+    tipo: text('tipo').notNull(),
+    em: timestamp('em', { withTimezone: true }).notNull().defaultNow(),
+    /** Quem da operação fez. Nulo: foi a pessoa da cartela ou o próprio sistema. */
+    usuarioId: integer('usuario_id'),
+    usuario: text('usuario'),
+    /** A cartela de quem fez, ou em que mexeram. */
+    cartelaId: uuid('cartela_id'),
+    cartela: integer('cartela'),
+    nome: text('nome'),
+    dados: jsonb('dados').$type<Record<string, unknown>>().notNull().default({}),
+    /** Para o que só pode ser anotado uma vez, como um prêmio que saiu. */
+    chave: text('chave'),
+  },
+  (t) => [
+    index('bingo_registros_evento').on(t.eventoId, t.rodada, t.id),
+    uniqueIndex('bingo_registros_chave').on(t.eventoId, t.chave),
   ],
 );
 

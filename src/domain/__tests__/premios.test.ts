@@ -4,11 +4,15 @@ import {
   apurarPremios,
   avaliarPremio,
   compararPlacar,
+  type Disputa,
+  esperaDesempate,
+  foraDaDisputa,
   fraseDoEmpate,
   fraseDoGanhador,
+  fraseDosDeFora,
   gravarRegras,
   lerRegras,
-  mesmosPremios,
+  mesmaDisputa,
   nomesDosPremios,
   numerosQueCompletam,
   type Premio,
@@ -23,21 +27,30 @@ const OUTRA = [1, 11, 21, 31, 42, 3, 12, 23, 33, 44, 4, 13, 0, 34, 45, 7, 14, 24
 
 const ordem = (nums: number[]) => new Map(nums.map((n, i) => [n, i + 1]));
 const cartela = (id: string, numeros = CARTELA_PDF, desde = 0) => ({ id, numeros, desde });
+const PADRAO = { repetir: 'pode', alcance: 'evento' } as const;
 
 describe('regras gravadas no evento', () => {
   it('vão e voltam iguais, com os brindes', () => {
-    const r = { premios: ['linha', 'coluna', 'z', 'cheia'] as Premio[], brindes: { cheia: 'Fogão' } };
+    const r = { premios: ['linha', 'coluna', 'z', 'cheia'] as Premio[], brindes: { cheia: 'Fogão' }, ...PADRAO };
     expect(lerRegras(JSON.parse(JSON.stringify(gravarRegras(r))))).toEqual(r);
   });
 
+  it('quem pode ganhar de novo também vai e volta, com ou sem brinde', () => {
+    const r = { premios: ['linha', 'cheia'] as Premio[], brindes: {}, repetir: 'nao-pode', alcance: 'rodada' } as const;
+    expect(lerRegras(JSON.parse(JSON.stringify(gravarRegras(r))))).toEqual(r);
+    // O padrão não ocupa lugar: um evento antigo e um novo ficam gravados iguais.
+    expect(gravarRegras({ premios: ['cheia'], ...PADRAO })).toEqual(['cheia']);
+    expect(lerRegras(['cheia', { brindes: {}, repetir: 'talvez', alcance: 3 }])).toMatchObject(PADRAO);
+  });
+
   it('eventos antigos continuam lidos como foram gravados', () => {
-    expect(lerRegras(['cheia'])).toEqual({ premios: ['cheia'], brindes: {} });
-    expect(lerRegras(['cheia', 'coluna', 'linha'])).toEqual({ premios: ['linha', 'coluna', 'cheia'], brindes: {} });
-    expect(lerRegras(['cantos', 'diagonal'])).toEqual({ premios: ['cantos', 'diagonal'], brindes: {} });
+    expect(lerRegras(['cheia'])).toEqual({ premios: ['cheia'], brindes: {}, ...PADRAO });
+    expect(lerRegras(['cheia', 'coluna', 'linha'])).toEqual({ premios: ['linha', 'coluna', 'cheia'], brindes: {}, ...PADRAO });
+    expect(lerRegras(['cantos', 'diagonal'])).toEqual({ premios: ['cantos', 'diagonal'], brindes: {}, ...PADRAO });
   });
 
   it('lixo vira o padrão: cartela completa', () => {
-    for (const x of [null, 'cheia', [], ['xis', 3, null]]) expect(lerRegras(x)).toEqual({ premios: ['cheia'], brindes: {} });
+    for (const x of [null, 'cheia', [], ['xis', 3, null]]) expect(lerRegras(x)).toEqual({ premios: ['cheia'], brindes: {}, ...PADRAO });
   });
 
   it('brinde em branco ou de prêmio desmarcado não fica; texto comprido é cortado', () => {
@@ -46,10 +59,15 @@ describe('regras gravadas no evento', () => {
     expect(lerRegras(['cheia', { brindes: { cheia: 'x'.repeat(200) } }]).brindes.cheia).toHaveLength(60);
   });
 
-  it('compara os prêmios sem ligar para a ordem', () => {
-    expect(mesmosPremios(['linha', 'cheia'], ['cheia', 'linha'])).toBe(true);
-    expect(mesmosPremios(['linha'], ['coluna'])).toBe(false);
-    expect(mesmosPremios(['linha'], ['linha', 'cheia'])).toBe(false);
+  it('sabe se a disputa mudou: prêmios e quem pode ganhar de novo contam, brinde e ordem não', () => {
+    const r = (premios: Premio[], m = {}) => ({ ...lerRegras(premios), ...m });
+    expect(mesmaDisputa(r(['linha', 'cheia']), r(['cheia', 'linha'], { brindes: { linha: 'Bombom' } }))).toBe(true);
+    expect(mesmaDisputa(r(['linha']), r(['coluna']))).toBe(false);
+    expect(mesmaDisputa(r(['linha']), r(['linha', 'cheia']))).toBe(false);
+    expect(mesmaDisputa(r(['linha']), r(['linha'], { repetir: 'nao-pode' }))).toBe(false);
+    expect(mesmaDisputa(r(['linha'], { repetir: 'nao-pode' }), r(['linha'], { repetir: 'nao-pode', alcance: 'rodada' }))).toBe(false);
+    // Podendo repetir, de onde contar não muda nada.
+    expect(mesmaDisputa(r(['linha']), r(['linha'], { alcance: 'rodada' }))).toBe(true);
   });
 
   it('explica a escolha que não serve', () => {
@@ -71,8 +89,14 @@ describe('regras gravadas no evento', () => {
 
   it('diz que houve empate, sem despejar uma lista de nomes no telão', () => {
     expect(fraseDoEmpate([])).toBe('');
-    expect(fraseDoEmpate(['Bia', 'Caio'])).toBe('Empatou com Bia e Caio. O desempate foi por sorteio.');
-    expect(fraseDoEmpate(['a', 'b', 'c', 'd'])).toMatch(/com outras 4 pessoas\./);
+    expect(fraseDoEmpate(['Bia', 'Caio'], 'na roleta')).toBe('Empatou com Bia e Caio e ganhou na roleta.');
+    expect(fraseDoEmpate(['a', 'b', 'c', 'd'])).toBe('Empatou com outras 4 pessoas e ganhou no sorteio.');
+  });
+
+  it('explica quem fechou e não levou por já ter ganhado', () => {
+    expect(fraseDosDeFora([])).toBe('');
+    expect(fraseDosDeFora(['Ana'])).toBe('Ana também fechou, mas já tinha ganhado.');
+    expect(fraseDosDeFora(['Ana', 'Bia'])).toBe('Ana e Bia também fecharam, mas já tinham ganhado.');
   });
 });
 
@@ -174,6 +198,7 @@ describe('numerosQueCompletam', () => {
 
 describe('apurarPremios', () => {
   const VALENDO: Premio[] = ['linha', 'coluna', 'cheia'];
+  const SEM_EMPATE = { empatados: [], deFora: [] };
   const completar = (g: number[], menos: number[]) => g.filter((n) => n && !menos.includes(n));
 
   it('o prêmio sai para quem completa primeiro e fecha; o próximo continua valendo', () => {
@@ -181,9 +206,9 @@ describe('apurarPremios', () => {
     const bolas = [6, 18, 33, 46, 4, 13, 34, 45];
     const r = apurarPremios([cartela('ana'), cartela('bia', OUTRA)], ordem(bolas), VALENDO);
     expect(r).toEqual([
-      { premio: 'linha', bola: 4, ganhador: 'ana', empatados: [] },
-      { premio: 'coluna', bola: null, ganhador: null, empatados: [] },
-      { premio: 'cheia', bola: null, ganhador: null, empatados: [] },
+      { premio: 'linha', bola: 4, ganhador: 'ana', ...SEM_EMPATE },
+      { premio: 'coluna', bola: null, ganhador: null, ...SEM_EMPATE },
+      { premio: 'cheia', bola: null, ganhador: null, ...SEM_EMPATE },
     ]);
     expect(premiosEmJogo(r)).toEqual(['coluna', 'cheia']);
   });
@@ -203,46 +228,70 @@ describe('apurarPremios', () => {
     expect(duplo.map((r) => [r.bola, r.ganhador])).toEqual([[9, 'a'], [9, 'a'], [null, null]]);
   });
 
-  it('na mesma bola, um só leva, e quem perdeu o desempate não conta como ganhador', () => {
+  it('na mesma bola, ninguém leva até o desempate do telão', () => {
     const gente = ['a', 'b', 'c'].map((id) => cartela(id));
     const bolas = ordem([6, 18, 33, 46]);
     const [linha] = apurarPremios(gente, bolas, VALENDO);
-    expect([linha.ganhador, ...linha.empatados].sort()).toEqual(['a', 'b', 'c']);
-    const vitorias = gente.map((c) => progressoDaCartela(c, bolas, apurarPremios(gente, bolas, VALENDO)).vitorias.length);
-    expect(vitorias.sort()).toEqual([0, 0, 1]);
+    expect(linha).toEqual({ premio: 'linha', bola: 4, ganhador: null, empatados: ['a', 'b', 'c'], deFora: [] });
+    expect(esperaDesempate(linha)).toBe(true);
+    // Saiu, só falta saber para quem: não está mais em jogo.
+    expect(premiosEmJogo([linha])).toEqual([]);
   });
 
-  it('o desempate dá sempre o mesmo nome: com mais bolas, em outra ordem de cartelas e sem quem perdeu', () => {
-    const gente = ['a', 'b', 'c', 'd'].map((id) => cartela(id));
-    const bolas = [6, 18, 33, 46];
-    const [{ ganhador, empatados }] = apurarPremios(gente, ordem(bolas), ['linha']);
-    const quem = (cs: typeof gente, bs = bolas) => apurarPremios(cs, ordem(bs), ['linha'])[0].ganhador;
-    expect(quem([...gente].reverse())).toBe(ganhador);
-    expect(quem(gente, [...bolas, 4, 13, 34])).toBe(ganhador);
-    expect(quem(gente.filter((c) => c.id !== empatados[0]))).toBe(ganhador);
-    // Se quem ganhou sai do evento, passa para outra.
-    expect(quem(gente.filter((c) => c.id !== ganhador))).toBe(empatados[0]);
+  it('feito o desempate, leva quem saiu nele, e quem perdeu não conta como ganhador', () => {
+    const gente = ['a', 'b', 'c'].map((id) => cartela(id));
+    const bolas = ordem([6, 18, 33, 46]);
+    const r = apurarPremios(gente, bolas, VALENDO, { desempates: [{ premio: 'linha', bola: 4, ganhador: 'b' }] });
+    expect(r[0]).toMatchObject({ ganhador: 'b', empatados: ['a', 'c'] });
+    expect(gente.map((c) => progressoDaCartela(c, bolas, r).vitorias.length)).toEqual([0, 1, 0]);
   });
 
-  it('o desempate é justo: cada cartela ganha perto da mesma quantidade de vezes', () => {
-    const ids = Array.from({ length: 4 }, (_, i) => `${i}f1c2d3e-0000-4000-8000-00000000000${i}`);
-    const gente = ids.map((id) => cartela(id));
-    const vezes = new Map(ids.map((id) => [id, 0]));
-    const outros = Array.from({ length: 50 }, (_, i) => i + 1).filter((n) => !CARTELA_PDF.includes(n));
-    let rodadas = 0;
-    for (const x of outros) for (const y of outros) for (const z of outros) {
-      if (x === y || y === z || x === z) continue;
-      const { ganhador } = apurarPremios(gente, ordem([x, y, 6, 18, z, 33, 46]), ['linha'])[0];
-      vezes.set(ganhador!, vezes.get(ganhador!)! + 1);
-      rodadas++;
-    }
-    for (const n of vezes.values()) expect(Math.abs(n / rodadas - 0.25)).toBeLessThan(0.02);
+  it('o desempate só vale para aquele prêmio, naquela bola e entre quem empatou', () => {
+    const gente = ['a', 'b'].map((id) => cartela(id));
+    const bolas = ordem([6, 18, 33, 46]);
+    for (const d of [
+      { premio: 'coluna', bola: 4, ganhador: 'a' },
+      { premio: 'linha', bola: 3, ganhador: 'a' },
+      { premio: 'linha', bola: 4, ganhador: 'sumiu' },
+    ] as const)
+      expect(apurarPremios(gente, bolas, ['linha'], { desempates: [d] })[0].ganhador).toBeNull();
+  });
+
+  it('se quem ganhou o desempate sai do evento, os outros desempatam de novo; sobrando um, é dele', () => {
+    const decidido = { desempates: [{ premio: 'linha', bola: 4, ganhador: 'a' }] as const };
+    const bolas = ordem([6, 18, 33, 46]);
+    expect(apurarPremios([cartela('b'), cartela('c')], bolas, ['linha'], decidido)[0]).toMatchObject({ ganhador: null, empatados: ['b', 'c'] });
+    expect(apurarPremios([cartela('c')], bolas, ['linha'], decidido)[0]).toMatchObject({ ganhador: 'c', empatados: [] });
+  });
+
+  describe('bolas de antes do desempate no telão', () => {
+    const antigas = { has: () => true };
+
+    it('continuam com o mesmo nome de antes: com mais bolas, em outra ordem de cartelas e sem quem perdeu', () => {
+      const gente = ['a', 'b', 'c', 'd'].map((id) => cartela(id));
+      const bolas = [6, 18, 33, 46];
+      const quem = (cs: typeof gente, bs = bolas) => apurarPremios(cs, ordem(bs), ['linha'], { antigas })[0].ganhador;
+      const [{ ganhador, empatados }] = apurarPremios(gente, ordem(bolas), ['linha'], { antigas });
+      // O nome que a versão anterior do sistema dava para este caso.
+      expect(ganhador).toBe('c');
+      expect(quem([...gente].reverse())).toBe(ganhador);
+      expect(quem(gente, [...bolas, 4, 13, 34])).toBe(ganhador);
+      expect(quem(gente.filter((c) => c.id !== empatados[0]))).toBe(ganhador);
+    });
+
+    it('só as antigas: na mesma rodada, a bola nova já espera o telão', () => {
+      const gente = ['a', 'b'].map((id) => cartela(id));
+      const bolas = ordem([6, 18, 33, 46, 22, 28, 29, 30]);
+      const r = apurarPremios(gente, bolas, ['linha', 'coluna'], { antigas: new Set([1, 2, 3, 4]) });
+      expect(r[0].ganhador).not.toBeNull();
+      expect(r[1]).toMatchObject({ bola: 8, ganhador: null, empatados: ['a', 'b'] });
+    });
   });
 
   it('depois que o último prêmio sai, a rodada acaba: quem completa em seguida não ganha', () => {
     const bolas = [...completar(CARTELA_PDF, []), ...completar(OUTRA, CARTELA_PDF)];
     const r = apurarPremios([cartela('bia', OUTRA), cartela('ana')], ordem(bolas), VALENDO);
-    expect(r[2]).toEqual({ premio: 'cheia', bola: 24, ganhador: 'ana', empatados: [] });
+    expect(r[2]).toEqual({ premio: 'cheia', bola: 24, ganhador: 'ana', ...SEM_EMPATE });
     expect(premiosEmJogo(r)).toEqual([]);
     expect(progressoDaCartela(cartela('ana'), ordem(bolas), r)).toMatchObject({ acabou: true, faltam: 0 });
     expect(progressoDaCartela(cartela('bia', OUTRA), ordem(bolas), r)).toMatchObject({ acabou: true, vitorias: [] });
@@ -250,7 +299,7 @@ describe('apurarPremios', () => {
 
   it('com um prêmio só, também é de uma pessoa só', () => {
     const r = apurarPremios([cartela('ana'), cartela('bia', OUTRA)], ordem([6, 18, 33, 46, 4, 13, 34, 45]), ['linha']);
-    expect(r).toEqual([{ premio: 'linha', bola: 4, ganhador: 'ana', empatados: [] }]);
+    expect(r).toEqual([{ premio: 'linha', bola: 4, ganhador: 'ana', ...SEM_EMPATE }]);
   });
 
   it('cartela entregue no meio da rodada não toma um prêmio que já saiu', () => {
@@ -261,6 +310,87 @@ describe('apurarPremios', () => {
     // Sozinha, ela leva com a primeira bola depois de chegar.
     expect(apurarPremios([cartela('atrasada', CARTELA_PDF, 8)], ordem(bolas.slice(0, 8)), VALENDO)[0].bola).toBeNull();
     expect(apurarPremios([cartela('atrasada', CARTELA_PDF, 8)], ordem(bolas), VALENDO)[0].bola).toBe(9);
+  });
+});
+
+describe('quem já ganhou', () => {
+  // Ana fecha a linha do meio na 4ª bola e a coluna do meio na 8ª. Bia fecha a coluna do meio (21, 23, 24, 25) na 12ª.
+  const ana = cartela('ana');
+  const bia = cartela('bia', OUTRA);
+  const BOLAS = [6, 18, 33, 46, 22, 28, 29, 30, 21, 23, 24, 25];
+  const apurar = (disputa: Disputa, cs = [ana, bia], bolas = BOLAS, premios: Premio[] = ['linha', 'coluna']) =>
+    apurarPremios(cs, ordem(bolas), premios, disputa);
+
+  it('"pode": leva os dois', () => {
+    const r = apurar({});
+    expect(r.map((p) => [p.bola, p.ganhador])).toEqual([[4, 'ana'], [8, 'ana']]);
+    expect(foraDaDisputa(r, {})).toEqual(new Set());
+  });
+
+  it('"não pode": o segundo prêmio passa e fica para a próxima pessoa que fechar', () => {
+    const disputa: Disputa = { repetir: 'nao-pode' };
+    expect(apurar(disputa).map((p) => [p.bola, p.ganhador, p.deFora])).toEqual([[4, 'ana', []], [12, 'bia', ['ana']]]);
+    // Enquanto ninguém mais fecha, o prêmio continua valendo, e a Ana já não disputa.
+    const antes = apurar(disputa, [ana, bia], BOLAS.slice(0, 8));
+    expect(premiosEmJogo(antes)).toEqual(['coluna']);
+    const deFora = foraDaDisputa(antes, disputa);
+    expect([...deFora]).toEqual(['ana']);
+    const ordem8 = ordem(BOLAS.slice(0, 8));
+    expect(progressoDaCartela(ana, ordem8, antes, deFora)).toMatchObject({ acabou: false, fora: true });
+    expect(progressoDaCartela(bia, ordem8, antes, deFora)).toMatchObject({ acabou: false, fora: false, alvo: 'coluna' });
+  });
+
+  it('"não pode": quem fecha dois prêmios de uma vez fica com o maior', () => {
+    // O 2 fecha a primeira linha e a primeira coluna da Ana.
+    const r = apurar({ repetir: 'nao-pode' }, [ana, bia], [15, 22, 31, 41, 5, 6, 8, 10, 2]);
+    expect(r.map((p) => [p.bola, p.ganhador])).toEqual([[null, null], [9, 'ana']]);
+  });
+
+  it('"não pode": num empate duplo, quem perde o maior fica com o menor', () => {
+    const disputa: Disputa = { repetir: 'nao-pode' };
+    const gente = [cartela('a'), cartela('b')];
+    const bolas = [15, 22, 31, 41, 5, 6, 8, 10, 2];
+    // Primeiro se decide a coluna; a linha ainda depende disso.
+    expect(apurar(disputa, gente, bolas).map((p) => [p.bola, p.ganhador, p.empatados])).toEqual([[null, null, []], [9, null, ['a', 'b']]]);
+    const r = apurar({ ...disputa, desempates: [{ premio: 'coluna', bola: 9, ganhador: 'b' }] }, gente, bolas);
+    expect(r.map((p) => [p.bola, p.ganhador, p.empatados, p.deFora])).toEqual([[9, 'a', [], ['b']], [9, 'b', ['a'], []]]);
+  });
+
+  it('"não pode", no evento todo: quem ganhou em outra rodada já começa de fora', () => {
+    const disputa: Disputa = { repetir: 'nao-pode', jaGanharam: ['ana'] };
+    const r = apurar(disputa);
+    expect(r.map((p) => [p.bola, p.ganhador])).toEqual([[null, null], [12, 'bia']]);
+    expect([...foraDaDisputa(r, disputa)].sort()).toEqual(['ana', 'bia']);
+  });
+
+  describe('"perde o empate"', () => {
+    const repetir = 'perde-empate' as const;
+    // Caio tem a mesma cartela da Ana, menos a linha do meio: fecha a coluna do meio junto com ela.
+    const caio = cartela('caio', CARTELA_PDF.map((n, i) => ([10, 11, 13, 14].includes(i) ? n + 1 : n)));
+
+    it('sozinha, ganha de novo', () => {
+      expect(apurar({ repetir })[1]).toMatchObject({ bola: 8, ganhador: 'ana', deFora: [] });
+    });
+
+    it('empatando com quem ainda não ganhou, o prêmio é da outra pessoa, sem desempate', () => {
+      expect(apurar({ repetir }, [ana, caio])[1]).toEqual({ premio: 'coluna', bola: 8, ganhador: 'caio', empatados: [], deFora: ['ana'] });
+    });
+
+    it('empatando com duas que não ganharam, só elas desempatam', () => {
+      const davi = cartela('davi', caio.numeros);
+      expect(apurar({ repetir }, [ana, caio, davi])[1]).toMatchObject({ ganhador: null, empatados: ['caio', 'davi'], deFora: ['ana'] });
+    });
+
+    it('se todo mundo que empatou já tinha ganhado, desempatam entre si', () => {
+      expect(apurar({ repetir, jaGanharam: ['ana', 'caio'] }, [ana, caio])[1]).toMatchObject({ ganhador: null, empatados: ['ana', 'caio'], deFora: [] });
+    });
+
+    it('ganhando um prêmio sozinha na mesma bola do empate, já chega nele tendo ganhado', () => {
+      // Com o 2, Ana fecha a primeira linha (só ela) e a primeira coluna (com o Eli, que tem outra primeira linha).
+      const eli = cartela('eli', CARTELA_PDF.map((n, i) => ([1, 2, 3, 4].includes(i) ? n + 1 : n)));
+      const r = apurar({ repetir }, [ana, eli], [15, 22, 31, 41, 5, 6, 8, 10, 2]);
+      expect(r.map((p) => [p.ganhador, p.deFora])).toEqual([['ana', []], ['eli', ['ana']]]);
+    });
   });
 });
 
@@ -279,16 +409,17 @@ describe('compararPlacar', () => {
   const ordenar = (lista: (Parameters<typeof compararPlacar>[0] & { id: string })[]) => [...lista].sort(compararPlacar).map((c) => c.id);
 
   it('durante a rodada, quem falta menos vem primeiro, depois quem acertou mais', () => {
-    const base = { acabou: false, vitorias: [] };
+    const base = { acabou: false, fora: false, vitorias: [] };
     expect(ordenar([
+      { ...base, id: 'já ganhou', fora: true, faltam: 0, acertos: 20, vitorias: [{ premio: 'linha' }] },
       { ...base, id: 'longe', faltam: 3, acertos: 9 },
       { ...base, id: 'perto', faltam: 1, acertos: 4, vitorias: [{ premio: 'linha' }] },
       { ...base, id: 'perto, com mais acertos', faltam: 1, acertos: 6 },
-    ])).toEqual(['perto, com mais acertos', 'perto', 'longe']);
+    ])).toEqual(['perto, com mais acertos', 'perto', 'longe', 'já ganhou']);
   });
 
   it('com a rodada decidida, quem ganhou vem antes, pelo maior prêmio', () => {
-    const base = { acabou: true, acertos: 20 };
+    const base = { acabou: true, fora: false, acertos: 20 };
     expect(ordenar([
       { ...base, id: 'quase', faltam: 1, vitorias: [] },
       { ...base, id: 'linha', faltam: 9, vitorias: [{ premio: 'linha' }] },

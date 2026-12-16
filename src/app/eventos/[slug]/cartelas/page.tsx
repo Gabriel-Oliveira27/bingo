@@ -12,11 +12,11 @@ export const metadata: Metadata = { title: 'Liberar cartelas' };
 export const dynamic = 'force-dynamic';
 
 export default async function PaginaCartelas({ params }: { params: Promise<{ slug: string }> }) {
-  const { usuario, evento } = await carregarPaginaEvento(params);
+  const { usuario, evento, site } = await carregarPaginaEvento(params);
   if (modoValido(evento.modo) === 'impressa')
     return (
       <>
-        <Cabecalho usuario={usuario.nome} evento={evento} />
+        <Cabecalho site={site} usuario={usuario} evento={evento} />
         <main className="conteudo py-12">
           <h1 className="text-3xl font-extrabold text-azul">Este evento usa cartelas impressas</h1>
           <p className="mt-2 max-w-xl">Não há cartela para liberar no celular. Com as de papel entregues, é só abrir o telão.</p>
@@ -38,7 +38,7 @@ export default async function PaginaCartelas({ params }: { params: Promise<{ slu
   const qr = await QRCode.toString(endereco, { type: 'svg', margin: 0, color: { dark: '#312783', light: '#ffffff' } });
   return (
     <>
-      <Cabecalho usuario={usuario.nome} evento={evento} atual="cartelas" />
+      <Cabecalho site={site} usuario={usuario} evento={evento} atual="cartelas" />
       <TelaCartelas slug={evento.slug} nome={evento.nome} endereco={endereco} qrSvg={qr} abertaNoInicio={evento.inscricoesAbertas} />
     </>
   );

@@ -10,16 +10,21 @@ import { liberarAudio, narrar } from '@/components/sons';
 import { gerarCartela, INDICE_LIVRE, LETRAS, MAX_BOLAS, MIN_BOLAS, porColuna } from '@/domain/bingo';
 import { nomeDaTecla, NOME_VELOCIDADE, QUEDA_MS, VELOCIDADES } from '@/domain/jogo';
 import {
+  ALCANCES,
   DESENHOS,
   EXPLICA_PREMIO,
+  EXPLICA_REPETIR,
   MAX_BRINDE,
+  NOME_ALCANCE,
   NOME_PREMIO,
+  NOME_REPETIR,
   nomesDosPremios,
   type Premio,
   PREMIOS,
   PREMIOS_ANTIGOS,
   problemaNasRegras,
   type Regras,
+  REPETIR,
 } from '@/domain/premios';
 import type { ConfigJogo } from '@/server/eventos';
 import { CampoTecla } from './campo-tecla';
@@ -240,7 +245,7 @@ function PassoCartelas({ c, mudar, titulo, cartelas, bolas }: Passo & { cartelas
   const porLetra = porColuna(c.totalBolas);
   const exemplo = cartelaDeExemplo(c.totalBolas);
 
-  const { premios, brindes } = c.regras;
+  const { premios, brindes, repetir, alcance } = c.regras;
   const [opcoes] = useState(() => PREMIOS.filter((p) => premios.includes(p) || !PREMIOS_ANTIGOS.includes(p)));
 
   // O exemplo mostra um prêmio por vez, em rodízio.
@@ -307,6 +312,7 @@ function PassoCartelas({ c, mudar, titulo, cartelas, bolas }: Passo & { cartelas
           <legend className="text-lg font-extrabold text-azul">O que dá prêmio?</legend>
           <p className="mt-1 max-w-2xl text-sm text-tinta/80">
             Marque um ou mais. Cada um é de uma pessoa só, a primeira que completar, e o sorteio continua, com as mesmas cartelas, até o próximo.
+            {impressa(c) ? ' Se duas fecharem juntas, o desempate é feito no telão.' : ' Se duas pessoas fecharem na mesma bola, o telão faz o desempate.'}
           </p>
           <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
             {opcoes.map((p) => (
@@ -321,6 +327,35 @@ function PassoCartelas({ c, mudar, titulo, cartelas, bolas }: Passo & { cartelas
             ))}
           </div>
         </fieldset>
+
+        {/* Com cartelas de papel o sistema não sabe de quem é cada uma, então não tem como aplicar. */}
+        {!impressa(c) && (
+          <fieldset disabled={bolas > 0}>
+            <legend className="text-lg font-extrabold text-azul">Quem já ganhou pode ganhar de novo?</legend>
+            <div className="mt-3 grid gap-3 sm:grid-cols-3">
+              {REPETIR.map((r) => (
+                <label key={r} className="escolha p-4">
+                  <input type="radio" name="repetir" className="sr-only" checked={repetir === r} onChange={() => mudarRegras({ repetir: r })} />
+                  <span className="block leading-tight font-extrabold">{NOME_REPETIR[r]}</span>
+                  <span className="mt-1.5 block text-sm leading-snug font-medium">{EXPLICA_REPETIR[r]}</span>
+                </label>
+              ))}
+            </div>
+            {repetir !== 'pode' && (
+              <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2" role="group" aria-labelledby="t-alcance">
+                <span id="t-alcance" className="font-bold text-azul">
+                  Onde vale o “já ganhou”?
+                </span>
+                {ALCANCES.map((a) => (
+                  <label key={a} className="escolha px-4 py-2 text-sm font-extrabold">
+                    <input type="radio" name="alcance" className="sr-only" checked={alcance === a} onChange={() => mudarRegras({ alcance: a })} />
+                    {NOME_ALCANCE[a]}
+                  </label>
+                ))}
+              </div>
+            )}
+          </fieldset>
+        )}
 
         {/* Fora do bloco de cima: o nome do que se ganha pode mudar mesmo com a rodada em andamento. */}
         {premios.length > 0 && (
@@ -582,6 +617,12 @@ function PassoRevisao({ c, titulo, irPara }: { c: ConfigJogo; titulo: Passo['tit
         ['Bolas no globo', String(c.totalBolas)],
         ['Dá prêmio', nomesDosPremios(c.regras.premios)],
         ...c.regras.premios.flatMap((p): [string, string][] => (c.regras.brindes[p]?.trim() ? [[`Prêmio: ${NOME_PREMIO[p]}`, c.regras.brindes[p]]] : [])),
+        ...(impressa(c)
+          ? []
+          : ([
+              ['Quem já ganhou', NOME_REPETIR[c.regras.repetir]],
+              ...(c.regras.repetir === 'pode' ? [] : [['O “já ganhou” vale', NOME_ALCANCE[c.regras.alcance]]]),
+            ] as [string, string][])),
       ],
     },
     {

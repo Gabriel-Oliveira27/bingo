@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { climaDeNatal } from '@/components/tema';
 
 /*
- * O desenho do botão "Entrando": um único traço que é um anel girando, vira um controle de videogame, depois uma
- * árvore de Natal e, quando o servidor confirma, fecha num círculo com o check. Os contornos são amostrados no mesmo
+ * O desenho do botão "Entrando": um único traço que é um anel girando, vira um controle de videogame, depois um naipe de
+ * espadas (no clima de Natal, uma árvore) e, quando o servidor confirma, fecha num círculo com o check. Os contornos são amostrados no mesmo
  * número de pontos, a partir do topo e no sentido do relógio, e a transição liga ponto a ponto.
  */
 const CONTORNOS = {
@@ -12,14 +13,14 @@ const CONTORNOS = {
   controle:
     'M24 14.5H33.5C41 14.5 44.2 24 45 31.5C45.6 38 39.5 39.5 36.3 34.8C34.7 32.4 33.5 31 31 31H17C14.5 31 13.3 32.4 11.7 34.8C8.5 39.5 2.4 38 3 31.5C3.8 24 7 14.5 14.5 14.5z',
   arvore: 'M24 5.5L33 17.5H29.5L37.5 28H33L41.5 39H27V44H21V39H6.5L15 28H10.5L18.5 17.5H15z',
+  espadas: 'M24 5C31.5 12.5 41.5 18.5 41.5 27.5C41.5 36.5 31.5 38 27 32.5C27.3 37.5 28.8 40.8 31.5 43.5H16.5C19.2 40.8 20.7 37.5 21 32.5C16.5 38 6.5 36.5 6.5 27.5C6.5 18.5 16.5 12.5 24 5z',
 } as const;
 type Contorno = keyof typeof CONTORNOS;
 
 const PONTOS = 132;
 const MORFAR = 300;
 // Quanto cada desenho fica parado na tela (ms).
-const PAUSA: Record<Contorno, number> = { anel: 480, controle: 520, arvore: 580 };
-const ORDEM: Contorno[] = ['anel', 'controle', 'arvore'];
+const PAUSA: Record<Contorno, number> = { anel: 480, controle: 520, arvore: 580, espadas: 520 };
 const CHECK_MS = 260;
 const FIM_MS = 420;
 
@@ -37,7 +38,7 @@ function amostrar() {
       return [q.x, q.y];
     });
   };
-  amostras = { anel: um(CONTORNOS.anel), controle: um(CONTORNOS.controle), arvore: um(CONTORNOS.arvore) };
+  amostras = { anel: um(CONTORNOS.anel), controle: um(CONTORNOS.controle), arvore: um(CONTORNOS.arvore), espadas: um(CONTORNOS.espadas) };
   return amostras;
 }
 
@@ -57,6 +58,8 @@ type Props = {
 };
 
 export function DesenhoEntrando({ pronto, aoTerminar }: Props) {
+  // O último desenho antes do check. Este botão só aparece depois de um clique, então o documento já existe.
+  const [ultimo] = useState<Contorno>(() => (climaDeNatal() ? 'arvore' : 'espadas'));
   const traco = useRef<SVGPathElement>(null);
   const controle = useRef<SVGGElement>(null);
   const arvore = useRef<SVGGElement>(null);
@@ -68,6 +71,7 @@ export function DesenhoEntrando({ pronto, aoTerminar }: Props) {
 
   useEffect(() => {
     const p = amostrar();
+    const ORDEM: Contorno[] = ['anel', 'controle', ultimo];
     const calmo = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let quadro = 0;
     let acabou = false;
@@ -90,7 +94,7 @@ export function DesenhoEntrando({ pronto, aoTerminar }: Props) {
         traco.current?.setAttribute('transform', atual === 'anel' ? `rotate(${(t * 0.75) % 360} 24 24)` : '');
         mostrar(controle.current, atual === 'controle' ? 1 : 0);
         mostrar(arvore.current, atual === 'arvore' ? 1 : 0);
-        if (atual === 'arvore') deuVolta = true;
+        if (atual === ultimo) deuVolta = true;
         // O anel só vira desenho quando completa a volta, para o traço não pular.
         const volta = 360 / 0.75;
         const pausa = atual === 'anel' ? Math.max(1, Math.round(PAUSA.anel / volta)) * volta : PAUSA[atual];
@@ -118,7 +122,7 @@ export function DesenhoEntrando({ pronto, aoTerminar }: Props) {
         traco.current?.setAttribute('stroke-dasharray', '100 0');
         traco.current?.setAttribute('d', caminho(p[atual], p.anel, e));
         mostrar(controle.current, 0);
-        mostrar(arvore.current, 1 - e * 2);
+        mostrar(arvore.current, atual === 'arvore' ? 1 - e * 2 : 0);
         if (t >= MORFAR) {
           desde = agora;
           etapa = 'check';
@@ -150,7 +154,7 @@ export function DesenhoEntrando({ pronto, aoTerminar }: Props) {
       cancelAnimationFrame(quadro);
       clearInterval(garantia);
     };
-  }, []);
+  }, [ultimo]);
 
   return (
     <svg viewBox="0 0 48 48" className="size-10 flex-none" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
