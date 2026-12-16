@@ -9,8 +9,11 @@
  *   - no computador, a cena abre para a largura da tela, os botões de toque somem, os textos falam em teclas, dá para usar
  *     os menus pelo teclado e trocar de janela pausa;
  *   - consertos: segurar Enter na abertura pulava a história; os menus saíam do lugar e o helicóptero podia cair na água
- *     quando a janela mudava de tamanho.
+ *     quando a janela mudava de tamanho;
+ *   - fases: depois da abertura escolhe-se uma. "Mar sem fim" é o jogo original, sem nenhuma mudança (FASE e MAPA ficam
+ *     nulos). As outras têm meta, estrelas e um mapa da pasta fases/, que se encaixa aqui (ver fases/tipos.ts).
  */
+import { FASES } from './fases';
 
 /**
  * Liga o jogo dentro de `palco` (um canvas e cinco botões, ver tela-jogo-pixel.tsx). Devolve como desligar.
@@ -313,16 +316,23 @@ function buildCloud(w,h,seed,thr,vmin,vmax){
 
 /* ================= mundo ================= */
 function carrierEnv(x){ return 0.2+0.8*sstep(90,300,Math.abs(x-KC)); }
+function ondaY(x,t){ return 34*Math.sin(x*0.0215+t*0.5)+12*Math.sin(x*0.047-t*0.75+1.3)+3*Math.sin(x*0.1+t*1.2); }
 function midY(x,t){
+  if(MAPA&&MAPA.mar) return H*0.64-MAPA.mar(x,t); // central: o mar da fase
   const o=34*Math.sin(x*0.0215+t*0.5)+12*Math.sin(x*0.047-t*0.75+1.3)+3*Math.sin(x*0.1+t*1.2);
   return H*0.64-o*carrierEnv(x);
 }
 function farY(sx,camX,t){ const x=sx+camX*0.3; return H*0.535-(7*Math.sin(x*0.034+t*0.3)+3*Math.sin(x*0.08-t*0.5)); }
 function frontY(sx,camX,t){ const x=sx+camX*1.25; return H*0.86-(24*Math.sin(x*0.0165+t*0.4)+9*Math.sin(x*0.04-t*0.6+0.7)); }
+/* central: o que é firme no mapa da fase (telhado, gelo, convés), a torre e o convés da base */
+function firmeY(x){ return MAPA&&MAPA.chao?H*0.64-MAPA.chao(x):Infinity; }
+function naAgua(x){ return !(x>=HULL_L&&x<=HULL_R)&&midY(x,G.t)<=firmeY(x); }
+function torreH(){ return MAPA&&MAPA.torre||ISLH; }
+function convesY(t){ return MAPA&&MAPA.conves!==undefined?H*0.64-MAPA.conves:midY(KC,t)-22; }
 function floorY(x){
-  if(x>=ISL0&&x<=ISL1) return G.deckY-ISLH;
+  if(x>=ISL0&&x<=ISL1) return G.deckY-torreH();
   if(x>=HULL_L&&x<=HULL_R) return G.deckY;
-  return midY(x,G.t);
+  return Math.min(midY(x,G.t),firmeY(x));
 }
 
 /* ================= estado ================= */
@@ -336,6 +346,9 @@ const STORY_LEAD=0.6, STORY_DUR=17, STORY_HOLD=1.5; // atraso antes de digitar, 
 const SKIP={x:W0-78,y:10,w:70,h:24};
 const BRIEF='Atenção piloto! Algumas embarcações afundaram decorrente de uma tempestade. Vá para seu helicóptero agora e salve o máximo que poder. A terrível tempestade está voltando...';
 let G=null;
+/* central: a fase escolhida e o mapa dela, montado a cada partida. Nulos: o jogo original */
+let FASE=null, MAPA=null;
+let PROG={}; try{ PROG=JSON.parse(localStorage.getItem('jpv_fases'))||{}; }catch(e){} // por fase: {e: estrelas, t: melhor tempo}
 const INP={left:0,right:0,up:0,down:0}, ZERO={left:0,right:0,up:0,down:0};
 let menu=[];
 let BEST=0; try{ BEST=+localStorage.getItem('jpv_best')||0; }catch(e){}
@@ -355,19 +368,26 @@ function newGroup(x,n){
   for(let i=0;i<n;i++) people.push({ox:(i-(n-1)/2)*span,st:'raft',fr:(Math.random()*2)|0,ph:rnd(TAU),x:0,y:0});
   return {x,people,hw:7+n*5,pose:{y:0,rot:0}};
 }
+/* central: um grupo do mapa da fase: em cima de algo firme, ou boiando num carro ou numa placa de gelo */
+function grupoDaFase(d){
+  const g=newGroup(d.x,d.pessoas); g.x0=d.x; g.mover=d.mover; g.firme=!!d.firme; g.boia=d.boia;
+  return g;
+}
 function newGame(){
+  MAPA=FASE?FASE.criar(KIT):null;
   const g={
     t:0,fn:0,camX:0,shk:0,
     heli:{x:-100,y:0,px:-100,vx:0,vy:0,tilt:0,face:1,fa:1,hp:100,hurtT:0,water:0,landed:false,smokeT:0,dmgAcc:0},
     chain:[],riders:[],board:[],groups:[],safe:[],fly:[],swim:[],thunder:[],storm:0,lt:{next:rnd(5,8),t:0,big:false,amp:0,lx:0,pts:null},parts:[],bubs:[],
-    saved:0,lost:0,tor:null,nextTor:50,level:0,torInner:0,
-    deckY:midY(KC,0)-22,waterC:midY(KC,0),
+    saved:0,lost:0,tor:null,nextTor:MAPA?(MAPA.tornado?MAPA.tornado.em:Infinity):50,level:MAPA&&MAPA.tornado?MAPA.tornado.nivel:0,torInner:0,fimT:0,
+    deckY:convesY(0),waterC:midY(KC,0),
     dead:false,deadT:0,hint:'',hintT:0,hinted:{},bubCool:0,chatT:3,drop:0,over:false
   };
   G=g;
   g.heli.y=g.deckY-66; g.camX=g.heli.x-W*0.5+g.heli.face*16; // câmera já assentada (a cena inicial não desliza)
   g.chain=newChain();
-  const xs=[320,600,880,1180];
+  const xs=MAPA?[]:[320,600,880,1180];
+  if(MAPA) MAPA.grupos.forEach(d=>g.groups.push(grupoDaFase(d)));
   xs.forEach((x,i)=>g.groups.push(newGroup(x+rnd(-20,20),i===0?3:2+((Math.random()*2)|0))));
   poseGroups();
 }
@@ -382,11 +402,15 @@ function newChain(){
 }
 function poseGroups(){
   for(const g of G.groups){
+    if(g.mover) g.x=g.x0+g.mover();
+    if(g.firme){ g.pose.y=firmeY(g.x); g.pose.rot=0; continue; }
     const y=midY(g.x,G.t), s=(midY(g.x+12,G.t)-midY(g.x-12,G.t))/24;
     g.pose.y=y; g.pose.rot=Math.atan(s)*0.8;
   }
 }
-function personPos(g,p){ const r=g.pose, c=Math.cos(r.rot), s=Math.sin(r.rot); return {x:g.x+p.ox*c, y:r.y-3+p.ox*s}; }
+function personPos(g,p){
+  if(g.firme){ const x=g.x+p.ox, y=firmeY(x); return {x,y:(y===Infinity?g.pose.y:y)+1}; }
+  const r=g.pose, c=Math.cos(r.rot), s=Math.sin(r.rot); return {x:g.x+p.ox*c, y:r.y-3+p.ox*s-(g.boia?g.boia.altura:0)}; }
 function riderPos(i){ const a=G.chain[ROPE_N-1+i], b=G.chain[ROPE_N+i]; return a&&b?{x:(a.x+b.x)/2,y:(a.y+b.y)/2}:null; }
 function say(text,getPos,dur=2.6){
   if(!G||G.bubs.length>=3||G.bubCool>0) return;
@@ -440,7 +464,7 @@ function smokePuff(x,y){ if(G.parts.length<140) G.parts.push({x,y,vx:rnd(-8,8),v
 
 /* ================= dano / morte ================= */
 function hurt(d){
-  const h=G.heli; if(G.dead||state!=='play') return;
+  const h=G.heli; if(G.dead||state!=='play'||G.fimT>0) return;
   h.hp-=d; h.hurtT=0.18; h.dmgAcc+=d; G.shk=Math.max(G.shk,1.2);
   if(h.dmgAcc>=1.2){ h.dmgAcc=0; burst(h.x+rnd(-14,14),h.y+rnd(-6,8),3,RED,50,10,0.7,1); burst(h.x+rnd(-16,16),h.y+rnd(-8,6),2,CREAM,40,20,0.6,1); Snd.burst(0.12,700,0.12); }
   if(h.hp<=0){ h.hp=0; die(); }
@@ -467,9 +491,9 @@ function fling(){
 function update(dt){
   G.t+=dt; G.fn++;
   if(state==='title') TIT+=dt;
-  else if(state==='story'){ STT+=dt; if(STT>STORY_LEAD+STORY_DUR+STORY_HOLD) startGame(); }
+  else if(state==='story'){ STT+=dt; if(STT>STORY_LEAD+storyDur()+STORY_HOLD) startGame(); }
   const h=G.heli, play=state==='play';
-  G.waterC=midY(KC,G.t); G.deckY=G.waterC-22;
+  G.waterC=midY(KC,G.t); G.deckY=convesY(G.t);
   poseGroups();
   G.shk=Math.max(0,G.shk-dt*6); G.bubCool=Math.max(0,G.bubCool-dt); h.hurtT=Math.max(0,h.hurtT-dt);
 
@@ -488,21 +512,25 @@ function update(dt){
   h.px=h.x; h.x+=h.vx*dt; h.y+=h.vy*dt+Math.sin(G.t*2.3)*0.06;
   if(h.x<-300){ h.x=-300; if(h.vx<0) h.vx=0; }
   if(h.y<30){ h.y=30; if(h.vy<0) h.vy=0; }
+  if(MAPA){ // central
+    if(h.x>MAPA.fim){ h.x=MAPA.fim; if(h.vx>0) h.vx=0; hint('fim','NÃO HÁ NINGUÉM PARA LÁ. VOLTE',3); }
+    baterNaParede();
+  }
   // ilha do porta-aviões: parede
-  const top=G.deckY-ISLH, wl0=ISL0-HBW*0.55, wl1=ISL1+HBW*0.55;
+  const top=G.deckY-torreH(), wl0=ISL0-HBW*0.55, wl1=ISL1+HBW*0.55;
   if(!G.dead&&h.y+HB>top+3&&h.y-HB<G.deckY&&h.x>wl0&&h.x<wl1){ h.x=(h.px<=(ISL0+ISL1)/2)?wl0:wl1; h.vx=0; }
   // chão
   h.landed=false;
   const gy=Math.min(floorY(h.x-10),floorY(h.x),floorY(h.x+10));
   if(h.y+HB>=gy-0.5){
-    const water=gy>G.deckY+4&&!(h.x>=HULL_L&&h.x<=HULL_R);
+    const water=MAPA?![h.x-10,h.x,h.x+10].some(x=>!naAgua(x)&&floorY(x)<=gy+3):gy>G.deckY+4&&!(h.x>=HULL_L&&h.x<=HULL_R);
     h.y=gy-HB;
     if(G.dead){ if(!G.over){ G.over=true; burst(h.x,gy,22,CREAM,70,70,0.9,1); Snd.burst(0.5,900,0.3); G.shk=3; } h.vy=0; h.vx=0; }
     else if(water){ h.vy=Math.min(h.vy,-34); hurt(13*dt); if(Math.random()<dt*14) burst(h.x+rnd(-12,12),gy,2,CREAM,30,50,0.6,1); if(!h.water){ Snd.burst(0.25,1400,0.18); } h.water=0.25; }
     else { h.vy=Math.min(h.vy,0); h.landed=true; }
   }
   h.water=Math.max(0,h.water-dt);
-  if(h.landed&&play&&!G.dead){ h.hp=Math.min(100,h.hp+9*dt); }
+  if(h.landed&&play&&!G.dead&&(!MAPA||(h.x>=HULL_L-10&&h.x<=HULL_R+10))){ h.hp=Math.min(100,h.hp+9*dt); }
   const tt=clamp(h.vx/88,-1,1)*0.17+(G.torInner?Math.sin(G.t*9)*0.2:0);
   if(!G.dead) h.tilt+=(tt-h.tilt)*Math.min(1,dt*7);
   if(h.hp<45&&!G.dead){ h.smokeT-=dt; if(h.smokeT<=0){ h.smokeT=0.11; smokePuff(h.x-h.fa*24,h.y-2); } }
@@ -513,11 +541,13 @@ function update(dt){
   G.camX+=(tgt-G.camX)*Math.min(1,dt*4);
 
   /* tempestade por distância: quanto mais longe do porta-aviões, mais nuvens e raios (volta a abrir ao se aproximar) */
-  const stT=sstep(200,1000,Math.abs(h.x-KC));
+  const stT=MAPA&&MAPA.tempestade!==undefined?MAPA.tempestade:sstep(200,1000,Math.abs(h.x-KC));
   G.storm+=(stT-G.storm)*Math.min(1,dt*(stT>G.storm?0.6:0.35));
   updLightning(dt);
 
+  if(MAPA&&MAPA.passo) MAPA.passo(dt); // central: os perigos da fase
   stepChain(dt);
+  if(MAPA) alagar();
   if(play&&!G.dead){ updBoard(dt); updWet(dt); updDeliver(dt); }
   updSwim(dt);
   updSafeFly(dt);
@@ -528,7 +558,29 @@ function update(dt){
   for(let i=G.bubs.length-1;i>=0;i--){ const b=G.bubs[i]; b.t+=dt; if(b.t>b.dur) G.bubs.splice(i,1); }
   G.hintT=Math.max(0,G.hintT-dt);
   if(play&&!G.dead){
-    if(G.fn%60===0&&G.t<9) hint('start','VÁ ATÉ OS NÁUFRAGOS',4.5);
+    if(G.fn%60===0&&G.t<9) hint('start',FASE?FASE.aviso:'VÁ ATÉ OS NÁUFRAGOS',4.5);
+    if(FASE&&G.saved>=FASE.meta){ if(!G.fimT) tocarVitoria(); G.fimT+=dt; if(G.fimT>1.8) vencer(); }
+  }
+}
+/* central: encostar de lado num prédio, num iceberg ou na encosta segura o helicóptero; rápido demais, amassa o casco */
+function baterNaParede(){
+  const h=G.heli, dentro=x=>{ let m=Infinity; for(const d of [-20,-10,0,10,20]) m=Math.min(m,firmeY(x+d)); return h.y+HB-m; };
+  const agora=dentro(h.x); if(agora<=6) return;
+  if(agora>dentro(h.px)+0.01){
+    if(!G.dead&&Math.abs(h.vx)>44){ hurt(Math.abs(h.vx)*0.09); G.shk=Math.max(G.shk,2); Snd.burst(0.2,480,0.22); burst(h.x+Math.sign(h.vx)*24,h.y,5,CREAM,50,10,0.5,1); }
+    h.x=h.px; h.vx*=-0.3;
+  }
+  const preso=dentro(h.x); if(preso>6) h.x+=dentro(h.x-2)<dentro(h.x+2)?-0.8:0.8; // a parede é que andou
+}
+/* central: a água passou do telhado ou do convés: quem estava ali vai nadar */
+function alagar(){
+  for(const g of G.groups){
+    if(!g.firme||midY(g.x,G.t)>g.pose.y-3) continue;
+    for(const p of g.people) if(p.st==='raft'){
+      const q=personPos(g,p); p.st='foi';
+      G.swim.push({x:q.x,y:midY(q.x,G.t),vx:0,vy:0,rot:0,vr:0,t:0,ph:p.ph,st:'swim',armed:true,cry:rnd(0.5,4)});
+    }
+    g.people=g.people.filter(p=>p.st!=='foi');
   }
 }
 
@@ -547,7 +599,10 @@ function stepChain(dt){
       if(i===1){ B.x-=ddx*f; B.y-=ddy*f; } else { A.x+=ddx*f*0.5; A.y+=ddy*f*0.5; B.x-=ddx*f*0.5; B.y-=ddy*f*0.5; }
     }
   }
-  for(let i=1;i<n;i++){ const p=c[i], fy=floorY(p.x); if(p.y>fy){ p.y=fy; p.py=fy+(p.y-p.py)*0; } }
+  for(let i=1;i<n;i++){ const p=c[i], fy=floorY(p.x); if(p.y>fy){
+    if(MAPA&&p.y-fy>6&&floorY(p.px)>p.y-1) p.x=p.px; // central: encostou de lado numa parede, em vez de saltar para cima dela
+    else { p.y=fy; p.py=fy+(p.y-p.py)*0; }
+  } }
 }
 
 function updBoard(dt){
@@ -588,7 +643,7 @@ function updBoard(dt){
       const last=G.chain[G.chain.length-1];
       G.chain.push({x:last.x,y:last.y+RIDER_SEG,px:last.x,py:last.y+RIDER_SEG});
       p.st='rider'; p.ph=rnd(TAU); p.wet=0; p.grace=GRACE; G.riders.push(p);
-      hint('carry','LEVE-OS AO PORTA-AVIÕES',4);
+      hint('carry','LEVE-OS '+(FASE?FASE.base.ao:'AO PORTA-AVIÕES'),4);
       Snd.blip(620,980,0.14,'square',0.1);
       G.chatT=Math.min(G.chatT,0.8);
     }
@@ -601,7 +656,7 @@ function updWet(dt){
     const p=G.riders[i], b=G.chain[ROPE_N+i]; if(!b) continue;
     if(p.grace>0) p.grace-=dt;
     const wy=midY(b.x,G.t);
-    const onShip=b.x>HULL_L-6&&b.x<HULL_R+6;            // sobre o navio não é água
+    const onShip=b.x>HULL_L-6&&b.x<HULL_R+6||MAPA&&!naAgua(b.x); // sobre o navio não é água
     if(!onShip&&b.y>=wy-2){
       if(p.grace<=0) p.wet+=dt;                         // recém-içado: só respinga, ainda não solta
       if(Math.random()<dt*10) burst(b.x+rnd(-4,4),wy,1,CREAM,24,36,0.5,1);
@@ -609,17 +664,19 @@ function updWet(dt){
     } else p.wet=Math.max(0,p.wet-dt*1.5);
   }
 }
-function dropRider(i){
+function dropRider(i,falas=WET_LINES){
   const p=G.riders[i], a=G.chain[ROPE_N-1+i], b=G.chain[ROPE_N+i];
   let x=(a.x+b.x)/2; const y=(a.y+b.y)/2, wy=midY(x,G.t);
   G.riders.splice(i,1); G.chain.splice(ROPE_N+i,1);
   const mid=(HULL_L+HULL_R)/2; x=x<mid?Math.min(x,HULL_L-8):Math.max(x,HULL_R+8); // nunca cai "dentro" do casco
   const s={x,y:Math.min(y,wy-2),vx:rnd(-14,14),vy:-28,rot:0,vr:rnd(-5,5),t:0,ph:p.ph,st:'fall',armed:false,cry:rnd(1.2,2.4)};
-  G.swim.push(s); if(G.swim.length>10) G.swim.shift();
-  burst(x,wy,9,CREAM,45,55,0.6,1); Snd.burst(0.3,1300,0.18); Snd.blip(380,110,0.3,'sawtooth',0.08);
-  G.bubCool=0; say(pick(WET_LINES),()=>({x:s.x,y:s.y-8}),2);
-  hint('wet','NA ÁGUA! DESÇA A CORDA PARA PEGÁ-LO',4.2);
+  G.swim.push(s); if(G.swim.length>10&&!MAPA) G.swim.shift();
+  if(falas===WET_LINES){ burst(x,wy,9,CREAM,45,55,0.6,1); Snd.burst(0.3,1300,0.18); } Snd.blip(380,110,0.3,'sawtooth',0.08);
+  G.bubCool=0; say(pick(falas),()=>({x:s.x,y:s.y-8}),2);
+  if(falas===WET_LINES) hint('wet','NA ÁGUA! DESÇA A CORDA PARA PEGÁ-LO',4.2);
 }
+/* central: para que lado a água fica mais perto */
+function foraDaParede(x){ for(let d=6;d<400;d+=6){ if(naAgua(x-d)) return -1; if(naAgua(x+d)) return 1; } return -1; }
 function updSwim(dt){
   const mid=(HULL_L+HULL_R)/2;
   for(let i=G.swim.length-1;i>=0;i--){
@@ -627,11 +684,17 @@ function updSwim(dt){
     const wy=midY(s.x,G.t);
     if(s.st==='fall'){
       s.vy+=260*dt; s.x+=s.vx*dt; s.y+=s.vy*dt; s.rot+=s.vr*dt;
-      const w2=midY(s.x,G.t);
+      const w2=midY(s.x,G.t), fy=firmeY(s.x);
+      if(fy<w2&&s.y>=fy-2){ // central: caiu em cima de algo firme e fica esperando ali; ao lado de uma parede, escorrega por fora
+        if(s.y<fy+14){ const g=grupoDaFase({x:s.x,pessoas:1,firme:true}); G.groups.push(g); G.swim.splice(i,1); }
+        else s.x+=foraDaParede(s.x)*60*dt;
+        continue;
+      }
       if(s.y>=w2-2||s.t>3){ s.st='swim'; s.y=w2; s.t=0; s.vx=0; burst(s.x,w2,7,CREAM,40,45,0.5,1); Snd.burst(0.2,1500,0.12); }
     } else {
       s.x+=Math.sin(G.t*0.8+s.ph)*5*dt;                 // braçadas: vai e vem, sem sair do lugar
       if(s.x>HULL_L-6&&s.x<HULL_R+6) s.x+=(s.x<mid?-1:1)*24*dt;
+      else if(MAPA&&!naAgua(s.x)) s.x+=foraDaParede(s.x)*30*dt;
       s.y+=(wy-s.y)*Math.min(1,dt*14);                  // acompanha a onda
       if(Math.random()<dt*3) burst(s.x+rnd(-6,6),wy,1,CREAM,20,30,0.4,1);
       s.cry-=dt;
@@ -650,7 +713,7 @@ function updDeliver(dt){
     if(G.drop<=0){
       G.drop=0.55; G.riders.pop(); const n=L.pop();
       { const left=n.x<(ISL0+ISL1)/2; G.safe.push({x:n.x,y:G.deckY,vx:(left?1:-1)*rnd(17,24),tx:left?ISL0:ISL1,t:0,fr:0}); }
-      G.saved++; if(G.saved>BEST){ BEST=G.saved; try{ localStorage.setItem('jpv_best',String(BEST)); }catch(e){} }
+      G.saved++; if(!FASE&&G.saved>BEST){ BEST=G.saved; try{ localStorage.setItem('jpv_best',String(BEST)); }catch(e){} }
       Snd.blip(500,900,0.1,'triangle',0.14); setTimeout(()=>Snd.blip(900,1300,0.1,'triangle',0.1),90);
       if(Math.random()<0.7){ G.bubCool=0; const s=G.safe[G.safe.length-1]; say(pick(SAFE_LINES),()=>({x:s.x,y:s.y-10}),1.8); }
       hint('saved','MAIS NÁUFRAGOS TE ESPERAM',3.2);
@@ -666,6 +729,12 @@ function updSafeFly(dt){
   }
 }
 function updGroups(){
+  if(MAPA&&!MAPA.repor){ // central: na fase, as pessoas são contadas. Se não der mais para bater a meta, chega outra jangada
+    G.groups=G.groups.filter(g=>g.people.length>0);
+    const vivos=G.groups.reduce((n,g)=>n+g.people.length,0)+G.swim.length+G.riders.length+G.board.filter(b=>!b.g).length;
+    if(G.saved+vivos<FASE.meta) G.groups.push(newGroup(200+rnd(50),3));
+    return;
+  }
   for(let i=G.groups.length-1;i>=0;i--){ const g=G.groups[i]; if(g.people.length===0){ G.groups.splice(i,1); const last=G.groups.length?G.groups[G.groups.length-1].x:300; let nx=last+rnd(240,320); if(W>W0) nx=Math.max(nx,G.camX+W+50); G.groups.push(newGroup(nx,2+((Math.random()*2)|0))); /* central: na cena larga, nasce fora da vista */ } }
 }
 function updChat(dt){
@@ -678,7 +747,7 @@ function updChat(dt){
     for(const g of G.groups){
       const sx=g.x-G.camX; if(sx<-10||sx>W+10) continue;
       const ps=g.people.filter(p=>p.st==='raft'); if(!ps.length) continue; const p=pick(ps);
-      say(pick(RAFT_LINES),()=>personPos(g,p),2.8); break;
+      say(pick(FASE&&FASE.falas.length&&Math.random()<0.7?FASE.falas:RAFT_LINES),()=>personPos(g,p),2.8); break;
     }
   }
 }
@@ -747,15 +816,16 @@ function drawBolt(fa){
 }
 /* história */
 function storyLayout(){
-  const lines=wrapText(STORY_TXT,34), cum=[0], starts=[]; let n=0;
+  const lines=wrapText(FASE?FASE.historia:STORY_TXT,34), cum=[0], starts=[]; let n=0;
   lines.forEach(l=>{ starts.push(n); for(const ch of l){ cum.push(cum[cum.length-1]+((ch==='.'||ch==='!'||ch==='?')?10:ch===','?5:1)); n++; } });
   SL={lines,starts,cum,total:cum[n],n};
 }
+function storyDur(){ if(!SL) storyLayout(); return STORY_DUR*SL.n/STORY_TXT.length; } // central: no mesmo ritmo, para textos de outro tamanho
 function storyTyped(){
   if(!SL) storyLayout();
-  const u=clamp((STT-STORY_LEAD)/STORY_DUR,0,1)*SL.total; let n=0; while(n<SL.n&&SL.cum[n+1]<=u) n++; return n;
+  const u=clamp((STT-STORY_LEAD)/storyDur(),0,1)*SL.total; let n=0; while(n<SL.n&&SL.cum[n+1]<=u) n++; return n;
 }
-function startStory(){ STT=0; state='story'; setUI(); Snd.init(); }
+function startStory(){ STT=0; SL=null; state='story'; setUI(); Snd.init(); }
 function drawStory(){
   const n=storyTyped(), lh=12, L=SL.lines, y0=Math.round((H-L.length*lh)/2);
   let mw=0; L.forEach(l=>{ mw=Math.max(mw,l.length*6-1); }); const x0=Math.round((W-mw)/2);
@@ -778,6 +848,18 @@ function endGame(){
   montarMenu();
 }
 function startGame(){ newGame(); state='play'; setUI(); Snd.init(); }
+/* central: as fases */
+function irParaFases(){ FASE=null; newGame(); state='fases'; setUI(); Snd.tor(0); montarMenu(); SEL=Math.max(0,FASES.findIndex(f=>!PROG[f.chave])); }
+function escolher(f){ FASE=f; startStory(); }
+function tocarVitoria(){ [523,659,784,1047].forEach((f,i)=>setTimeout(()=>{ if(state==='play') Snd.blip(f,f,0.16,'square',0.09); },i*120)); }
+function vencer(){
+  const t=G.t, casco=Math.round(G.heli.hp), antes=PROG[FASE.chave]||{e:0,t:Infinity};
+  G.notas=[true,casco>=50,t<=FASE.tempo]; G.tempo=t; G.recorde=t<(antes.t||Infinity);
+  PROG[FASE.chave]={e:Math.max(antes.e,G.notas.filter(Boolean).length),t:Math.round(Math.min(antes.t||Infinity,t)*10)/10};
+  try{ localStorage.setItem('jpv_fases',JSON.stringify(PROG)); }catch(e){}
+  state='win'; setUI(); Snd.tor(0); montarMenu();
+}
+function relogio(s){ s=Math.floor(s); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); }
 
 /* ================= desenho ================= */
 let RAIN=[], LONG=[];
@@ -829,14 +911,18 @@ function drawSky(){
 function drawCarrier(){
   const ox=Math.round(SHIP_X-G.camX); if(ox>W+4||ox+SHW<-4) return;
   const dy=Math.round(G.deckY), top=dy-SHDK+3;
+  if(MAPA&&MAPA.base) baseDaFase(ox,dy); else {
   ctx.drawImage(SHIP,ox,top);
   // luzes que piscam: pista de pouso, proa e farol do mastro; radar girando
   const blink=((G.t*1.4)|0)&1; ctx.fillStyle=blink?RED:'#5a1a1a';
   ctx.fillRect(ox+12,dy-5,2,2); ctx.fillRect(ox+60,dy-5,2,2); ctx.fillRect(ox+93,top+SHDK-50,2,2); ctx.fillRect(ox+244,dy-5,2,2);
   const rr=Math.sin(G.t*2.2)*6; ctx.fillStyle=CREAM; ctx.fillRect(Math.round(ox+93+rr),top+SHDK-46,2,1);
+  }
   // náufragos já salvos andando no convés
   for(const s of G.safe){ ctx.drawImage(STK.stand[s.fr],Math.round(s.x-G.camX-5),Math.round(s.y-15)); }
 }
+/* central: a base da fase. O convés dela é a linha 56, menos no desenho mais alto, que passa disso para cima */
+function baseDaFase(ox,dy){ ctx.drawImage(MAPA.base,ox,dy+3-SHDK-(MAPA.sobraBase||0)); if(MAPA.luzes) MAPA.luzes(ox,dy); }
 function drawMid(){
   layer(x=>midY(x+G.camX,G.t),PAT.mid,1,[4,3],0.85);
   if(Q===2){
@@ -847,7 +933,7 @@ function drawMid(){
   const k0=Math.floor((G.camX-10)/38);
   for(let k=k0;k<=k0+Math.ceil(W/38)+1;k++){
     const wx=k*38+hash(k)*18, sx=Math.round(wx-G.camX), y=Math.round(midY(wx,G.t)), hv=hash(k+7);
-    if(Math.abs(wx-KC)<150) continue;
+    if(Math.abs(wx-KC)<150||MAPA&&!naAgua(wx)) continue;
     if(hv>0.5){ ctx.fillStyle='rgba(244,241,230,.85)'; ctx.fillRect(sx-2,y-1,6,1); ctx.fillRect(sx-1,y-2,3,1); }
     else if(hv>0.2){ ctx.fillStyle='rgba(237,230,207,.7)'; ctx.fillRect(sx,y-2,1,1); ctx.fillRect(sx-1,y-3,1,1); ctx.fillRect(sx+1,y-3,1,1); }
   }
@@ -857,9 +943,12 @@ function drawRafts(){
     const sx=g.x-G.camX; if(sx<-40||sx>W+40) continue;
     ctx.save(); ctx.translate(Math.round(sx),Math.round(g.pose.y)); ctx.rotate(g.pose.rot);
     const hw=g.hw;
+    if(g.boia) ctx.drawImage(g.boia.desenho,-g.boia.desenho.width>>1,-g.boia.altura-1); // central
+    else if(!g.firme){
     ctx.fillStyle='#0b0b0a'; ctx.beginPath(); ctx.moveTo(-hw,-1); ctx.lineTo(hw,-1); ctx.lineTo(hw-4,4); ctx.lineTo(-hw+4,4); ctx.closePath(); ctx.fill();
     ctx.strokeStyle=CREAM; ctx.lineWidth=1; ctx.stroke();
     ctx.fillStyle=CREAM; ctx.fillRect(hw-4,-17,1,16); ctx.fillRect(hw-3,-17,4,2); ctx.fillRect(-hw+1,-3,2,1);
+    }
     ctx.restore();
     for(const p of g.people){
       if(p.st!=='raft') continue;
@@ -977,19 +1066,21 @@ function arrow(dirx,y,label,col){
   drawText(label,dirx<0?x+10:x-10,y-4,col||CREAM,1,dirx<0?'left':'right');
 }
 function drawHUD(){
-  drawText('RESGATADOS '+G.saved,6,6,CREAM);
+  const placar='RESGATADOS '+G.saved+(FASE?'/'+FASE.meta:''); drawText(placar,6,6,CREAM);
+  if(FASE) drawText(relogio(G.t),16+placar.length*6,6,DIM); // central: o tempo da fase
   const w=44, hp=G.heli.hp/100;
   ctx.fillStyle='rgba(237,230,207,.18)'; ctx.fillRect(6,19,w,4);
   ctx.fillStyle=hp>0.35?CREAM:RED; ctx.fillRect(6,19,Math.round(w*hp),4);
   drawText('CASCO',6+w+4,17,DIM);
   let ly=28;
+  if(MAPA&&MAPA.painel) ly=MAPA.painel(ly); // central
   if(G.riders.length){ drawText('NA CORDA '+G.riders.length+'/'+CAP,6,ly,DIM); ly+=9; }
   if(G.swim.length) drawText('NA ÁGUA '+G.swim.length,6,ly,DIM);
   if(G.hintT>0&&G.hint){ const c=bubbleCv(G.hint,22); ctx.globalAlpha=Math.min(1,G.hintT*2); ctx.drawImage(c,Math.round(W/2-c.width/2),48); ctx.globalAlpha=1; }
   // setas de orientação
   const h=G.heli;
   if(G.riders.length){
-    const cx=KC-G.camX; if(cx<-60||cx>W+60){ const d=Math.round(Math.abs(KC-h.x)/4); arrow(cx<0?-1:1,86,'PORTA-AVIÕES '+d+'M',CREAM); }
+    const cx=KC-G.camX; if(cx<-60||cx>W+60){ const d=Math.round(Math.abs(KC-h.x)/4); arrow(cx<0?-1:1,86,(FASE?FASE.base.nome:'PORTA-AVIÕES')+' '+d+'M',CREAM); }
   } else {
     let best=null,bd=1e9,inWater=false;
     for(const g of G.groups){ if(!g.people.some(p=>p.st==='raft')) continue; const d=Math.abs(g.x-h.x); if(d<bd){bd=d;best=g;inWater=false;} }
@@ -1022,29 +1113,76 @@ function drawOverlay(){
     drawText('PAUSADO',W/2,H*0.26,CREAM,3,'center'); menu.forEach(drawMenuBox);
   } else if(state==='over'){
     ctx.fillStyle='rgba(0,0,0,.6)'; ctx.fillRect(0,0,W,H);
+    if(FASE) drawText(FASE.nome,W/2,H*0.22-18,DIM,1,'center');
     drawText('FIM DE JOGO',W/2,H*0.22,RED,3,'center');
-    drawText('RESGATADOS',W/2,H*0.22+46,DIM,1,'center'); drawText(String(G.saved),W/2,H*0.22+58,CREAM,3,'center');
-    drawText('PERDIDOS '+G.lost,W/2,H*0.22+92,DIM,1,'center'); drawText('RECORDE '+BEST,W/2,H*0.22+106,DIM,1,'center');
+    drawText('RESGATADOS',W/2,H*0.22+46,DIM,1,'center'); drawText(G.saved+(FASE?'/'+FASE.meta:''),W/2,H*0.22+58,CREAM,3,'center');
+    if(!FASE||MAPA.tornado) drawText('PERDIDOS '+G.lost,W/2,H*0.22+92,DIM,1,'center');
+    if(!FASE) drawText('RECORDE '+BEST,W/2,H*0.22+106,DIM,1,'center');
     menu.forEach(drawMenuBox);
+  } else if(state==='fases') drawFases();
+  else if(state==='win') drawVitoria();
+}
+/* central: a lista de fases e o fim de cada uma */
+const ESTRELA=['...#...','...#...','#######','.#####.','..###..','.##.##.','.#...#.'];
+function estrela(x,y,cheia,n=1){ ctx.fillStyle=cheia?CREAM:'rgba(237,230,207,.22)'; ESTRELA.forEach((l,j)=>{ for(let i=0;i<7;i++) if(l[i]==='#') ctx.fillRect(Math.round(x)+i*n,Math.round(y)+j*n,n,n); }); }
+const MINIS=new Map();
+function mini(f){
+  let c=MINIS.get(f); if(c) return c;
+  c=mk(46,30); const g=c.getContext('2d'); g.fillStyle='#0b0b0a'; g.fillRect(0,0,46,30);
+  if(f) f.mini(g,KIT); else { // "mar sem fim": só a onda, e mais onda atrás
+    for(const [y,a,cor] of [[12,3,.3],[17,4,.55],[23,3,.9]]){ g.fillStyle='#161615'; for(let x=0;x<46;x++){ const t=Math.round(y-a*Math.sin(x*0.22+y)); g.fillStyle='#141413'; g.fillRect(x,t,1,30-t); g.fillStyle='rgba(237,230,207,'+cor+')'; if(x%3) g.fillRect(x,t,1,1); } }
   }
+  MINIS.set(f,c); return c;
+}
+function drawCartaoFase(it,i){
+  const on=i===SEL, f=it.fase, feito=f&&PROG[f.chave];
+  ctx.fillStyle=on?'rgba(58,56,49,.96)':'rgba(8,8,7,.88)'; ctx.fillRect(it.x,it.y,it.w,it.h);
+  ctx.strokeStyle=on?CREAM:'rgba(237,230,207,.34)'; ctx.lineWidth=1; ctx.strokeRect(it.x+.5,it.y+.5,it.w-1,it.h-1);
+  ctx.drawImage(mini(f),it.x+4,it.y+4);
+  ctx.strokeStyle='rgba(237,230,207,.25)'; ctx.strokeRect(it.x+3.5,it.y+3.5,47,31);
+  const x=it.x+59; drawText(f?(FASES.indexOf(f)+1)+'. '+f.nome:'MAR SEM FIM',x,it.y+6,CREAM);
+  if(f){ for(let k=0;k<3;k++) estrela(x+k*10,it.y+22,!!feito&&k<feito.e); drawText(feito?'TEMPO '+relogio(feito.t):'RESGATE '+f.meta,x+36,it.y+20,DIM); }
+  else drawText('RECORDE '+BEST,x,it.y+20,DIM);
+}
+function drawFases(){
+  ctx.fillStyle='rgba(0,0,0,.62)'; ctx.fillRect(0,0,W,H);
+  drawText('ESCOLHA A FASE',W/2,menu[0].y-32,CREAM,2,'center');
+  menu.forEach(drawCartaoFase);
+}
+function drawVitoria(){
+  ctx.fillStyle='rgba(0,0,0,.66)'; ctx.fillRect(0,0,W,H);
+  const y=Math.round(H*0.16), ultima=FASES.indexOf(FASE)===FASES.length-1;
+  drawText(FASE.nome,W/2,y-18,DIM,1,'center');
+  drawText(ultima?'MISSÃO CUMPRIDA!':'FASE CUMPRIDA!',W/2,y,CREAM,2,'center');
+  G.notas.forEach((n,k)=>estrela(W/2-46+k*34,y+34,n,3));
+  ['RESGATADOS '+G.saved,'CASCO '+Math.round(G.heli.hp)+'%','TEMPO '+relogio(G.tempo)+(G.recorde?' - RECORDE!':'')].forEach((l,k)=>drawText(l,W/2,y+72+k*13,CREAM,1,'center'));
+  const falta=[null,'ESTRELA: CHEGUE COM O CASCO ACIMA DE 50%','ESTRELA: TERMINE EM ATÉ '+relogio(FASE.tempo)].filter((l,k)=>l&&!G.notas[k]);
+  if(ultima) falta.unshift('TODO MUNDO VOLTOU PARA CASA, PILOTO.');
+  falta.forEach((l,k)=>drawText(l,W/2,y+118+k*13,DIM,1,'center'));
+  menu.forEach(drawMenuBox);
 }
 function render(){
   if(state==='story'){ ctx.setTransform(1,0,0,1,0,0); ctx.fillStyle='#000'; ctx.fillRect(0,0,W,H); drawStory(); return; }
   const sh=G.shk, ox=sh>0.05?(Math.random()*2-1)*sh:0, oy=sh>0.05?(Math.random()*2-1)*sh:0;
   ctx.setTransform(1,0,0,1,Math.round(ox),Math.round(oy));
   drawSky();
+  if(MAPA&&MAPA.ceu) MAPA.ceu();
   layer(sx=>farY(sx,G.camX,G.t),PAT.far,0.3,[3,4],0.38);
   drawCarrier();
+  if(MAPA&&MAPA.fundo) MAPA.fundo();
   drawMid();
   drawRafts(); drawSwim();
+  if(MAPA&&MAPA.perigo) MAPA.perigo();
   drawTornado();
   if(state==='title') drawBuoy();
   layer(sx=>frontY(sx,G.camX,G.t),PAT.front,1.25,[4,3],0.8);
   if(state==='title') buoyFoam();
   drawHeli(); drawRope(); drawParts();
   ctx.setTransform(1,0,0,1,0,0);
-  drawRain(); drawBubbles();
-  if(state!=='title') drawHUD();
+  if(MAPA&&MAPA.frente) MAPA.frente();
+  if(!MAPA||!MAPA.semChuva) drawRain();
+  drawBubbles();
+  if(state!=='title'&&state!=='fases'&&state!=='win') drawHUD();
   drawOverlay();
 }
 
@@ -1057,6 +1195,7 @@ function arrowSvg(rot){
 }
 el.bu.innerHTML=arrowSvg(0); el.bd.innerHTML=arrowSvg(180); el.bl.innerHTML=arrowSvg(-90); el.br.innerHTML=arrowSvg(90);
 function setUI(){
+  cv.style.cursor='';
   const p=state==='play';
   el.bp.hidden=!p; ['bl','br','bu','bd'].forEach(k=>{ el[k].hidden=!p||!TOQUE; });
   if(!p){ for(const k in INP) INP[k]=0; palco.querySelectorAll('.btn.on').forEach(b=>b.classList.remove('on')); }
@@ -1074,11 +1213,24 @@ function pauseGame(){
 /* central: os menus ficam numa função só, para voltarem ao centro quando a janela muda de tamanho */
 function montarMenu(){
   SEL=-1;
-  if(state==='over') menu=[{label:'TENTAR DE NOVO',x:W/2-70,y:H*0.62,w:140,h:26,act:()=>{ startGame(); }}];
+  const voltar=y=>({label:'FASES',x:W/2-70,y,w:140,h:26,act:irParaFases});
+  if(state==='over') menu=[{label:'TENTAR DE NOVO',x:W/2-70,y:H*0.62,w:140,h:26,act:()=>{ startGame(); }},voltar(H*0.62+36)];
+  else if(state==='win'){
+    const prox=FASES[FASES.indexOf(FASE)+1], y=H*0.62;
+    menu=[...(prox?[{label:'PRÓXIMA FASE',x:W/2-70,y,w:140,h:26,act:()=>escolher(prox)}]:[]),
+      {label:'JOGAR DE NOVO',x:W/2-70,y:y+(prox?36:0),w:140,h:26,act:startGame},voltar(y+(prox?72:36))];
+  }
+  else if(state==='fases'){ // uma coluna em pé, duas deitada; o "mar sem fim" fecha a lista, de ponta a ponta
+    const col=W>=540?2:1, w=col===2?250:246, h=38, vao=6, lin=Math.ceil(FASES.length/col)+1;
+    const alto=lin*(h+vao)-vao, x0=Math.round((W-(col*w+(col-1)*vao))/2), y0=Math.round(Math.max(46,(H-alto)/2+14));
+    menu=[...FASES,null].map((f,i)=>({fase:f,x:f?x0+(i%col)*(w+vao):x0,y:y0+(f?Math.floor(i/col):lin-1)*(h+vao),w:f?w:col*w+(col-1)*vao,h,act:()=>escolher(f)}));
+    menu.colunas=col;
+  }
   else if(state==='pause') menu=[
     {label:'CONTINUAR',x:W/2-70,y:H*0.40,w:140,h:26,act:()=>{ state='play'; setUI(); Snd.resume(); }},
     {label:()=>MUTED?'SOM: DESLIGADO':'SOM: LIGADO',x:W/2-70,y:H*0.40+36,w:140,h:26,act:()=>{ Snd.setMute(!MUTED); }},
-    {label:'REINICIAR',x:W/2-70,y:H*0.40+72,w:140,h:26,act:()=>{ startGame(); Snd.resume(); }}
+    {label:'REINICIAR',x:W/2-70,y:H*0.40+72,w:140,h:26,act:()=>{ startGame(); Snd.resume(); }},
+    {...voltar(H*0.40+108),act:()=>{ Snd.resume(); irParaFases(); }}
   ];
 }
 ouvir(el.bp,'pointerdown',e=>{ e.preventDefault(); pauseGame(); });
@@ -1091,25 +1243,40 @@ ouvir(palco,'pointerdown',e=>{
 ouvir(cv,'pointerdown',e=>{
   e.preventDefault();
   const r=cv.getBoundingClientRect(), x=(e.clientX-r.left)/r.width*W, y=(e.clientY-r.top)/r.height*H;
-  if(state==='title'){ if(TIT>=TIT_WAIT) startStory(); return; }
+  if(state==='title'){ if(TIT>=TIT_WAIT){ Snd.init(); irParaFases(); if(TOQUE) SEL=-1; } return; }
   if(state==='story'){ if(x>=SKIP.x-8&&x<=SKIP.x+SKIP.w+8&&y>=SKIP.y-8&&y<=SKIP.y+SKIP.h+8) startGame(); return; }
   for(const it of menu){ if(x>=it.x&&x<=it.x+it.w&&y>=it.y&&y<=it.y+it.h){ it.act(); return; } }
+});
+/* central: com mouse, a opção embaixo dele acende */
+ouvir(cv,'pointermove',e=>{
+  if(e.pointerType!=='mouse'||!['pause','over','win','fases'].includes(state)) return;
+  const r=cv.getBoundingClientRect(), x=(e.clientX-r.left)/r.width*W, y=(e.clientY-r.top)/r.height*H;
+  const i=menu.findIndex(it=>x>=it.x&&x<=it.x+it.w&&y>=it.y&&y<=it.y+it.h);
+  if(i>=0) SEL=i; cv.style.cursor=i>=0?'pointer':'';
 });
 const KEYS={ArrowLeft:'left',a:'left',A:'left',ArrowRight:'right',d:'right',D:'right',ArrowUp:'up',w:'up',W:'up',ArrowDown:'down',s:'down',S:'down'};
 /* central: teclas na barra do site (links, volume) são dela; atalhos do navegador (Ctrl+S…) passam direto */
 const deFora=e=>e.ctrlKey||e.metaKey||e.altKey||(e.target.closest&&e.target.closest('a,button,input')&&!palco.contains(e.target));
 ouvir(window,'keydown',e=>{
   if(deFora(e)) return;
-  const dir=KEYS[e.key], parado=state==='pause'||state==='over';
+  const dir=KEYS[e.key], parado=state==='pause'||state==='over'||state==='win'||state==='fases';
   if(dir&&parado){ // central: setas escolhem nos menus
     e.preventDefault(); const n=menu.length;
+    if(state==='fases'&&menu.colunas===2){
+      const ult=n-1; // a última ocupa as duas colunas
+      if(SEL<0) SEL=0;
+      else if(dir==='down') SEL=SEL===ult?0:Math.min(SEL+2,ult);
+      else if(dir==='up') SEL=SEL===ult?ult-2:SEL<2?ult:SEL-2;
+      else if(SEL!==ult) SEL^=1;
+      return;
+    }
     if(dir==='down') SEL=(SEL+1)%n; else if(dir==='up') SEL=(Math.max(SEL,0)+n-1)%n;
     return;
   }
   if(dir){ INP[dir]=1; e.preventDefault(); }
   else if(e.repeat) return; // central: segurar Enter na abertura pulava a história junto
   else if(e.key==='p'||e.key==='P'||e.key==='Escape'){ if(state==='play') pauseGame(); else if(state==='pause') menu[0].act(); }
-  else if((e.key==='Enter'||e.key===' ')&&!(e.target.closest&&e.target.closest('button'))){ e.preventDefault(); if(state==='title'){ if(TIT>=TIT_WAIT) startStory(); } else if(state==='story') startGame(); else if(parado) menu[Math.max(SEL,0)].act(); }
+  else if((e.key==='Enter'||e.key===' ')&&!(e.target.closest&&e.target.closest('button'))){ e.preventDefault(); if(state==='title'){ if(TIT>=TIT_WAIT){ Snd.init(); irParaFases(); } } else if(state==='story') startGame(); else if(parado) menu[Math.max(SEL,0)].act(); }
 });
 ouvir(window,'keyup',e=>{ if(KEYS[e.key]) INP[KEYS[e.key]]=0; });
 ouvir(window,'blur',()=>{ for(const k in INP) INP[k]=0; if(!TOQUE) pauseGame(); }); // central: no computador, trocar de janela pausa
@@ -1139,11 +1306,22 @@ function resize(){
   if(G){
     // o mar é uma fração da altura: quem está no ar desce ou sobe junto com ele, e a câmera continua no helicóptero
     const dy=(H-h0)*0.64; G.heli.y+=dy; for(const p of G.chain){ p.y+=dy; p.py+=dy; }
-    G.camX+=(w0-W)/2; G.deckY=midY(KC,G.t)-22;
+    G.camX+=(w0-W)/2; G.deckY=convesY(G.t);
+    for(const s of G.swim) s.y+=dy;
   }
-  if(state==='pause'||state==='over'){ const sel=SEL; montarMenu(); SEL=sel; }
+  if(state==='pause'||state==='over'||state==='win'||state==='fases'){ const sel=SEL; montarMenu(); SEL=sel; }
 }
 const vigia=new ResizeObserver(resize); vigia.observe(palco);
+
+/* central: o que as fases usam do motor (ver fases/tipos.ts) */
+const KIT={
+  get W(){ return W; }, get H(){ return H; }, get G(){ return G; }, NOS_CORDA:ROPE_N, ctx,
+  px:x=>Math.round(x-G.camX), py:a=>Math.round(H*0.64-a),
+  onda:(x,t,f)=>ondaY(x,t)*carrierEnv(x)*f,
+  hash,rnd,mk,ln,letras:textCv,texto:drawText,estilhacos:burst,ferir:hurt,dica:hint,
+  soltar:(i,falas)=>{ if(state==='play'&&!G.dead&&!G.fimT&&G.riders[i]&&!(G.riders[i].grace>0)) dropRider(i,falas); },
+  estrondo:(d,f,v)=>{ if(state==='play') Snd.burst(d,f,v); }, bipe:(a,b,d,v)=>{ if(state==='play') Snd.blip(a,b,d,'sawtooth',v); }
+};
 
 /* ================= laço principal ================= */
 let last=performance.now(), acc=0, slow=0, ema=1/60;

@@ -57,7 +57,7 @@ const LEQUE = [null, 37, 39, 12, 23];
 
 const CAPAS: Record<ChaveJogo, { resumo: string; titulo: React.ReactNode; capa: React.ReactNode }> = {
   'jogo-pixel': {
-    resumo: 'Resgate de helicóptero no meio da tempestade. Por Weslle Lacerda.',
+    resumo: 'Resgate de helicóptero no meio da tempestade, em seis fases. Por Weslle Lacerda.',
     titulo: <TituloPixel altura="1.25rem" className="mt-0.5 mb-2.5" />,
     // eslint-disable-next-line @next/next/no-img-element -- arte em pixels ampliada sem suavizar: o otimizador borraria.
     capa: <img src={capaPixel.src} alt="" className="capa object-cover [image-rendering:pixelated]" />,

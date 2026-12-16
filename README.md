@@ -211,6 +211,12 @@ No fim da partida, ganhando ou perdendo, um aviso mostra a pontuação, o record
 - **Jogo Pixel:** de Weslle Lacerda ([original](https://github.com/WeslleeeBR/Jogo-pixel)). Resgate de helicóptero no meio
   da tempestade. O código é o dele, em `src/app/jogos/jogo-pixel/motor.js`; o que mudou para caber aqui e para jogar no
   computador está marcado com `central:`. Setas ou WASD pilotam, P pausa. O fim de jogo é a tela do próprio jogo.
+  - **Fases:** mar aberto, cidade alagada, fogo na plataforma, mar de gelo, ilha do vulcão e o último navio. Cada uma tem mapa,
+    história e perigo próprios, e até três estrelas: cumprir a meta, chegar com o casco acima de 50% e terminar no tempo.
+    Todas já começam abertas. Foram feitas aqui, em cima do motor do Weslle; "Mar sem fim" é o jogo original dele, sem
+    mudança nenhuma.
+  - **Criar outra fase:** cada uma é um arquivo em `src/app/jogos/jogo-pixel/fases/`. Copie a mais parecida, acrescente em
+    `index.ts` e ela entra na lista. O que dá para usar está explicado em `tipos.ts`.
 - **Campo minado:** a primeira casa nunca explode. Botão direito, F ou segurar o dedo põe a bandeira. No celular em pé os
   campos são mais estreitos e têm recorde próprio.
 - **Paciência:** compra de uma ou de três. Clicar leva a carta para o melhor lugar; também dá para arrastar. C compra, Z
