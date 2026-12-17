@@ -4,7 +4,7 @@ Um site da Zenir com jogos para a turma: um bingo completo, para muita gente ao 
 [salas ao vivo](#salas-ao-vivo-dominó-pife-e-forca), e jogos de uma pessoa só para passar o tempo. No bingo, o sorteio roda no
 telão, cada pessoa marca a própria cartela no celular (ou numa cartela impressa) e o acompanhamento mostra quanto falta para
 o BINGO. Funciona pela internet ou [sem internet](#sem-internet), na rede do
-local. Next.js 15 + Drizzle + Postgres (Neon, ou local no modo off-line).
+local. Next.js 15 + Drizzle + Postgres (Supabase, ou local no modo off-line).
 
 ## Acesso
 
@@ -343,9 +343,15 @@ No fim da partida, ganhando ou perdendo, um aviso mostra a pontuação, o record
 
 ```powershell
 npm install
-npm run db:push   # cria ou atualiza as tabelas bingo_* no banco do .env (DB / DB_POOLER)
+npm run db:push   # cria ou atualiza as tabelas bingo_* no banco do .env (PLAY_DB)
 npm run dev       # desenvolvimento, http://localhost:3500
 ```
+
+O banco fica no `.env`, em `PLAY_DB`: o endereço do Supabase com o pooler, porta 6543 (em **Connect**, "Transaction
+pooler"). Na Vercel, a mesma variável vai nas configurações do projeto. O site entra por TLS e confere o certificado com a
+raiz do Supabase, que está em `src/server/db/conexao.mjs`; o `db:push` usa a porta 5432 do mesmo pooler, que aceita mudar
+tabelas. Todas as tabelas têm RLS ligado e nenhuma regra, então a API pública do Supabase não lê nem grava nada: o site
+entra como dono delas. Um endereço do Neon em `PLAY_DB` também funciona, pelo driver dele.
 
 Num banco de antes da central, o `db:push` só acrescenta: as tabelas `bingo_ajustes`, `bingo_desempates`, `bingo_partidas`,
 `bingo_registros` e `bingo_salas`, e as colunas `papel`, `ativo` e `ultimo_acesso` (usuários), `excluido_em` (eventos), `rodada_tocada`
