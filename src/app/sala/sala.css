@@ -613,18 +613,6 @@
     left: 50%;
     scale: 1.5;
   }
-  .mesa-setas {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    z-index: -1;
-    width: min(96cqw, 118cqh, 34rem);
-    translate: -50% -50%;
-    transform: perspective(46rem) rotateX(42deg);
-    fill: var(--color-ouro);
-    opacity: 0.5;
-    pointer-events: none;
-  }
 
   /* ───────────────────────── Dominó ───────────────────────── */
   .domino-palco {
@@ -887,6 +875,478 @@
     background: #a86500;
   }
 
+  /* ───────────────────────── Forca ─────────────────────────
+   * Uma folha de caderno em cima da mesa: a forca de um lado, a palavra do outro. Estreita, a palavra vai para baixo e ganha
+   * a largura toda.
+   */
+  .forca-centro {
+    container: centro / size;
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    place-items: center;
+  }
+  .folha {
+    --q: clamp(0.85rem, 4.6cqh, 1.4rem);
+    --forca: min(34cqw, 46cqh, 10rem);
+    position: relative;
+    display: grid;
+    grid-template: 'forca dica' auto 'forca erros' minmax(0, 1fr) 'palavra palavra' minmax(0, 1.1fr) / var(--forca) minmax(0, 1fr);
+    gap: clamp(0.15rem, 1.5cqh, 0.5rem) clamp(0.5rem, 3cqw, 1.5rem);
+    width: min(100%, 62rem);
+    height: min(100%, 31rem);
+    border-radius: 6px;
+    padding: clamp(0.7rem, 5cqh, 1.6rem) clamp(0.6rem, 3cqw, 1.8rem) clamp(0.4rem, 3cqh, 1.1rem);
+    box-shadow:
+      0 2px 0 #d9d6ee,
+      0 1rem 2.2rem rgb(10 6 50 / 0.5);
+  }
+  /* Os furos da espiral, por onde se vê a mesa. */
+  .folha::before {
+    content: '';
+    position: absolute;
+    inset: clamp(0.18rem, 1.2cqh, 0.45rem) 0.6rem auto;
+    height: clamp(0.35rem, 2cqh, 0.6rem);
+    background: radial-gradient(circle closest-side, #372c92 92%, transparent) 50% 0 / 1.5rem 100% round;
+  }
+  .folha-forca {
+    grid-area: forca;
+    min-height: 0;
+  }
+  .folha-forca > .boneco {
+    width: 100%;
+    height: 100%;
+  }
+  .folha-dica {
+    grid-area: dica;
+    min-width: 0;
+    line-height: 1.15;
+  }
+  .folha-dica > b {
+    display: block;
+    font-size: clamp(1.1rem, min(5.5cqw, 9cqh), 2.1rem);
+    font-weight: 900;
+    text-wrap: balance;
+    color: var(--color-azul);
+  }
+  .folha-dica > span {
+    font-size: clamp(0.8125rem, min(3.4cqw, 5cqh), 1.05rem);
+    font-weight: 600;
+  }
+  .folha-erros {
+    grid-area: erros;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    align-content: flex-start;
+    gap: 0.1rem 0.7rem;
+    min-width: 0;
+    font-size: clamp(0.8125rem, min(3.4cqw, 5cqh), 1.05rem);
+    font-weight: 700;
+  }
+  .folha-erros > ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 0.5em;
+    font-size: clamp(1.2rem, min(6cqw, 8.5cqh), 1.9rem);
+    line-height: 1.1;
+    font-weight: 900;
+  }
+  .folha-errada {
+    position: relative;
+  }
+  .folha-errada > b {
+    display: inline-block;
+  }
+  /* O risco por cima da letra que não tinha. */
+  .folha-errada::after,
+  .ditas > [data-errou='true']::after,
+  .resultado-ditas > [data-errou='true']::after {
+    content: '';
+    position: absolute;
+    top: 46%;
+    left: -12%;
+    width: 124%;
+    height: max(2px, 0.11em);
+    border-radius: 1em;
+    background: var(--color-tinta);
+    rotate: -24deg;
+  }
+  .folha-errada[data-nova='true']::after {
+    animation: correr 0.2s ease-out 0.64s both;
+    transform-origin: 0 50%;
+  }
+  .folha-ajuda {
+    line-height: 1.2;
+  }
+  .folha-ajuda > button {
+    font-weight: 800;
+    color: var(--color-vermelho-escuro);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .folha-palavra {
+    grid-area: palavra;
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    place-items: center;
+    min-width: 0;
+    min-height: 0;
+  }
+  .folha-pensando {
+    max-width: 24rem;
+    text-align: center;
+    font-size: clamp(1rem, min(5cqw, 7cqh), 1.6rem);
+    line-height: 1.2;
+    font-weight: 800;
+    text-wrap: balance;
+    color: var(--color-azul);
+  }
+  .folha-pensando > i::after {
+    content: '...';
+    display: inline-block;
+    width: 1.2em;
+    overflow: hidden;
+    text-align: left;
+    vertical-align: bottom;
+    animation: reticencias 1.4s steps(4, jump-none) infinite;
+  }
+  .forca-palavra {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    gap: calc(var(--l) * 0.34);
+    font-size: calc(var(--l) * 1.06);
+    line-height: 1;
+    font-weight: 900;
+  }
+  .forca-linha,
+  .forca-pedaco {
+    display: flex;
+    gap: calc(var(--l) * 0.16);
+  }
+  .forca-pedaco[data-espaco='true']:not(:last-child) {
+    margin-right: calc(var(--l) * 0.56);
+  }
+  .forca-casa {
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--l);
+    height: calc(var(--l) * 1.28);
+  }
+  .forca-casa > b {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+  }
+  /* O traço embaixo de cada letra, e o próprio hífen. */
+  .forca-casa::after {
+    content: '';
+    position: absolute;
+    right: 3%;
+    bottom: 0;
+    left: 3%;
+    height: max(2px, calc(var(--l) * 0.075));
+    border-radius: 1em;
+    background: var(--color-azul);
+    transform-origin: 0 50%;
+  }
+  .forca-casa[data-hifen='true'] {
+    width: calc(var(--l) * 0.5);
+  }
+  .forca-casa[data-hifen='true']::after {
+    bottom: 46%;
+  }
+  .forca-palavra[data-nova='true'] .forca-casa::after {
+    animation: correr 0.22s ease-out calc(0.2s + var(--i) * 45ms) both;
+  }
+  /* Chutando: a próxima casa a preencher pisca. */
+  .forca-casa[data-vez='true']::after {
+    background: var(--color-vermelho);
+    animation: chamar 0.5s ease-in-out infinite alternate;
+  }
+  .forca-rascunho {
+    color: rgb(49 39 131 / 0.6);
+  }
+  /* Quem pôs a palavra vê a lápis o que falta. */
+  .forca-sei {
+    color: rgb(49 39 131 / 0.28);
+  }
+  .forca-faltou {
+    color: var(--color-vermelho);
+    animation: acender 0.3s ease-out calc(0.35s + var(--i) * 70ms) both;
+  }
+  /* Completa: marca-texto por cima da palavra inteira. */
+  .forca-palavra[data-completa='true'] .forca-linha {
+    position: relative;
+    isolation: isolate;
+  }
+  .forca-palavra[data-completa='true'] .forca-linha::before {
+    content: '';
+    position: absolute;
+    inset: 6% -2.5% 4%;
+    z-index: -1;
+    border-radius: 0.2em 0.5em 0.25em 0.45em;
+    background: rgb(255 214 64 / 0.85);
+    transform-origin: 0 50%;
+    animation: correr 0.55s cubic-bezier(0.4, 0, 0.2, 1) 0.15s both;
+  }
+  /* O chute errado: um papel que cai na mesa, balança a cabeça e vai embora. */
+  .forca-chute-errado {
+    position: absolute;
+    z-index: 25;
+    max-width: 96%;
+    border-radius: 6px;
+    background: #fff;
+    padding: 0.15em 0.6em;
+    font-size: clamp(1.3rem, min(7cqw, 13cqh), 3rem);
+    line-height: 1.15;
+    font-weight: 900;
+    text-align: center;
+    box-shadow: 0 0.6rem 1.6rem rgb(10 6 50 / 0.55);
+  }
+  .forca-chute-errado > b {
+    position: relative;
+    display: inline-block;
+    animation: negar 0.45s ease-in-out 0.66s both;
+  }
+  .forca-chute-errado > b::after {
+    content: '';
+    position: absolute;
+    top: 48%;
+    left: -4%;
+    width: 108%;
+    height: 0.13em;
+    border-radius: 1em;
+    background: var(--color-tinta);
+    transform-origin: 0 50%;
+    animation: correr 0.25s ease-out 1.05s both;
+  }
+  @container centro (min-width: 23rem) and (min-aspect-ratio: 7/5) {
+    .folha {
+      --forca: min(30cqw, 74cqh, 19rem);
+      grid-template: 'forca dica' auto 'forca palavra' minmax(0, 1fr) 'forca erros' minmax(2.2em, auto) / var(--forca) minmax(0, 1fr);
+    }
+    /* A margem vermelha do caderno separa a forca da palavra. */
+    .folha::after {
+      content: '';
+      position: absolute;
+      inset-block: 0;
+      left: calc(var(--forca) + clamp(0.6rem, 3cqw, 1.8rem) + clamp(0.25rem, 1.5cqw, 0.75rem));
+      width: 2px;
+      background: rgb(227 6 19 / 0.35);
+    }
+    .folha-erros {
+      align-content: center;
+    }
+  }
+
+  /* O balão fica abaixo do nome e dos pontos: aqui eles não mudam de lugar com a mão. */
+  .sala[data-jogo='forca'] .assento .placa-fala {
+    top: calc(100% + 0.15rem);
+  }
+  /* As letras que cada um já disse, em papeizinhos na frente dele. Com muitas, um fica por cima do outro. */
+  .ditas {
+    --lado: clamp(1.35rem, 5.4cqw, 1.9rem);
+    display: flex;
+    justify-content: center;
+    width: 100%;
+    max-width: calc(var(--lado) * 6);
+    min-height: var(--lado);
+    padding-right: calc(var(--lado) * 0.4);
+  }
+  .ditas > span {
+    position: relative;
+    display: grid;
+    flex: 0 1 calc(var(--lado) + 3px);
+    min-width: 0;
+  }
+  .ditas b {
+    display: grid;
+    place-items: center;
+    width: var(--lado);
+    height: var(--lado);
+    border-radius: 5px;
+    background: #fff;
+    font-size: calc(var(--lado) * 0.72);
+    line-height: 1;
+    font-weight: 900;
+    box-shadow: -1px 1px 4px rgb(10 6 50 / 0.45);
+  }
+  /* Em volta da mesa, quem está no alto não sai do lugar: as letras dele vão ficando ao lado. */
+  @container mesa (min-width: 26rem) and (min-aspect-ratio: 11/10) {
+    .sala[data-jogo='forca'] .assento[data-pos^='topo'] {
+      position: relative;
+    }
+    .sala[data-jogo='forca'] .assento[data-pos^='topo'] .placa-texto {
+      padding-left: 0;
+    }
+    .assento[data-pos^='topo'] > .ditas {
+      position: absolute;
+      left: calc(100% + 0.6rem);
+      justify-content: flex-start;
+      width: max-content;
+      max-width: min(calc(var(--lado) * 6), 17cqw);
+    }
+    .assentos[style*='--outros: 5'] .assento[data-pos^='topo'] > .ditas,
+    .assentos[style*='--outros:5'] .assento[data-pos^='topo'] > .ditas {
+      max-width: 9.5cqw;
+    }
+    .sala[data-jogo='forca'] .assentos[data-fileira='true'] {
+      grid-area: 1 / 1 / 2 / -1;
+    }
+    .sala[data-jogo='forca'] .assentos[data-fileira='true'] > .assento {
+      flex: 1 1 0;
+      flex-direction: column;
+      gap: 0.3rem;
+    }
+    .assentos[data-fileira='true'] > .assento > .ditas {
+      position: static;
+      justify-content: center;
+      width: 100%;
+    }
+  }
+  /* Três no alto de uma mesa estreita: o nome encurta para as letras não caírem em cima do vizinho. */
+  @container mesa (min-width: 26rem) and (max-width: 46rem) and (min-aspect-ratio: 11/10) {
+    .sala[data-jogo='forca'] .assentos:is([style*='--outros: 5'], [style*='--outros:5']) > .assento[data-pos^='topo'] .placa {
+      gap: 0.35rem;
+    }
+    .sala[data-jogo='forca'] .assentos:is([style*='--outros: 5'], [style*='--outros:5']) > .assento[data-pos^='topo'] .placa-texto {
+      max-width: 12cqw;
+    }
+    .sala[data-jogo='forca'] .assentos:is([style*='--outros: 5'], [style*='--outros:5']) > .assento[data-pos^='topo'] > .ditas {
+      left: calc(100% + 0.3rem);
+    }
+  }
+  .ditas > [data-errou='true'] b {
+    background: #cfcbe6;
+  }
+  .ditas > [data-errou='true']::after {
+    left: 0;
+    width: var(--lado);
+  }
+
+  /* O teclado do celular, sempre à mão. Branca, a tecla ainda pode; apagada, já foi. */
+  .forca-teclado {
+    --tecla: clamp(2.35rem, 6.1vh, 3.5rem);
+    display: grid;
+    grid-template-columns: repeat(20, minmax(0, 1fr));
+    gap: clamp(0.22rem, 0.8vw, 0.4rem) clamp(0.18rem, 0.7vw, 0.4rem);
+    max-width: 46rem;
+    margin-inline: auto;
+    padding-top: 0.15rem;
+  }
+  .forca-tecla {
+    position: relative;
+    display: grid;
+    grid-column: span 2;
+    place-items: center;
+    height: var(--tecla);
+    border-radius: 10px;
+    background: #fff;
+    font-size: clamp(1.1rem, 3vh, 1.55rem);
+    line-height: 1;
+    font-weight: 800;
+    color: var(--color-azul);
+    box-shadow: 0 3px 0 #a9a1d8;
+    touch-action: manipulation;
+    transition:
+      translate 0.08s,
+      opacity 0.15s;
+  }
+  .forca-tecla[data-tecla='A'] {
+    grid-column: 2 / span 2;
+  }
+  .forca-tecla[data-tecla='Z'] {
+    grid-column: 1 / span 2;
+  }
+  .forca-tecla:not([data-uso], :disabled):active {
+    translate: 0 3px;
+    box-shadow: none;
+  }
+  .forca-teclado[data-minha='false'] > .forca-tecla {
+    opacity: 0.6;
+    cursor: default;
+  }
+  .forca-tecla[data-uso] {
+    background: rgb(255 255 255 / 0.14);
+    color: rgb(255 255 255 / 0.6);
+    box-shadow: none;
+    cursor: default;
+  }
+  .forca-tecla[data-uso='achou'] {
+    color: #ffd95e;
+  }
+  .forca-tecla[data-uso='errou']::after {
+    content: '';
+    position: absolute;
+    top: 48%;
+    left: 24%;
+    width: 52%;
+    height: 2px;
+    border-radius: 2px;
+    background: rgb(255 255 255 / 0.75);
+    rotate: -24deg;
+  }
+  .forca-tecla:disabled {
+    opacity: 0.5;
+  }
+  .forca-chutar {
+    grid-column: span 6;
+    height: var(--tecla);
+    padding: 0 0.3rem !important;
+    font-size: clamp(0.95rem, 2.4vh, 1.15rem);
+  }
+  .forca-teclado[data-chutando='true'] > .forca-chutar {
+    grid-column: span 4;
+  }
+  .forca-autor {
+    margin-inline: auto;
+    max-width: 34rem;
+    padding: 0.4rem 0 0.8rem;
+    text-align: center;
+    font-weight: 700;
+    text-wrap: balance;
+  }
+  .forca-por {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+    gap: 0.5rem 0.8rem;
+    max-width: 46rem;
+    margin-inline: auto;
+    padding: clamp(0.8rem, 2.5vh, 1.2rem);
+  }
+  .forca-por > label {
+    display: grid;
+    gap: 0.25rem;
+    font-size: 0.875rem;
+    font-weight: 700;
+    color: var(--color-azul);
+  }
+  .forca-por .campo {
+    padding-block: 0.6rem;
+  }
+  .forca-por-erro {
+    grid-column: 1 / -1;
+    font-size: 0.875rem;
+    font-weight: 700;
+    color: var(--color-vermelho-escuro);
+  }
+  .forca-por-erro:empty {
+    display: none;
+  }
+  .forca-por-botoes {
+    display: flex;
+    flex-wrap: wrap;
+    grid-column: 1 / -1;
+    gap: 0.5rem;
+  }
+  .forca-por-botoes > .botao {
+    flex: 1 1 9rem;
+  }
+
   /* ───────────────────────── O desenho de cada um ───────────────────────── */
   .lugar-figura {
     display: grid;
@@ -937,6 +1397,38 @@
   }
   .resultado-cartas > .carta + .carta {
     margin-left: -3.6em;
+  }
+  .resultado-palavra {
+    margin-top: 1rem;
+    border-radius: 14px;
+    background: var(--color-azul-claro);
+    padding: 0.7rem 1rem 0.8rem;
+    text-align: center;
+    line-height: 1.15;
+    color: var(--color-azul);
+  }
+  .resultado-palavra > span {
+    font-weight: 700;
+  }
+  .resultado-palavra > b {
+    display: block;
+    font-size: clamp(1.5rem, 7.5vw, 2.4rem);
+    font-weight: 900;
+    letter-spacing: 0.04em;
+    text-wrap: balance;
+  }
+  .resultado-ditas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 0.55rem;
+    min-height: 1.35rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+  .resultado-ditas > b {
+    position: relative;
+    font-size: 1.05rem;
+    font-weight: 900;
   }
   .resultado-linha {
     display: flex;
@@ -1011,6 +1503,26 @@
   }
 }
 
+@keyframes correr {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes negar {
+  20%,
+  60% {
+    translate: -0.22em 0;
+  }
+  40%,
+  80% {
+    translate: 0.22em 0;
+  }
+}
+@keyframes reticencias {
+  from {
+    width: 0;
+  }
+}
 @keyframes chamar {
   from {
     opacity: 0.35;

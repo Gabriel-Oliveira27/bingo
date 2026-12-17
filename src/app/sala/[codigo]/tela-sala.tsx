@@ -4,12 +4,13 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Dialogo } from '@/components/dialogo';
 import { Icone } from '@/components/icones';
-import { prepararSons, somAcabou, somCarta, somChegou, somPassou, somPedra, somSuaVez, somVenceu } from '@/components/sons';
+import { prepararSons, somAcabou, somCarta, somChegou, somLetraCerta, somLetraErrada, somPassou, somPedra, somSuaVez, somVenceu } from '@/components/sons';
 import { SimboloZenir } from '@/components/marca';
 import { Titulo } from '@/components/titulo';
 import { useConsulta } from '@/components/use-consulta';
 import { useTelaAcesa } from '@/components/use-tela-acesa';
 import type { LanceDomino } from '@/domain/jogos/domino';
+import type { LanceForca } from '@/domain/jogos/forca';
 import type { LancePife } from '@/domain/jogos/pife';
 import type { EstadoSala } from '@/server/salas';
 import { useAviso } from '../../jogos/partida';
@@ -20,6 +21,7 @@ import { Entrada, Espera } from './espera';
 import { Assentos, Placa } from './assentos';
 import { gritoDa, pontos, situacao, timeDe } from './frases';
 import { JogoDomino } from './jogo-domino';
+import { JogoForca } from './jogo-forca';
 import { JogoPife } from './jogo-pife';
 import { Resultado } from './resultado';
 import { useEncenacao } from './use-encenacao';
@@ -57,9 +59,10 @@ export function TelaSala({ inicial, nickSugerido, endereco, qrSvg, saida }: Prop
   const idSair = useId();
 
   const { eu, partida, fase } = sala;
-  // Com a minha própria carta ainda voando do monte já dá para descartar: quem joga rápido não espera a animação.
-  const euComprei = sala.jogo === 'pife' && lance?.lugar === eu && ultimo && doServidor.vez === eu;
-  const minhaVez = fase === 'jogando' && eu !== null && sala.vez === eu && (!lance || euComprei);
+  // Com a minha carta ainda voando do monte já dá para descartar, e com a letra certa ainda no ar, dizer outra: quem joga
+  // rápido não espera a animação.
+  const continuo = sala.jogo !== 'domino' && lance?.lugar === eu && ultimo && doServidor.fase === 'jogando' && doServidor.vez === eu;
+  const minhaVez = fase === 'jogando' && eu !== null && sala.vez === eu && (!lance || continuo);
   const terminou = !!partida?.fim && (fase === 'intervalo' || fase === 'fim');
   const [resultado, fecharResultado] = useAviso(terminou, RESULTADO_MS);
   useTelaAcesa(fase === 'jogando' && eu !== null);
@@ -180,7 +183,7 @@ export function TelaSala({ inicial, nickSugerido, endereco, qrSvg, saida }: Prop
         )}
         {sala.jogo === 'domino' ? (
           <JogoDomino {...doJogo} partida={sala.partida!} lance={lance as LanceDomino | null} />
-        ) : (
+        ) : sala.jogo === 'pife' ? (
           <JogoPife
             {...doJogo}
             rodada={`${sala.codigo}:${sala.rodada}`}
@@ -188,6 +191,8 @@ export function TelaSala({ inicial, nickSugerido, endereco, qrSvg, saida }: Prop
             lance={lance as LancePife | null}
             bater={doServidor.jogo === 'pife' ? (doServidor.partida?.bater ?? null) : null}
           />
+        ) : (
+          <JogoForca {...doJogo} nomes={sala.lugares.map((l) => l.nome)} partida={sala.partida!} lance={lance as LanceForca | null} />
         )}
         {eu === null && (
           <div className="sala-mao sala-assistindo">
@@ -236,6 +241,11 @@ function useSonsDaSala(sala: EstadoSala, lance: Lance | null) {
     // A pedra e a carta soam quando pousam; a compra, quando sai do monte.
     if (lance.tipo === 'jogou' || lance.tipo === 'descartou') {
       const t = setTimeout(lance.tipo === 'jogou' ? somPedra : somCarta, VOO_MS * 0.88);
+      return () => clearTimeout(t);
+    }
+    if (lance.tipo === 'disse' || lance.tipo === 'chutou') {
+      const casas = lance.tipo === 'disse' ? lance.casas.length : lance.certo ? 6 : 0;
+      const t = setTimeout(() => (casas ? somLetraCerta(casas) : somLetraErrada()), VOO_MS * 0.88);
       return () => clearTimeout(t);
     }
     if (lance.tipo === 'passou') somPassou();

@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { escolherPedra, type Domino } from '@/domain/jogos/domino';
+import { jogadaNaForca, separa, type Forca } from '@/domain/jogos/forca';
 import { jogadaDoComputador, type Pife } from '@/domain/jogos/pife';
 import { avancar, criarSala, entrarNaSala, LARGADA_MS, lerOpcoes, pedirNaSala, verSala, type JogoDeSala, type Sala } from '@/domain/sala';
 import type { EstadoSala } from '@/server/salas';
 import { comecarEncenacao, naTela, receber, seguir, type Encenacao } from '../encenacao';
 
 const DONOS = ['ana', 'beto', 'caio', 'duda'];
-function abrir(jogo: JogoDeSala, pessoas: number): Sala {
+function abrir(jogo: JogoDeSala, pessoas: number, turma = false): Sala {
   let n = 0;
   const novoId = () => `l${++n}`;
-  let s = criarSala(jogo, lerOpcoes(jogo, { vagas: pessoas }), 'ana', 'ana', novoId);
+  let s = criarSala(jogo, lerOpcoes(jogo, { vagas: pessoas, turma }), 'ana', 'ana', novoId);
   for (const d of DONOS.slice(1, pessoas)) s = entrarNaSala(s, d, d, 0, novoId) as Sala;
   return avancar(s, LARGADA_MS);
 }
@@ -19,16 +20,16 @@ function jogar(s: Sala): Sala {
   const pedido =
     s.jogo === 'domino'
       ? { tipo: 'jogar', ...escolherPedra(s.partida as Domino, vez) }
-      : (() => {
-          const j = jogadaDoComputador(s.partida as Pife, vez);
-          return { ...j };
-        })();
+      : s.jogo === 'pife'
+        ? { ...jogadaDoComputador(s.partida as Pife, vez) }
+        : { ...jogadaNaForca(s.partida as Forca) };
   const r = pedirNaSala(s, s.lugares[vez].dono!, pedido, 0, () => 'x');
   if (typeof r === 'string') throw new Error(r);
   return r;
 }
 const ver = (s: Sala, versao: number, dono: string | null): EstadoSala => ({ codigo: 'BCDFG', versao, ...verSala(s, dono, 0) });
-const semOrdem = (e: EstadoSala) => ({ ...e.partida!, mao: e.partida!.mao && [...e.partida!.mao].sort((a, b) => a - b) });
+type DeMao = Exclude<EstadoSala, { jogo: 'forca' }>;
+const semOrdem = (e: DeMao) => ({ ...e.partida!, mao: e.partida!.mao && [...e.partida!.mao].sort((a, b) => a - b) });
 
 describe('a encenação dos lances', () => {
   it('passo a passo, termina igual à sala do servidor, para quem joga e para quem assiste', () => {
@@ -41,12 +42,12 @@ describe('a encenação dos lances', () => {
         for (let i = 0; i < 60 && s.fase === 'jogando'; i++) {
           // Às vezes a consulta demora e traz duas jogadas de uma vez.
           for (let k = 0; k <= i % 2 && s.fase === 'jogando'; k++) s = jogar(s);
-          const depois = ver(s, ++versao, dono);
+          const depois = ver(s, ++versao, dono) as DeMao;
           e = receber(e, depois);
-          let ultimo = naTela(e);
+          let ultimo = naTela(e) as DeMao;
           for (let passos = 0; e.quadro; passos++) {
             if (passos > 12) throw new Error('a encenação não termina');
-            ultimo = naTela(e);
+            ultimo = naTela(e) as DeMao;
             // No meio do caminho, a conta de pedras ou cartas na mão nunca fica negativa, e o fim ainda não aparece.
             expect(Math.min(...ultimo.partida!.quantas)).toBeGreaterThanOrEqual(0);
             expect(ultimo.partida!.fim).toBeNull();
@@ -65,6 +66,36 @@ describe('a encenação dos lances', () => {
         }
       }
   }, 30_000);
+
+  it('na forca, cada letra aparece no lance dela, e a folha termina igual à do servidor', () => {
+    for (let vez = 0; vez < 40; vez++) {
+      let s = abrir('forca', 2 + (vez % 3), vez % 2 === 1);
+      const dono = vez % 4 === 3 ? null : DONOS[vez % 2];
+      let versao = 1;
+      let e: Encenacao = comecarEncenacao(ver(s, versao, dono));
+      for (let i = 0; i < 60 && s.fase === 'jogando'; i++) {
+        for (let k = 0; k <= i % 3 && s.fase === 'jogando'; k++) s = jogar(s);
+        const depois = ver(s, ++versao, dono) as Extract<EstadoSala, { jogo: 'forca' }>;
+        e = receber(e, depois);
+        let folha = (naTela(e) as typeof depois).partida!;
+        for (let passos = 0; e.quadro; passos++) {
+          if (passos > 12) throw new Error('a encenação não termina');
+          const cena = naTela(e) as typeof depois;
+          folha = cena.partida!;
+          const lance = e.quadro.lance;
+          expect(folha.fim).toBeNull();
+          // A palavra não aparece antes da hora para quem não a pôs.
+          if (cena.eu === null || cena.eu !== folha.autor) expect(folha.palavra).toBeNull();
+          if (lance.tipo === 'pos') expect(folha.casas.every((c) => c === null || separa(c))).toBe(true);
+          if (lance.tipo === 'disse') for (const c of lance.casas) expect(folha.casas[c]).not.toBeNull();
+          e = seguir(e);
+        }
+        expect(naTela(e)).toBe(depois);
+        const { casas, ditas, boneco, passo, dica } = depois.partida!;
+        expect(folha).toMatchObject({ casas, ditas, boneco, passo, dica });
+      }
+    }
+  });
 
   it('rodada nova, aba escondida e lances perdidos vão direto para a sala nova', () => {
     const s = abrir('domino', 4);

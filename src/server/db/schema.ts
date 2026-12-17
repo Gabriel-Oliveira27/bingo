@@ -249,8 +249,8 @@ export const registros = pgTable(
 /* ─────────────── Salas ao vivo ─────────────── */
 
 /**
- * As salas de dominó e de Pife. A partida inteira cabe no `estado`, com as mãos de todos: ele nunca sai do servidor, cada
- * aparelho recebe só o que pode ver (ver verSala em src/domain/sala.ts). Duram um dia.
+ * As salas de dominó, de Pife e de forca. A partida inteira cabe no `estado`, com as mãos de todos e a palavra escondida: ele
+ * nunca sai do servidor, cada aparelho recebe só o que pode ver (ver verSala em src/domain/sala.ts). Duram um dia.
  */
 export const salas = pgTable(
   'bingo_salas',

@@ -199,7 +199,7 @@ export function aquecer(m: Mesa, cena: Cena) {
     'campo-minado': ['placa', 'terra', 'trinco'],
     paciencia: ['carta', 'trinco'],
     'casa-cheia': ['copinho', 'trinco', 'ar'],
-    sala: ['carta', 'placa', 'trinco'],
+    sala: ['carta', 'placa', 'trinco', 'ar'],
   };
   for (const qual of timbres[cena]) amostra(m, qual);
 }
@@ -633,6 +633,21 @@ export function pedra(m: Mesa, t: number) {
 /** Dominó: alguém não tinha o que jogar e passou. Dois toques na mesa. */
 export function passou(m: Mesa, t: number) {
   for (const d of [0, 0.13]) tocar(m, t + d, 'placa', { volume: 0.16, tom: 0.62, eco: 0.05 });
+}
+
+/** Forca: a letra cai na folha, uma nota mais alta para cada casa em que ela aparece. */
+export function letraCerta(m: Mesa, t: number, casas: number) {
+  for (let i = 0; i < Math.min(casas, 8); i++) {
+    tocar(m, t + i * 0.11, 'carta', { volume: 0.28, tom: sorteio(1.15, 1.3), eco: 0.05 });
+    sino(m, t + 0.02 + i * 0.11, ESCALA[2 + i] ?? 'C6', 0.15, 0.6);
+  }
+}
+
+/** Forca: a letra não tem. Dois riscos de caneta e um baque. */
+export function letraErrada(m: Mesa, t: number) {
+  sopro(m, t, 0.09, 2600, 4200, 0.3);
+  sopro(m, t + 0.12, 0.11, 3800, 2300, 0.34);
+  grave(m, t + 0.1, 130, 62, 0.3, 0.32);
 }
 
 /** Chegou a vez de quem está com este aparelho: duas notas que sobem. */

@@ -31,6 +31,7 @@ export function Espera({ sala, endereco, qrSvg, nickSugerido, ocupado, entrar, p
         <p className="font-semibold text-white/90">
           {plural(opcoes.vagas, 'lugar', 'lugares')}
           {opcoes.duplas && ', em duplas'}, até {pontos(opcoes.ate)}
+          {opcoes.turma && '. A turma põe as palavras'}
         </p>
       </div>
 
@@ -121,7 +122,7 @@ export function Entrada({ sala, nickSugerido, ocupado, entrar }: Pick<Props, 'sa
     >
       <h2 className="text-xl leading-tight font-extrabold text-balance text-azul">{dono ? `${dono} chamou você para jogar` : 'Tem lugar na mesa'}</h2>
       <p className="mt-1 mb-4">
-        {sala.fase === 'espera' ? 'Ponha um nick e entre. Não precisa de cadastro.' : 'O jogo já começou. Ponha um nick e assuma o lugar de um computador, com as cartas e os pontos dele.'}
+        {sala.fase === 'espera' ? 'Ponha um nick e entre. Não precisa de cadastro.' : `O jogo já começou. Ponha um nick e assuma o lugar de um computador, com ${sala.jogo === 'forca' ? 'os pontos' : 'as cartas e os pontos'} dele.`}
       </p>
       <CampoNick nick={nick} aoMudar={setNick} autoFocus />
       <button type="submit" className="botao botao-vermelho mt-4 w-full text-lg" disabled={ocupado}>
@@ -130,6 +131,8 @@ export function Entrada({ sala, nickSugerido, ocupado, entrar }: Pick<Props, 'sa
     </form>
   );
 }
+
+const NO_CONVITE: Record<EstadoSala['jogo'], string> = { domino: 'dominó', pife: 'Pife', forca: 'forca' };
 
 function Convite({ codigo, endereco, qrSvg, jogo }: { codigo: string; endereco: string; qrSvg: string; jogo: EstadoSala['jogo'] }) {
   const [aviso, setAviso] = useState<string | null>(null);
@@ -170,7 +173,7 @@ function Convite({ codigo, endereco, qrSvg, jogo }: { codigo: string; endereco: 
             <button
               type="button"
               className="botao botao-claro"
-              onClick={() => void navigator.share({ title: 'Central de Jogos', text: `Vem jogar ${jogo === 'domino' ? 'dominó' : 'Pife'}! Sala ${codigo}`, url: endereco }).catch(() => {})}
+              onClick={() => void navigator.share({ title: 'Central de Jogos', text: `Vem jogar ${NO_CONVITE[jogo]}! Sala ${codigo}`, url: endereco }).catch(() => {})}
             >
               <Icone nome="convidar" />
               Mandar convite

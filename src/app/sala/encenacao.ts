@@ -1,4 +1,5 @@
 import type { LanceDomino, VisaoDomino } from '@/domain/jogos/domino';
+import { PARTES_DO_CHUTE, separa, type LanceForca, type VisaoForca } from '@/domain/jogos/forca';
 import type { LancePife, VisaoPife } from '@/domain/jogos/pife';
 import type { EstadoSala } from '@/server/salas';
 
@@ -8,8 +9,8 @@ import type { EstadoSala } from '@/server/salas';
  * sempre a sala do servidor, então a mesa nunca termina diferente dela.
  */
 
-export type Lance = LanceDomino | LancePife;
-type Partida = VisaoDomino | VisaoPife;
+export type Lance = LanceDomino | LancePife | LanceForca;
+type Partida = VisaoDomino | VisaoPife | VisaoForca;
 
 const mudarEm = (lista: number[], n: number, quanto: number) => lista.map((x, i) => (i === n ? x + quanto : x));
 /** O que está na mão nova e ainda não está na que aparece, até `quantas`. */
@@ -60,6 +61,23 @@ export function aplicarPife(p: VisaoPife, l: LancePife, alvo: VisaoPife, eu: num
   return nova;
 }
 
+export function aplicarForca(p: VisaoForca, l: LanceForca, alvo: VisaoForca, eu: number | null): VisaoForca {
+  const nova: VisaoForca = { ...p, fim: null, lances: [...p.lances, l] };
+  if (l.tipo === 'pos') {
+    // As casas aparecem vazias, mesmo que o servidor já tenha letras nelas: cada uma chega no seu lance.
+    nova.passo = 'letras';
+    nova.dica = alvo.dica;
+    nova.casas = alvo.casas.map((c) => (c !== null && separa(c) ? c : null));
+    nova.palavra = eu !== null && eu === alvo.autor ? alvo.palavra : null;
+  } else if (l.tipo === 'disse') {
+    nova.ditas = [...p.ditas, { letra: l.letra, lugar: l.lugar }];
+    if (l.casas.length) nova.casas = p.casas.map((c, i) => (l.casas.includes(i) ? alvo.casas[i] : c));
+    else nova.boneco = alvo.boneco.slice(0, p.boneco.length + 1);
+  } else if (l.certo) nova.casas = [...l.palavra];
+  else nova.boneco = alvo.boneco.slice(0, p.boneco.length + PARTES_DO_CHUTE);
+  return nova;
+}
+
 /* ─────────────── A fila de lances ─────────────── */
 
 /** O que a mesa mostra enquanto um lance acontece. */
@@ -79,7 +97,9 @@ const DEMAIS = 10;
 export const comecarEncenacao = (sala: EstadoSala): Encenacao => ({ sala, fila: [], quadro: null });
 
 function aplicar(p: Partida, { lance, sala }: NaFila): Partida {
-  return sala.jogo === 'domino' ? aplicarDomino(p as VisaoDomino, lance as LanceDomino, sala.partida!, sala.eu) : aplicarPife(p as VisaoPife, lance as LancePife, sala.partida! as VisaoPife, sala.eu);
+  if (sala.jogo === 'domino') return aplicarDomino(p as VisaoDomino, lance as LanceDomino, sala.partida!, sala.eu);
+  if (sala.jogo === 'pife') return aplicarPife(p as VisaoPife, lance as LancePife, sala.partida!, sala.eu);
+  return aplicarForca(p as VisaoForca, lance as LanceForca, sala.partida!, sala.eu);
 }
 
 /** Chegou outra versão da sala. `semEncenar`: vai direto para ela (aba escondida ou pouca animação pedida). */
@@ -105,11 +125,31 @@ export function seguir(e: Encenacao): Encenacao {
   return { ...e, fila, quadro: { ...e.quadro, lance: proximo.lance, partida: aplicar(e.quadro.partida, proximo) } };
 }
 
-/** Quanto tempo cada lance fica na tela. Com vários esperando, todos andam mais depressa. */
-export function duracaoDo(l: Lance, esperando: number) {
-  const ms = l.tipo === 'jogou' || l.tipo === 'descartou' ? 900 : l.tipo === 'passou' ? 680 : 'quantas' in l ? 480 + 130 * Math.min(l.quantas, 8) : 760;
-  return esperando > 2 ? ms * 0.65 : ms;
+/** Entre uma letra e outra quando várias voam juntas para a folha. */
+export const ENTRE_LETRAS_MS = 110;
+
+function tempoDo(l: Lance) {
+  switch (l.tipo) {
+    case 'jogou':
+    case 'descartou':
+      return 900;
+    case 'passou':
+      return 680;
+    case 'comprou':
+      return 'quantas' in l ? 480 + 130 * Math.min(l.quantas, 8) : 760;
+    case 'virou':
+      return 760;
+    case 'pos':
+      return 900;
+    // A letra voa e cai em cada casa dela; a errada é riscada, e o boneco ganha uma parte.
+    case 'disse':
+      return l.casas.length ? 850 + ENTRE_LETRAS_MS * l.casas.length : 1250;
+    case 'chutou':
+      return l.certo ? 1500 : 2100;
+  }
 }
+/** Quanto tempo cada lance fica na tela. Com vários esperando, todos andam mais depressa. */
+export const duracaoDo = (l: Lance, esperando: number) => tempoDo(l) * (esperando > 2 ? 0.65 : 1);
 
 /** A sala como aparece agora: a do servidor, com a partida no ponto em que a encenação está. */
 export function naTela({ sala, quadro }: Encenacao): EstadoSala {

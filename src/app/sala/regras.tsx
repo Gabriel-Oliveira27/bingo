@@ -1,5 +1,6 @@
 import { BATIDAS } from '@/domain/jogos/domino';
-import { FORMATOS_DE_SALA, type JogoDeSala } from '@/domain/sala';
+import { ESCONDIDAS_PARA_DOBRAR, PARTES, PARTES_DO_CHUTE } from '@/domain/jogos/forca';
+import { ESCREVER_MS, FORMATOS_DE_SALA, type JogoDeSala } from '@/domain/sala';
 
 /** Como se joga, em poucas linhas. O que está aqui é o que o código faz (src/domain/jogos). */
 const REGRAS: Record<JogoDeSala, React.ReactNode[]> = {
@@ -24,6 +25,16 @@ const REGRAS: Record<JogoDeSala, React.ReactNode[]> = {
     'Bate quem arrumar as nove cartas em trincas e sequências: 1 ponto. Com as dez, sem descartar: 2 pontos.',
     'Se a carta que alguém jogou no lixo fecha o seu jogo, dá para bater com ela mesmo fora da sua vez, até o próximo comprar.',
     'Quando o monte acaba, o lixo é embaralhado e vira monte.',
+  ],
+  forca: [
+    'A palavra e o boneco são de todos. Cada um risca com a caneta da sua cor, e a dica fica no alto da folha.',
+    'Na sua vez, diga uma letra. Acertou, jogue de novo. Errou, o boneco ganha uma parte e a vez passa. Quem diz A acha também Á e Ã, e quem diz C acha Ç.',
+    <>
+      Quem completa a palavra leva 1 ponto. Dá para chutar a palavra inteira: com {ESCONDIDAS_PARA_DOBRAR} letras diferentes ou mais ainda escondidas, vale 2. Chute errado custa{' '}
+      {PARTES_DO_CHUTE} partes do boneco.
+    </>,
+    `São ${PARTES} partes. Com o boneco pronto, a rodada acaba e ninguém leva.`,
+    `Se a turma põe as palavras, cada rodada é de uma pessoa, que tem ${ESCREVER_MS / 1000} segundos para escrever. Se ninguém adivinhar, o ponto é dela.`,
   ],
 };
 

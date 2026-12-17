@@ -658,6 +658,71 @@
     pointer-events: none;
     animation: gritar 1.5s cubic-bezier(0.2, 1.4, 0.4, 1) 0.4s both;
   }
+
+  /* ───────────────────────── Forca ─────────────────────────
+   * Folha de caderno quadriculado, caneta azul na forca e, no resto, a caneta de cada um: a cor acompanha o desenho do lugar
+   * (.lugar-figura, em sala.css), só que escura, para ler no branco.
+   */
+  .papel {
+    --q: 1.2rem;
+    background:
+      linear-gradient(rgb(49 39 131 / 0.13) 1px, transparent 1px) 0 -1px / var(--q) var(--q),
+      linear-gradient(90deg, rgb(49 39 131 / 0.13) 1px, transparent 1px) -1px 0 / var(--q) var(--q),
+      #fff;
+    color: var(--color-tinta);
+  }
+  [data-caneta] {
+    --tinta: #9a5b00;
+    color: var(--tinta);
+  }
+  [data-caneta='1'] {
+    --tinta: #d90412;
+  }
+  [data-caneta='2'] {
+    --tinta: #0768b8;
+  }
+  [data-caneta='3'] {
+    --tinta: #0b7a55;
+  }
+  [data-caneta='4'] {
+    --tinta: #5a49cf;
+  }
+  [data-caneta='5'] {
+    --tinta: #c24a00;
+  }
+  .boneco {
+    display: block;
+    overflow: visible;
+    fill: none;
+    stroke: var(--color-azul);
+    stroke-width: 6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .boneco-corpo > [data-caneta] {
+    stroke: var(--tinta);
+    stroke-width: 6.5;
+  }
+  .boneco-corda {
+    stroke-width: 4;
+  }
+  .boneco-corpo > .boneco-cara {
+    stroke-width: 3.4;
+  }
+  .boneco-corpo > path[data-nova='true'] {
+    stroke-dasharray: 1;
+    animation: riscar 0.36s ease-in-out calc(0.62s + var(--i) * 0.34s) both;
+  }
+  .boneco-cara[data-nova='true'] {
+    animation: acender-cara 0.2s ease-out 1s both;
+  }
+  .boneco-corpo {
+    transform-box: view-box;
+    transform-origin: 140px 16px;
+  }
+  .boneco-corpo[data-completo='true'] {
+    animation: balancar 1.5s ease-in-out 1.1s 4;
+  }
   /* ───────────────────────── Casa cheia ─────────────────────────
    * O tabuleiro é uma casa vista de frente: paredes brancas, dezesseis janelas escuras que acendem com cada produto.
    */
@@ -904,6 +969,32 @@
     translate: -50% -50%;
     filter: drop-shadow(0 0.8cqw 0.6cqw rgb(31 25 96 / 0.25));
   }
+  .capa-forca {
+    --q: 5cqw;
+    position: relative;
+  }
+  .capa-forca > .boneco {
+    position: absolute;
+    top: 3cqw;
+    left: 5cqw;
+    height: 56cqw;
+  }
+  .capa-forca > p {
+    position: absolute;
+    right: 6cqw;
+    bottom: 9cqw;
+    display: flex;
+    gap: 2cqw;
+    font-size: 12cqw;
+    line-height: 1.1;
+    font-weight: 900;
+  }
+  .capa-forca > p > span {
+    width: 9.5cqw;
+    height: 14cqw;
+    border-bottom: 1cqw solid var(--color-azul);
+    text-align: center;
+  }
   /* As costas de uma pedra de dominó. O tamanho vem de quem a contém. */
   .pedra-verso {
     display: grid;
@@ -945,6 +1036,32 @@
   }
 }
 
+@keyframes riscar {
+  0% {
+    stroke-dashoffset: 1;
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+@keyframes acender-cara {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes balancar {
+  25% {
+    transform: rotate(5deg);
+  }
+  75% {
+    transform: rotate(-5deg);
+  }
+}
 @keyframes fincar {
   from {
     transform: translateY(-45%) scale(1.15);

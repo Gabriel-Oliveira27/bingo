@@ -7,6 +7,7 @@ import type { NomeIcone } from '@/components/icones';
 export const JOGOS = {
   domino: { nome: 'Dominó', icone: 'domino', aoVivo: true },
   pife: { nome: 'Pife', icone: 'leque', aoVivo: true },
+  forca: { nome: 'Forca', icone: 'forca', aoVivo: true },
   'jogo-pixel': { nome: 'Jogo Pixel', icone: 'helicoptero', aoVivo: false },
   'campo-minado': { nome: 'Campo minado', icone: 'bandeira', aoVivo: false },
   paciencia: { nome: 'Paciência', icone: 'baralho', aoVivo: false },
