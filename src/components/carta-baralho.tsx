@@ -1,5 +1,5 @@
-import { Simbolo } from '@/components/marca';
-import { letraDaCarta, naipeDe, valorDe, vermelha, type Carta, type Naipe } from '@/domain/jogos/paciencia';
+import { SimboloZenir } from '@/components/marca';
+import { letraDaCarta, naipeDe, valorDe, vermelha, type Carta, type Naipe } from '@/domain/jogos/baralho';
 
 /** Os naipes numa grade de 24. A tela desenha em SVG e a chuva de cartas da vitória usa os mesmos no canvas. */
 export const DESENHO_NAIPE: Record<Naipe, string> = {
@@ -80,11 +80,11 @@ export function FrenteCarta({ carta }: { carta: Carta }) {
   );
 }
 
-/** As costas: o xadrez de losangos dos baralhos de sempre, com o símbolo da central no meio. */
+/** As costas: o xadrez de losangos dos baralhos de sempre, com o símbolo da Zenir no meio. */
 export function VersoCarta() {
   return (
     <span className="carta-verso">
-      <Simbolo className="carta-verso-simbolo" />
+      <SimboloZenir className="carta-verso-simbolo" />
     </span>
   );
 }

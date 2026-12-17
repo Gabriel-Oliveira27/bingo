@@ -1,5 +1,6 @@
 import { FrenteCarta, VersoCarta } from '@/components/carta-baralho';
 import { Bandeira, Mina, Produto } from '@/components/desenhos';
+import { Pedra, VersoPedra } from '@/components/pedra';
 import { Telhado } from '@/components/telhado';
 import { Titulo, TituloPixel } from '@/components/titulo';
 import type { ChaveJogo } from '@/domain/catalogo';
@@ -55,7 +56,66 @@ function CapaCampo() {
 /** Verso, dama de paus, ás de espadas, rei de copas e valete de ouros (naipe × 13 + valor − 1). */
 const LEQUE = [null, 37, 39, 12, 23];
 
+/** Três do mesmo número e três seguidas: os dois jeitos de fazer jogo no Pife. */
+const JOGOS_DO_PIFE = [
+  [6, 45, 32],
+  [8, 9, 10],
+];
+/** Uma ponta de coluna do Spider, do rei ao nove, com as fechadas em cima. */
+const COLUNAS_DO_SPIDER = [
+  [null, null, 51, 50, 49],
+  [null, 12, 11, 10, 9, 8],
+  [null, null, null, 46],
+  [null, 48, 47],
+  [null, null, 7, 6],
+];
+/** Uma cobrinha de dominó: os dois números, o lugar e o giro de cada pedra, em larguras de pedra. */
+const COBRINHA = [
+  { lados: [6, 6], x: 1.15, y: 1.1, giro: 0 },
+  { lados: [6, 4], x: 2.700, y: 1.1, giro: -90 },
+  { lados: [4, 1], x: 4.750, y: 1.1, giro: -90 },
+  { lados: [1, 1], x: 6.300, y: 1.1, giro: 0 },
+  { lados: [1, 5], x: 6.300, y: 3.150, giro: 0 },
+  { lados: [5, 3], x: 4.750, y: 3.650, giro: 90 },
+];
+
 const CAPAS: Record<ChaveJogo, { resumo: string; titulo: React.ReactNode; capa: React.ReactNode }> = {
+  domino: {
+    resumo: 'De 2 a 4, sozinho ou em dupla. Chame a turma pelo link: é só pôr um nick.',
+    titulo: <Titulo nome="domino" altura="1.75rem" />,
+    capa: (
+      <div className="capa capa-domino">
+        {COBRINHA.map(({ lados: [cima, baixo], x, y, giro }) => (
+          <span key={`${cima}${baixo}`} style={{ left: `${x * 10.500 + 11}cqw`, top: `${y * 10.500 + 7}cqw`, rotate: `${giro}deg` }}>
+            <Pedra cima={cima} baixo={baixo} />
+          </span>
+        ))}
+        <span style={{ left: '20cqw', top: '48cqw', rotate: '-12deg' }}>
+          <VersoPedra />
+        </span>
+        <span style={{ left: '35cqw', top: '49cqw', rotate: '7deg' }}>
+          <VersoPedra />
+        </span>
+      </div>
+    ),
+  },
+  pife: {
+    resumo: 'Nove cartas, trincas e sequências: quem fechar primeiro bate. De 2 a 6 pessoas.',
+    titulo: <Titulo nome="pife" altura="1.75rem" />,
+    capa: (
+      <div className="capa capa-pife">
+        {JOGOS_DO_PIFE.map((jogo) => (
+          <div key={jogo[0]}>
+            {jogo.map((carta, i) => (
+              <span key={carta} className="carta" style={{ rotate: `${(i - 1) * 7}deg`, translate: `0 ${Math.abs(i - 1) * 4}%` }}>
+                <FrenteCarta carta={carta} />
+              </span>
+            ))}
+          </div>
+        ))}
+      </div>
+    ),
+  },
   'jogo-pixel': {
     resumo: 'Resgate de helicóptero no meio da tempestade, em seis fases. Por Weslle Lacerda.',
     titulo: <TituloPixel altura="1.25rem" className="mt-0.5 mb-2.5" />,
@@ -76,6 +136,23 @@ const CAPAS: Record<ChaveJogo, { resumo: string; titulo: React.ReactNode; capa: 
           <span key={i} className="carta" style={{ rotate: `${(i - 2) * 11}deg`, translate: `${(i - 2) * 56}%` }}>
             {carta === null ? <VersoCarta /> : <FrenteCarta carta={carta} />}
           </span>
+        ))}
+      </div>
+    ),
+  },
+  spider: {
+    resumo: 'Dois baralhos e dez colunas, do rei ao ás. Com 1, 2 ou 4 naipes.',
+    titulo: <Titulo nome="spider" altura="1.75rem" />,
+    capa: (
+      <div className="capa capa-spider">
+        {COLUNAS_DO_SPIDER.map((coluna, n) => (
+          <div key={n}>
+            {coluna.map((carta, i) => (
+              <span key={i} className="carta" data-fechada={carta === null}>
+                {carta === null ? <VersoCarta /> : <FrenteCarta carta={carta} />}
+              </span>
+            ))}
+          </div>
         ))}
       </div>
     ),

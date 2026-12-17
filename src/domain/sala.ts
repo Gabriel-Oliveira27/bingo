@@ -1,0 +1,345 @@
+/**
+ * Uma sala ao vivo: os lugares, quem está neles, a rodada e o placar. Vale para o dominó e para o Pife; as regras de cada
+ * um ficam em src/domain/jogos. Quem falta é completado pelo computador, e a sala anda sozinha: cada espera tem um `prazo`,
+ * e `avancar` faz o que for a hora de fazer. TypeScript puro: cada passo devolve uma sala nova.
+ */
+
+import { sorteadorSeguro, type Sorteador } from './bingo';
+import { darDomino, escolherPedra, jogarPedra, mesmoTime, verDomino, type Domino } from './jogos/domino';
+import { bater, comprar, darPife, descartar, jogadaDoComputador, podeBater, verPife, type Pife } from './jogos/pife';
+import { limparNome } from './nome';
+
+/* ─────────────── O que dá para escolher ─────────────── */
+
+export const JOGOS_DE_SALA = ['domino', 'pife'] as const;
+export type JogoDeSala = (typeof JOGOS_DE_SALA)[number];
+export const ehJogoDeSala = (x: unknown): x is JogoDeSala => JOGOS_DE_SALA.some((j) => j === x);
+
+/** Lugares possíveis, a quantos pontos se joga e quanto cada um tem para jogar. O primeiro de cada lista é o sugerido. */
+export const FORMATOS_DE_SALA = {
+  domino: { vagas: [4, 3, 2], ate: [6, 3, 10], vezMs: 40_000 },
+  pife: { vagas: [4, 2, 3, 5, 6], ate: [3, 5, 1], vezMs: 60_000 },
+} as const satisfies Record<JogoDeSala, { vagas: readonly number[]; ate: readonly number[]; vezMs: number }>;
+
+export type Opcoes = {
+  vagas: number;
+  /** A partida acaba quando alguém chega a tantos pontos. */
+  ate: number;
+  /** Dominó de quatro em duplas: quem senta de frente joga junto. */
+  duplas: boolean;
+};
+
+/** Confere as escolhas vindas da tela. O que não serve vira o sugerido. */
+export function lerOpcoes(jogo: JogoDeSala, bruto: unknown): Opcoes {
+  const { vagas, ate } = FORMATOS_DE_SALA[jogo];
+  const x = (bruto ?? {}) as Partial<Record<keyof Opcoes, unknown>>;
+  const quantas = vagas.find((v) => v === x.vagas) ?? vagas[0];
+  return { vagas: quantas, ate: ate.find((v) => v === x.ate) ?? ate[0], duplas: jogo === 'domino' && quantas === 4 && x.duplas === true };
+}
+
+export const TAMANHO_NICK = 16;
+/** O nick como vai aparecer na mesa, ou '' se não sobrou nenhuma letra ou número. */
+export function limparNick(bruto: unknown) {
+  const nick = [...limparNome(bruto)].slice(0, TAMANHO_NICK).join('').trim();
+  return /[\p{L}\p{N}]/u.test(nick) ? nick : '';
+}
+
+/** Sem vogais, 0/O nem 1/I/L: não forma palavra e dá para ditar. */
+const LETRAS_DO_CODIGO = 'BCDFGHJKMNPQRSTVWXZ23456789';
+export const novoCodigo = (sortear: Sorteador = sorteadorSeguro) => Array.from({ length: 5 }, () => LETRAS_DO_CODIGO[sortear(LETRAS_DO_CODIGO.length)]).join('');
+/** O código como foi digitado ou colado, ou null se não pode ser um. */
+export function lerCodigo(bruto: unknown) {
+  const codigo = typeof bruto === 'string' ? bruto.trim().toUpperCase() : '';
+  return codigo.length === 5 && [...codigo].every((c) => LETRAS_DO_CODIGO.includes(c)) ? codigo : null;
+}
+
+/** Os jogadores do computador têm nome de produto da loja. O número é o desenho (nível em PRODUTOS, da Casa cheia). */
+export const COMPUTADORES = [
+  { nome: 'Geladeira', figura: 7 },
+  { nome: 'Sofá', figura: 8 },
+  { nome: 'Ventilador', figura: 1 },
+  { nome: 'Fogão', figura: 5 },
+  { nome: 'Lavadora', figura: 6 },
+  { nome: 'Cama', figura: 9 },
+] as const;
+
+/* ─────────────── A sala ─────────────── */
+
+export type Lugar = {
+  id: string;
+  nome: string;
+  /** Hash do segredo do aparelho. Nulo: é o computador. */
+  dono: string | null;
+  /** O desenho do computador. */
+  figura: number | null;
+  /** Deixou o tempo acabar: o computador joga por ela até voltar. */
+  ausente: boolean;
+  /** Já quer a próxima rodada. */
+  pronto: boolean;
+};
+
+export const FASES = ['espera', 'jogando', 'intervalo', 'fim'] as const;
+export type Fase = (typeof FASES)[number];
+
+type Base = {
+  opcoes: Opcoes;
+  lugares: Lugar[];
+  /** Id do lugar de quem cuida da sala. */
+  anfitriao: string;
+  fase: Fase;
+  rodada: number;
+  /** Pontos de cada lugar. Em duplas os dois têm os mesmos. */
+  placar: number[];
+  /** Quem abre a próxima rodada. Nulo na primeira. */
+  comeca: number | null;
+  /** Quando a sala anda sozinha (ms). Nulo: só quando alguém fizer alguma coisa. */
+  prazo: number | null;
+};
+export type Sala = Base & ({ jogo: 'domino'; partida: Domino | null } | { jogo: 'pife'; partida: Pife | null });
+
+/** Com a sala cheia, o tempo de todos se verem antes de começar. */
+export const LARGADA_MS = 5_000;
+/** O computador pensa um pouco, para dar tempo de ver a jogada anterior. */
+const COMPUTADOR_MS = { domino: 1_300, pife: 1_000 };
+/** A carta do lixo fica um instante para quem quiser bater com ela, antes de o computador pegar. */
+const OLHAR_O_LIXO_MS = 2_200;
+export const INTERVALO_MS = 20_000;
+
+const pessoa = (l: Lugar) => l.dono !== null;
+const presente = (l: Lugar) => l.dono !== null && !l.ausente;
+
+const sentar = (id: string, nome: string, dono: string): Lugar => ({ id, nome, dono, figura: null, ausente: false, pronto: false });
+
+export type Ids = () => string;
+
+export function criarSala(jogo: JogoDeSala, opcoes: Opcoes, nome: string, dono: string, novoId: Ids): Sala {
+  const id = novoId();
+  return {
+    jogo,
+    opcoes,
+    lugares: [sentar(id, nome, dono)],
+    anfitriao: id,
+    fase: 'espera',
+    rodada: 0,
+    placar: [],
+    comeca: null,
+    prazo: null,
+    partida: null,
+  };
+}
+
+/** Um computador com nome que ninguém na sala está usando. */
+function computador(lugares: Lugar[], id: string): Lugar {
+  const livre = COMPUTADORES.find((c) => !lugares.some((l) => l.nome === c.nome)) ?? COMPUTADORES[0];
+  return { id, nome: livre.nome, dono: null, figura: livre.figura, ausente: false, pronto: false };
+}
+
+export const lugarDe = (s: Sala, dono: string | null) => (dono === null ? -1 : s.lugares.findIndex((l) => l.dono === dono));
+
+const trocar = (s: Sala, n: number, lugar: Lugar): Sala => ({ ...s, lugares: s.lugares.map((l, i) => (i === n ? lugar : l)) });
+
+/** Quem chega pega uma vaga. Com a partida andando, pega o lugar de um computador, com a mão e os pontos dele. */
+export function entrarNaSala(s: Sala, nome: string, dono: string, agora: number, novoId: Ids): Sala | string {
+  if (lugarDe(s, dono) >= 0) return s;
+  if (!nome) return 'Escreva um nick, com pelo menos uma letra ou número.';
+  const igual = (l: Lugar) => l.nome.toLocaleLowerCase('pt-BR') === nome.toLocaleLowerCase('pt-BR');
+  if (s.lugares.some((l) => pessoa(l) && igual(l))) return 'Já tem alguém com esse nick na sala. Escolha outro.';
+  if (s.fase === 'espera') {
+    if (s.lugares.length >= s.opcoes.vagas) return 'A sala está cheia.';
+    const lugares = [...s.lugares, sentar(novoId(), nome, dono)];
+    return { ...s, lugares, prazo: lugares.length === s.opcoes.vagas ? agora + LARGADA_MS : null };
+  }
+  const n = s.lugares.findIndex((l) => !pessoa(l));
+  if (n < 0) return 'A sala está cheia. Dá para assistir por aqui.';
+  // Se todo mundo tinha saído, quem chega passa a cuidar da sala.
+  const id = s.lugares[n].id;
+  const anfitriao = s.lugares.some(pessoa) ? s.anfitriao : id;
+  return marcarPrazo({ ...trocar(s, n, sentar(id, nome, dono)), anfitriao }, agora);
+}
+
+/** A pessoa do lugar `n` sai (ou é tirada). Com a partida andando, o computador assume a mão dela. */
+function desocupar(s: Sala, n: number, agora: number, novoId: Ids): Sala {
+  const saiu = s.lugares[n];
+  const nova: Sala = s.fase === 'espera' ? { ...s, lugares: s.lugares.filter((_, i) => i !== n), prazo: null } : trocar(s, n, computador(s.lugares, novoId()));
+  const herdeiro = nova.lugares.find(presente) ?? nova.lugares.find(pessoa);
+  if (saiu.id === s.anfitriao && herdeiro) nova.anfitriao = herdeiro.id;
+  return nova.fase === 'espera' ? nova : marcarPrazo(nova, agora);
+}
+
+/* ─────────────── A sala anda ─────────────── */
+
+/** O próximo lance que o computador faz sozinho: por ele mesmo ou por quem se ausentou. */
+function lanceAutomatico(s: Sala): { lugar: number; esperaMs: number } | null {
+  if (!s.partida || s.partida.fim) return null;
+  const auto = (n: number) => !presente(s.lugares[n]);
+  if (s.jogo === 'pife' && s.partida.passo === 'comprar') {
+    // A carta do lixo pode fechar o jogo de algum computador, mesmo fora da vez: o primeiro depois de quem descartou.
+    for (let i = 0; i < s.lugares.length; i++) {
+      const n = (s.partida.vez + i) % s.lugares.length;
+      if (auto(n) && podeBater(s.partida, n)) return { lugar: n, esperaMs: OLHAR_O_LIXO_MS };
+    }
+    const alguemBate = s.lugares.some((_, n) => podeBater(s.partida as Pife, n));
+    if (auto(s.partida.vez)) return { lugar: s.partida.vez, esperaMs: alguemBate ? OLHAR_O_LIXO_MS * 2 : COMPUTADOR_MS.pife };
+    return null;
+  }
+  return auto(s.partida.vez) ? { lugar: s.partida.vez, esperaMs: COMPUTADOR_MS[s.jogo] } : null;
+}
+
+/** Põe o prazo da próxima coisa que acontece sozinha. Quem joga só com o computador não tem pressa. */
+function marcarPrazo(s: Sala, agora: number): Sala {
+  if (s.fase !== 'jogando' || !s.partida) return s;
+  if (s.lugares.every((l) => !pessoa(l))) return { ...s, prazo: null };
+  const auto = lanceAutomatico(s);
+  if (auto) return { ...s, prazo: agora + auto.esperaMs };
+  const sozinho = s.lugares.filter(presente).length < 2;
+  return { ...s, prazo: sozinho ? null : agora + FORMATOS_DE_SALA[s.jogo].vezMs };
+}
+
+function darRodada(s: Sala, agora: number, sortear: Sorteador): Sala {
+  const base = { fase: 'jogando' as const, rodada: s.rodada + 1, lugares: s.lugares.map((l) => ({ ...l, pronto: false })) };
+  const n = s.lugares.length;
+  const nova: Sala =
+    s.jogo === 'domino'
+      ? { ...s, ...base, partida: darDomino(n, s.opcoes.duplas, s.comeca, sortear) }
+      : { ...s, ...base, partida: darPife(n, s.comeca, sortear) };
+  return marcarPrazo(nova, agora);
+}
+
+const comecar = (s: Sala, agora: number, sortear: Sorteador): Sala =>
+  darRodada({ ...s, rodada: 0, comeca: null, placar: s.lugares.map(() => 0) }, agora, sortear);
+
+/** Depois de um lance: se a rodada acabou, soma os pontos e vê se a partida também acabou. */
+function depoisDoLance(s: Sala, agora: number): Sala {
+  const fim = s.partida?.fim;
+  if (!fim) return marcarPrazo(s, agora);
+  const ganhou = (n: number) => fim.lugar !== null && mesmoTime(s.opcoes.duplas, n, fim.lugar);
+  const placar = s.placar.map((p, n) => p + (ganhou(n) ? fim.pontos : 0));
+  const acabou = placar.some((p) => p >= s.opcoes.ate);
+  return {
+    ...s,
+    placar,
+    // Se ninguém levou, abre quem jogou por último.
+    comeca: fim.lugar ?? s.partida!.vez,
+    fase: acabou ? 'fim' : 'intervalo',
+    prazo: acabou ? null : agora + INTERVALO_MS,
+  };
+}
+
+/** Faz o que já passou da hora: começa, joga pelo computador, joga por quem demorou, dá a próxima rodada. */
+export function avancar(s: Sala, agora: number, sortear: Sorteador = sorteadorSeguro): Sala {
+  if (s.prazo === null || agora < s.prazo) return s;
+  if (s.fase === 'espera') return comecar(s, agora, sortear);
+  if (s.fase === 'intervalo') return darRodada(s, agora, sortear);
+  if (s.fase !== 'jogando' || !s.partida) return { ...s, prazo: null };
+
+  const auto = lanceAutomatico(s);
+  const lugar = auto?.lugar ?? s.partida.vez;
+  // O tempo da pessoa acabou: daqui em diante o computador joga por ela, até ela voltar.
+  const base = auto ? s : trocar(s, lugar, { ...s.lugares[lugar], ausente: true });
+  return depoisDoLance(jogarPeloComputador(base, lugar, sortear), agora);
+}
+
+function jogarPeloComputador(s: Sala, lugar: number, sortear: Sorteador): Sala {
+  if (s.jogo === 'domino') {
+    const { pedra, ponta } = escolherPedra(s.partida!, lugar);
+    return { ...s, partida: exigir(jogarPedra(s.partida!, lugar, pedra, ponta)) };
+  }
+  const lance = jogadaDoComputador(s.partida!, lugar);
+  const p = s.partida!;
+  const nova = lance.tipo === 'bater' ? bater(p, lugar) : lance.tipo === 'comprar' ? comprar(p, lugar, lance.de, sortear) : descartar(p, lugar, lance.ficha);
+  return { ...s, partida: exigir(nova) };
+}
+/** O computador só faz lance permitido: se não deu, é defeito no código. */
+function exigir<P>(r: P | string): P {
+  if (typeof r === 'string') throw new Error(`Lance do computador recusado: ${r}`);
+  return r;
+}
+
+/* ─────────────── O que cada um pede ─────────────── */
+
+/** Um pedido da tela, ainda sem conferir. */
+export type Pedido = { tipo?: unknown; [campo: string]: unknown };
+
+/** Aplica o pedido de quem tem o segredo `dono`. Devolve a sala nova ou por que não deu. */
+export function pedirNaSala(s: Sala, dono: string, pedido: Pedido, agora: number, novoId: Ids, sortear: Sorteador = sorteadorSeguro): Sala | string {
+  const eu = lugarDe(s, dono);
+  if (eu < 0) return 'Você não está mais nesta sala.';
+  const cuido = s.lugares[eu].id === s.anfitriao;
+
+  switch (pedido.tipo) {
+    case 'sair':
+      return desocupar(s, eu, agora, novoId);
+    case 'tirar': {
+      const n = s.lugares.findIndex((l) => l.id === pedido.lugar);
+      if (!cuido) return 'Só quem criou a sala pode tirar alguém.';
+      if (n < 0 || n === eu || !pessoa(s.lugares[n])) return 'Essa pessoa já saiu.';
+      return desocupar(s, n, agora, novoId);
+    }
+    case 'comecar': {
+      if (!cuido) return 'Só quem criou a sala pode começar.';
+      if (s.fase !== 'espera') return s;
+      const lugares = [...s.lugares];
+      if (pedido.completar === true) while (lugares.length < s.opcoes.vagas) lugares.push(computador(lugares, novoId()));
+      if (lugares.length < 2) return 'Falta alguém. Chame mais uma pessoa ou complete com o computador.';
+      // Em duplas são quatro; com menos gente, cada um joga por si.
+      return comecar({ ...s, lugares, opcoes: { ...s.opcoes, duplas: s.opcoes.duplas && lugares.length === 4 } }, agora, sortear);
+    }
+    case 'voltar':
+      return s.lugares[eu].ausente ? marcarPrazo(trocar(s, eu, { ...s.lugares[eu], ausente: false }), agora) : s;
+    case 'continuar': {
+      if (s.fase !== 'intervalo' || s.lugares[eu].pronto) return s;
+      const nova = trocar(s, eu, { ...s.lugares[eu], pronto: true, ausente: false });
+      return nova.lugares.filter(presente).every((l) => l.pronto) ? darRodada(nova, agora, sortear) : nova;
+    }
+    case 'de-novo':
+      return s.fase === 'fim' ? comecar(trocar(s, eu, { ...s.lugares[eu], ausente: false }), agora, sortear) : s;
+  }
+
+  if (s.fase !== 'jogando' || !s.partida) return 'A rodada já terminou.';
+  const jogou = lanceDaPessoa(s, eu, pedido, sortear);
+  if (typeof jogou === 'string') return jogou;
+  // Jogou com a própria mão: está de volta.
+  return depoisDoLance(trocar(jogou, eu, { ...s.lugares[eu], ausente: false }), agora);
+}
+
+function lanceDaPessoa(s: Sala, eu: number, pedido: Pedido, sortear: Sorteador): Sala | string {
+  if (s.jogo === 'domino') {
+    if (pedido.tipo !== 'jogar') return 'Pedido inválido.';
+    const partida = jogarPedra(s.partida!, eu, pedido.pedra, pedido.ponta);
+    return typeof partida === 'string' ? partida : { ...s, partida };
+  }
+  const partida =
+    pedido.tipo === 'comprar'
+      ? comprar(s.partida!, eu, pedido.de, sortear)
+      : pedido.tipo === 'descartar'
+        ? descartar(s.partida!, eu, pedido.ficha)
+        : pedido.tipo === 'bater'
+          ? bater(s.partida!, eu)
+          : 'Pedido inválido.';
+  return typeof partida === 'string' ? partida : { ...s, partida };
+}
+
+/* ─────────────── O que cada um vê ─────────────── */
+
+/** A sala para um aparelho: sem os segredos e sem as cartas dos outros. Quem não está sentado só assiste. */
+export function verSala(s: Sala, dono: string | null, agora: number) {
+  const n = lugarDe(s, dono);
+  const eu = n < 0 ? null : n;
+  const vez = s.fase === 'jogando' && s.partida ? s.partida.vez : null;
+  // Só se mostra o relógio de gente: o computador não demora.
+  const contando = s.fase !== 'jogando' || (vez !== null && presente(s.lugares[vez]));
+  return {
+    opcoes: s.opcoes,
+    fase: s.fase,
+    rodada: s.rodada,
+    placar: s.placar,
+    lugares: s.lugares.map((l) => ({ id: l.id, nome: l.nome, figura: l.figura, pessoa: pessoa(l), ausente: l.ausente, pronto: l.pronto, anfitriao: l.id === s.anfitriao })),
+    eu,
+    vez,
+    restanteMs: s.prazo !== null && contando ? Math.max(0, s.prazo - agora) : null,
+    /** Há lugar para quem chegar agora. */
+    cabe: s.fase === 'espera' ? s.lugares.length < s.opcoes.vagas : s.lugares.some((l) => !pessoa(l)),
+    ...(s.jogo === 'domino' ? { jogo: s.jogo, partida: s.partida && verDomino(s.partida, eu) } : { jogo: s.jogo, partida: s.partida && verPife(s.partida, eu) }),
+  };
+}
+export type VisaoSala = ReturnType<typeof verSala>;

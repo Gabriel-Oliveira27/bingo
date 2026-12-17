@@ -1,13 +1,15 @@
 # Central de Jogos
 
-Um site com jogos para a turma: um bingo completo, para muita gente ao mesmo tempo, e jogos de uma pessoa só para passar
-o tempo. No bingo, o sorteio roda no telão, cada pessoa marca a própria cartela no celular (ou numa cartela impressa) e o
-acompanhamento mostra quanto falta para o BINGO. Funciona pela internet ou [sem internet](#sem-internet), na rede do
+Um site da Zenir com jogos para a turma: um bingo completo, para muita gente ao mesmo tempo, dominó e Pife em
+[salas ao vivo](#salas-ao-vivo-dominó-e-pife), e jogos de uma pessoa só para passar o tempo. No bingo, o sorteio roda no
+telão, cada pessoa marca a própria cartela no celular (ou numa cartela impressa) e o acompanhamento mostra quanto falta para
+o BINGO. Funciona pela internet ou [sem internet](#sem-internet), na rede do
 local. Next.js 15 + Drizzle + Postgres (Neon, ou local no modo off-line).
 
 ## Acesso
 
-A central pede login. Quem vai jogar um bingo não precisa: entra pelo QR code e a cartela fica presa ao celular.
+A central pede login. Quem vai jogar um bingo não precisa: entra pelo QR code e a cartela fica presa ao celular. Quem foi
+chamado para uma sala de dominó ou de Pife também não: abre o convite e põe um nick.
 
 | Papel         | O que pode                                                                                         |
 | ------------- | -------------------------------------------------------------------------------------------------- |
@@ -54,7 +56,9 @@ só não mudam. A escolha vale para todo mundo, na próxima tela que cada um abr
 | `/eventos/:slug/sorteio`    | Telão: o globo, a bola da vez e o histórico. Mouse parado esconde o menu "⋯".                         |
 | `/eventos/:slug/central`    | Andamento, quem ganhou o quê, quanto falta para o próximo prêmio, cartelas e comandos da rodada.     |
 | `/jogar/:slug`              | O jogador põe o nome, recebe uma cartela única, vê as instruções e marca no celular.                 |
-| `/jogos/:jogo`              | Jogos de uma pessoa só: `jogo-pixel`, `campo-minado`, `paciencia` e `casa-cheia`.                    |
+| `/jogos/:jogo`              | Jogos de uma pessoa só: `jogo-pixel`, `campo-minado`, `paciencia`, `spider` e `casa-cheia`.          |
+| `/jogos/domino`, `/pife`    | Abrir uma sala, jogar com o computador ou entrar com um código.                                      |
+| `/sala/:codigo`             | A sala ao vivo: o convite, a mesa e o resultado. Aberta a quem tem o link.                           |
 | `/admin`                    | Usuários, clima do site, quais jogos aparecem e quais são abertos a convidados.                      |
 
 ### Caminho de um evento
@@ -199,10 +203,36 @@ Na central e na lista de cartelas os nomes ficam desligados: aparece "Cartela 12
 naquele navegador e até fechar a aba. Quando sai um prêmio, o telão mostra "Prêmio Liberado!", o nome de quem ganhou e o
 que levou.
 
+### Salas ao vivo: dominó e Pife
+
+Uma pessoa com usuário abre a sala, escolhe quantos lugares e até quantos pontos, e manda o convite: link, QR code ou o código de
+cinco letras. Quem recebe só põe um nick, sem cadastro. Convidado abre sala se o jogo estiver aberto a convidados em
+**Administrar**; entrar pelo convite é sempre livre.
+
+- **Começa sozinha** quando a mesa enche. Quem abriu pode começar antes, só com quem chegou ou completando com o computador.
+- **Anda sozinha:** compra e passa a vez no dominó, joga pelo computador e dá a próxima rodada.
+- **Quem demora** (40 s no dominó, 60 s no Pife) fica ausente, e o computador joga por ele até ele tocar em "Voltar a jogar".
+  Sozinho com o computador, ninguém tem pressa.
+- **Quem sai** dá o lugar ao computador. Quem chega com a partida andando assume o lugar de um computador, com a mão e os pontos
+  dele; sem lugar, assiste.
+- A sala é apagada um dia depois da última jogada.
+
+**Dominó** (2 a 4, ou duplas). Sete pedras para cada um; a primeira rodada abre com a maior carroça, as outras com quem ganhou. Sem
+pedra que sirva, compra até ter; sem monte, passa. Batida simples vale 1 ponto, de carroça 2, lá e lô (a pedra servia nas duas
+pontas) 3, cruzada (carroça nas duas pontas) 4. Com o jogo fechado, a menor mão leva 1; empatada, ninguém leva. Com cinco
+carroças na mão de alguém, as pedras são embaralhadas de novo.
+
+**Pife** (2 a 6). Dois baralhos, sem curinga, nove cartas. Trinca: três ou quatro cartas do mesmo número, de naipes diferentes.
+Sequência: três ou mais seguidas do mesmo naipe, com o ás antes do 2 ou depois do rei. Bate quem arrumar as nove (1 ponto) ou as
+dez (2 pontos). A carta do lixo que fecha o jogo de alguém serve para bater fora da vez, até o próximo comprar. "Arrumar" separa
+as cartas em jogos; dá para arrastar para mudar a ordem ou descartar.
+
+As regras mudam de mesa para mesa. As daqui estão em `src/domain/jogos/domino.ts` e `pife.ts`, e aparecem em "Como se joga".
+
 ### Jogos de uma pessoa só
 
 Ficam na página inicial (o ícone "Jogos" do topo leva a ela), com o mesmo login. Rodam inteiros no navegador, sem tocar no banco, e funcionam no modo sem
-internet. A partida da paciência e a da casa cheia continuam de onde pararam; os recordes ficam guardados em cada aparelho.
+internet. A partida das paciências e a da casa cheia continuam de onde pararam; os recordes ficam guardados em cada aparelho.
 Para tirar um deles do ar, desligue em **Administrar**.
 
 No fim da partida, ganhando ou perdendo, um aviso mostra a pontuação, o recorde e o botão de jogar de novo. Na paciência, perder
@@ -221,6 +251,9 @@ No fim da partida, ganhando ou perdendo, um aviso mostra a pontuação, o record
   campos são mais estreitos e têm recorde próprio.
 - **Paciência:** compra de uma ou de três. Clicar leva a carta para o melhor lugar; também dá para arrastar. C compra, Z
   desfaz (até um "Novo jogo" sem querer), H dá uma dica, e 1 a 7 levam a carta escolhida para a coluna.
+- **Paciência Spider:** dois baralhos e dez colunas, com 1, 2 ou 4 naipes (cada um com o seu recorde). A sequência do rei ao ás no
+  mesmo naipe sai da mesa; com oito fora, acabou. C usa o monte, que não sai com coluna vazia; Z desfaz, H dá uma dica, e 1 a 9 e 0
+  levam a carta escolhida para a coluna.
 - **Casa cheia:** um 2048 com as coisas de casa, do ventilador até a casa pronta. Setas, WASD ou deslizar o dedo.
 
 ## Quem decide é o servidor
@@ -241,6 +274,10 @@ No fim da partida, ganhando ou perdendo, um aviso mostra a pontuação, o record
 - Começar outra rodada guarda a que terminou no mesmo comando: ou as duas coisas acontecem, ou nenhuma. O pedido diz que
   rodada está terminando, então dois cliques não pulam uma.
 - Nenhum telão mostra bola sem giro: com dois abertos, o globo do outro gira também e os dois terminam juntos.
+- Nas salas, cada aparelho só recebe as próprias cartas e quantas os outros têm; as mãos e o monte ficam no servidor até alguém
+  bater. O lugar é preso ao aparelho por um cookie com segredo (o banco guarda só o hash).
+- Cada lance na sala só grava se ninguém gravou antes (uma versão no banco): dois ao mesmo tempo não se atropelam. Não há processo
+  por sala: é a consulta de quem está com ela aberta, a cada segundo, que faz o que já passou da hora.
 - Login: 5 tentativas a cada 5 minutos por aparelho e usuário, e 20 por aparelho no total. Sessão de 12 horas.
 - O `server.mjs` troca o `x-forwarded-for` pelo IP real da conexão, então um cabeçalho inventado não escapa dos
   limites. Atrás de um proxy confiável (nginx, Caddy), rode com `CONFIAR_PROXY=1`.
@@ -252,16 +289,21 @@ No fim da partida, ganhando ou perdendo, um aviso mostra a pontuação, o record
 - `src/domain/`: regras puras (cartela, sorteio, prêmios, estatísticas), testadas em `src/domain/__tests__`.
 - `src/domain/premios.ts`: o que dá prêmio, quem ganhou e o que falta. Fica na coluna `padroes` do evento.
 - `src/domain/jogo.ts`: modos, limites, teclas e etapas de um evento.
-- `src/domain/catalogo.ts`: os jogos de uma pessoa só. Para pôr mais um: uma linha aqui, a página em `src/app/jogos/` e a
+- `src/domain/catalogo.ts`: os jogos. Para pôr mais um: uma linha aqui, a página em `src/app/jogos/` e a
   capa em `src/app/capas.tsx`.
-- `src/domain/jogos/`: as regras desses jogos. As telas ficam em `src/app/jogos/`.
+- `src/domain/jogos/`: as regras desses jogos. As telas ficam em `src/app/jogos/`. As duas paciências usam o mesmo motor de
+  cartas, `mesa-de-cartas.tsx` (arrastar, teclado, dar as cartas).
+- `src/domain/sala.ts`: a sala ao vivo (lugares, computador, prazos, placar, o que cada um vê). `src/server/salas.ts` grava e lê;
+  as telas ficam em `src/app/sala/`.
 - `src/domain/papeis.ts` e `site.ts`: o que cada papel pode e os ajustes do site. Quem confere é `src/server/sessao.ts`.
 - `src/domain/desempate.ts` e `src/components/desempate/`: o desempate. Cada brincadeira é um desenho em canvas que é só uma
   conta sobre o tempo e a semente do servidor; por isso dois telões mostram a mesma cena.
 - `src/domain/registros.ts`: os tipos do diário e a frase de cada um. `src/server/registros.ts` grava e lê.
 - `src/server/arquivo.ts`: as rodadas guardadas (`bingo_partidas`). `src/server/rodada.ts`: encerrar, nova rodada e
   desempate.
-- `src/components/titulo.tsx`: os títulos de três jogos na Rimouski. A licença gratuita só permite imagens
+- `src/components/marca.tsx`: o símbolo e o logotipo da Zenir. Ficam na barra, nas costas das cartas e das pedras, na mesa, na
+  Casa cheia, no resultado das partidas e no pé do início.
+- `src/components/titulo.tsx`: os títulos dos jogos na Rimouski, a letra do logotipo. A licença gratuita só permite imagens
   prontas: não embuta a fonte no site nem ponha o arquivo dela no repositório.
 - `src/server/`: banco (`db/schema.ts`), sessões e senhas, limites de tentativa, eventos e jogador.
 - `src/app/api/*`: rotas finas sobre `src/server`.
@@ -270,6 +312,9 @@ No fim da partida, ganhando ou perdendo, um aviso mostra a pontuação, o record
   fixo. O globo gira, para com a boca para baixo, a portinhola abre e a bola cai no copinho.
 - `src/components/globo-fogo.ts`: a fumaça e o fogo do embalo máximo.
 - `src/components/globo.tsx`: o desenho em canvas. `palco-globo.tsx` junta o globo, a bola em destaque e os sons.
+- Tamanhos de tela: a letra base cresce aos poucos com a largura (`html` em `globals.css`), sem degraus, para o zoom sempre
+  aumentar. Em tela baixa e larga (celular deitado, zoom alto), `.moldura` e `.sala` põem o placar ao lado do jogo. O que não cabe
+  na barra vai para um menu com nome.
 - `offline/` e `scripts/copiar-banco.mjs`: o modo sem internet.
 - `server.mjs`: o servidor (Next por trás de um http que usa o IP real da conexão).
 - `src/components/timbres.ts`: os sons, sintetizados com Web Audio. Só o giro do globo é uma gravação, que acompanha a
@@ -285,9 +330,9 @@ npm run db:push   # cria ou atualiza as tabelas bingo_* no banco do .env (DB / D
 npm run dev       # desenvolvimento, http://localhost:3500
 ```
 
-Num banco de antes da central, o `db:push` só acrescenta: as tabelas `bingo_ajustes`, `bingo_desempates`, `bingo_partidas` e
-`bingo_registros`, e as colunas `papel`, `ativo` e `ultimo_acesso` (usuários), `excluido_em` (eventos), `rodada_tocada`
-(cartelas) e `automatico` (sorteios). Sem ele o login não funciona. Quem já tinha acesso vira organizador, então escolha também o
+Num banco de antes da central, o `db:push` só acrescenta: as tabelas `bingo_ajustes`, `bingo_desempates`, `bingo_partidas`,
+`bingo_registros` e `bingo_salas`, e as colunas `papel`, `ativo` e `ultimo_acesso` (usuários), `excluido_em` (eventos), `rodada_tocada`
+(cartelas) e `automatico` (sorteios). Sem ele o login não funciona; sem a `bingo_salas`, só o dominó e o Pife. Quem já tinha acesso vira organizador, então escolha também o
 primeiro administrador: `npm run acesso -- sorteador --papel admin`. A senha não muda. O clima começa no de todo dia: o Natal se liga em
 **Administrar**.
 

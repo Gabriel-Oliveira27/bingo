@@ -18,5 +18,6 @@ export default defineConfig({
     'bingo_desempates',
     'bingo_partidas',
     'bingo_registros',
+    'bingo_salas',
   ],
 });

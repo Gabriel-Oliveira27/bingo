@@ -7,16 +7,172 @@
     display: flex;
     flex-direction: column;
     /* Altura certa, e não só mínima: sem ela o 100cqh dos palcos vale zero. A partida inteira cabe na janela. */
-    height: max(100dvh, 34rem);
+    height: max(100dvh, var(--altura-minima, 32rem));
     background: var(--color-azul);
     color: #fff;
+  }
+  /* Tela baixa e larga: celular deitado ou zoom alto. O topo vai para o lado e tudo cabe sem rolar. */
+  @media (max-height: 34rem) and (min-width: 40rem) {
+    .pagina-jogo {
+      --altura-minima: 19rem;
+    }
+  }
+
+  /* ───────────────────────── Moldura ───────────────────────── */
+  .moldura {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    padding-block: clamp(0.6rem, 2vh, 1.5rem) 0.75rem;
+  }
+  .moldura-topo {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem 0.5rem;
+  }
+  .moldura-placar {
+    display: flex;
+    margin-left: clamp(0.5rem, 1.5vw, 1.5rem);
+    gap: 0.25rem clamp(0.9rem, 2vw, 1.5rem);
+  }
+  .moldura-acoes {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    margin-left: auto;
+  }
+  .moldura-palco {
+    position: relative;
+    /* As cartas usam z-index alto: nada aqui dentro passa por cima de um menu ou de um aviso. */
+    isolation: isolate;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    margin-top: clamp(0.5rem, 1.6vh, 1rem);
+  }
+  .moldura-rodape {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem 1.25rem;
+    min-height: 2.5rem;
+    margin-top: 0.6rem;
+    text-align: center;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: rgb(255 255 255 / 0.85);
+  }
+  /* Sem largura para uma linha só: título e "Novo" na primeira, placar e escolhas na segunda. */
+  @media (max-width: 56rem) {
+    .moldura-novo {
+      order: 1;
+      margin-left: auto;
+    }
+    .moldura-topo::after {
+      content: '';
+      order: 1;
+      flex-basis: 100%;
+    }
+    .moldura-placar {
+      order: 2;
+      margin-left: 0;
+    }
+    .moldura-acoes {
+      order: 3;
+    }
+  }
+  @media (max-width: 40rem) {
+    .moldura-novo-resto {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    .moldura-acoes {
+      flex: 1 1 auto;
+    }
+    .moldura-acoes .trilho {
+      flex: 1 1 auto;
+    }
+  }
+  @media (max-height: 34rem) and (min-width: 40rem) {
+    .moldura {
+      display: grid;
+      grid-template: 'topo palco' auto 'ajuda palco' 1fr / minmax(11rem, 15rem) minmax(0, 1fr);
+      gap: 0.6rem clamp(0.75rem, 2vw, 1.5rem);
+      padding-block: 0.6rem;
+    }
+    .moldura-topo {
+      grid-area: topo;
+      flex-direction: column;
+      flex-wrap: nowrap;
+      align-items: stretch;
+      gap: 0.5rem;
+    }
+    .moldura-topo::after {
+      content: none;
+    }
+    .moldura-placar {
+      flex-wrap: wrap;
+      order: 0;
+      margin-left: 0;
+      column-gap: 0.8rem;
+    }
+    .moldura-acoes {
+      order: 1;
+      gap: 0.4rem;
+      margin-left: 0;
+      font-size: 0.875rem;
+    }
+    .moldura-acoes > * {
+      flex: 1 1 auto;
+    }
+    .moldura-acoes .trilho > label {
+      padding-inline: 0.35rem;
+    }
+    .moldura-novo {
+      order: 2;
+      margin-left: 0;
+    }
+    .moldura-topo .botao {
+      padding-block: 0.45rem;
+    }
+    .moldura-palco {
+      grid-area: palco;
+      margin-top: 0;
+    }
+    .moldura-rodape {
+      grid-area: ajuda;
+      align-content: flex-start;
+      align-self: stretch;
+      justify-content: flex-start;
+      margin-top: 0;
+      overflow-y: auto;
+      text-align: left;
+      font-size: 0.8125rem;
+    }
+    .vitrine {
+      flex-wrap: wrap;
+      justify-content: flex-start;
+    }
+    .vitrine > li {
+      flex: 0 0 2.2rem;
+    }
   }
   /* Puxar a tela para baixo no meio de uma jogada não pode recarregar a página. */
   html:has(.pagina-jogo) {
     overscroll-behavior-y: contain;
   }
-  /* Só o campo minado em pé, no celular, passa da altura da tela e rola. */
-  .pagina-jogo:has(.campo-palco[data-em-pe='true']) {
+  /* Só o campo minado em pé, no celular, e as páginas sem palco passam da altura da tela e rolam. */
+  .pagina-jogo:is([data-rola='true'], :has(.campo-palco[data-em-pe='true'])) {
     height: auto;
     min-height: 100dvh;
   }
@@ -43,10 +199,15 @@
   /* Escolha de poucas opções lado a lado, sobre o azul. */
   .trilho {
     display: flex;
+    min-width: 0;
     border-radius: 10px;
     background: rgb(255 255 255 / 0.14);
     padding: 3px;
     font-weight: 800;
+  }
+  .trilho-claro {
+    background: var(--color-azul-claro);
+    color: var(--color-azul);
   }
   .trilho.so-toque {
     display: none;
@@ -57,9 +218,11 @@
     }
   }
   .trilho > label {
+    flex: 1 1 auto;
     cursor: pointer;
     border-radius: 8px;
-    padding: 0.45rem 0.8rem;
+    padding: 0.45rem clamp(0.4rem, 2.2vw, 0.8rem);
+    text-align: center;
     white-space: nowrap;
   }
   .trilho > label:hover {
@@ -68,6 +231,13 @@
   .trilho > label:has(:checked) {
     background: #fff;
     color: var(--color-azul);
+  }
+  .trilho-claro > label:hover {
+    background: rgb(49 39 131 / 0.1);
+  }
+  .trilho-claro > label:has(:checked) {
+    background: var(--color-azul);
+    color: #fff;
   }
   .trilho > label:has(:focus-visible) {
     outline: 3px solid #fff;
@@ -224,8 +394,8 @@
   .mesa {
     position: relative;
     flex: 1;
-    min-height: 20rem;
-    margin-top: 0.4rem;
+    min-height: min(17rem, 60dvh);
+    margin-top: 0.3rem;
     touch-action: none;
     user-select: none;
     -webkit-user-select: none;
@@ -300,6 +470,20 @@
     width: 2.4em;
     height: 2.4em;
   }
+  /* Carta bem pequena (dez colunas no celular): o canto cresce e vira a carta inteira. */
+  .mesa[data-mini='true'] .carta-canto {
+    top: 0.5em;
+    left: 0.5em;
+    gap: 0.2em;
+    height: 4em;
+  }
+  .mesa[data-mini='true'] .carta-canto > b {
+    font-size: 4.4em;
+  }
+  .mesa[data-mini='true'] .carta-canto-naipe {
+    width: 3.6em;
+    height: 3.6em;
+  }
   .carta-naipe,
   .carta-as,
   .carta-figura {
@@ -331,12 +515,11 @@
   }
   .carta-verso-simbolo {
     box-sizing: content-box;
-    width: 4em;
-    height: 4em;
+    width: 5.4em;
+    height: auto;
     border-radius: 50%;
     background: #fff;
-    padding: 0.8em;
-    color: var(--color-azul);
+    padding: 0.75em 0.7em;
   }
   .carta:focus-visible {
     outline: none;
@@ -384,7 +567,7 @@
    */
   .casa-palco {
     flex: 1;
-    min-height: 17rem;
+    min-height: min(15rem, 60dvh);
     container-type: size;
     display: grid;
     place-items: center;
@@ -396,8 +579,8 @@
     --lado: min(94cqw, calc(100cqh / 1.270), 44rem);
     width: var(--lado);
   }
-  /* Celular deitado: a página é mais alta que a tela e rola pelos lados da casa e pelo fundo da mesa. */
-  @media (max-height: 33rem) {
+  /* Tela bem baixa: a página pode ficar mais alta que ela, e rola pelos lados da casa e pelo fundo da mesa. */
+  @media (max-height: 34rem) {
     .casa-palco,
     .mesa {
       touch-action: pan-y;
@@ -574,6 +757,75 @@
     margin-top: 11cqw;
     cursor: inherit;
     transform-origin: 50% 130%;
+  }
+  .capa-spider {
+    display: grid;
+    grid-template-columns: repeat(5, 17cqw);
+    justify-content: center;
+    gap: 1.6cqw;
+    background: #231b63;
+    padding-top: 3cqw;
+  }
+  .capa-spider .carta {
+    --c: 17cqw;
+    cursor: inherit;
+    position: relative;
+    margin-bottom: -16cqw;
+  }
+  .capa-spider .carta[data-fechada='true'] {
+    margin-bottom: -20.5cqw;
+  }
+  .capa-pife {
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    gap: 2.5cqw;
+    background: #cc0511;
+  }
+  .capa-pife > div {
+    display: flex;
+    gap: 1.5cqw;
+  }
+  .capa-pife > div + div {
+    translate: 12cqw 0;
+  }
+  .capa-pife > div:first-child {
+    translate: -12cqw 0;
+  }
+  .capa-pife .carta {
+    --c: 18cqw;
+    position: relative;
+    cursor: inherit;
+  }
+  .capa-domino {
+    position: relative;
+    background: #f6cd6b;
+  }
+  .capa-domino > span {
+    position: absolute;
+    width: 10.5cqw;
+    height: 21cqw;
+    translate: -50% -50%;
+    filter: drop-shadow(0 0.8cqw 0.6cqw rgb(31 25 96 / 0.25));
+  }
+  /* As costas de uma pedra de dominó. O tamanho vem de quem a contém. */
+  .pedra-verso {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    container-type: inline-size;
+    border-radius: 17%/8.5%;
+    border: 2px solid #fff;
+    background: conic-gradient(from 45deg, var(--color-vermelho) 25%, #bf0511 0 50%, var(--color-vermelho) 0 75%, #bf0511 0) 50% / 25% 12.5%;
+  }
+  .pedra-verso-simbolo {
+    width: 78cqw;
+    height: auto;
+    box-sizing: border-box;
+    border-radius: 50%;
+    background: #fff;
+    padding: 9cqw 8cqw;
   }
   .capa-casa {
     display: grid;

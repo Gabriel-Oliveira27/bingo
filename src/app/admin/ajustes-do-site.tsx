@@ -96,9 +96,9 @@ export function AjustesDoSite({ site }: { site: Site }) {
           Um jogo desligado some do início e do menu de todo mundo. O que estiver aberto a convidados funciona sem usuário, pelo botão da tela de entrada.
           Convidado não vê os bingos.
         </p>
-        <p aria-hidden className="mt-4 flex justify-end gap-3 text-sm font-bold">
-          <span className="w-22 text-center">Na central</span>
-          <span className="w-22 text-center">Convidados</span>
+        <p aria-hidden className="mt-4 flex justify-end gap-3 text-xs font-bold sm:text-sm">
+          <span className="w-[4.6rem] sm:w-22 text-center">Na central</span>
+          <span className="w-[4.6rem] sm:w-22 text-center">Convidados</span>
         </p>
         <ul className="divide-y-2 divide-azul-claro">
           {CHAVES_JOGOS.map((chave) => {
@@ -108,14 +108,14 @@ export function AjustesDoSite({ site }: { site: Site }) {
               <li key={chave} className="flex items-center gap-3 py-3">
                 <Icone nome={icone} className="size-5.5 text-azul" />
                 <span className="flex-1 leading-tight font-bold">{nome}</span>
-                <span className="flex w-22 justify-center">
+                <span className="flex w-[4.6rem] sm:w-22 justify-center">
                   <Interruptor
                     ligado={ligado}
                     rotulo={`${nome} na central`}
                     aoMudar={(liga) => mudar({ desligados: CHAVES_JOGOS.filter((c) => (c === chave ? !liga : atual.desligados.includes(c))) })}
                   />
                 </span>
-                <span className="flex w-22 justify-center">
+                <span className="flex w-[4.6rem] sm:w-22 justify-center">
                   <Interruptor
                     ligado={ligado && atual.convidados.includes(chave)}
                     disabled={!ligado}

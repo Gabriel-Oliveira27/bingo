@@ -46,7 +46,7 @@ export function TelaRodada({ evento, rodada, partida, situacao, codigo, grupo, l
     `rounded-full px-3.5 py-1.5 text-sm font-bold ${ligado ? 'bg-azul text-white' : 'bg-azul-claro text-azul hover:bg-[#dddbf0]'}`;
 
   return (
-    <main className="conteudo grid gap-10 pt-7 pb-16">
+    <main className="conteudo respiro grid grid-cols-[minmax(0,1fr)] gap-10">
       <div>
         <Link href="/arquivo" className="inline-flex items-center gap-1.5 text-sm font-bold text-azul underline-offset-4 hover:underline">
           <Icone nome="esquerda" className="size-4" />

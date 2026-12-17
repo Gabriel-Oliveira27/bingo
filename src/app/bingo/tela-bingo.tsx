@@ -44,7 +44,7 @@ export function TelaBingo({ eventos }: { eventos: EventoResumo[] }) {
   }
 
   return (
-    <main className="conteudo grid overflow-x-clip items-start gap-x-12 gap-y-10 pt-8 pb-16 lg:grid-cols-[minmax(17rem,22rem)_minmax(0,1fr)]">
+    <main className="conteudo respiro grid grid-cols-[minmax(0,1fr)] overflow-x-clip items-start gap-x-12 gap-y-[clamp(1.5rem,5vh,2.5rem)] lg:grid-cols-[minmax(17rem,22rem)_minmax(0,1fr)]">
       <section aria-labelledby="t-bingo">
         <div className="no-vermelho overflow-hidden rounded-[24px] bg-azul text-white">
           {/* A capa é o próprio globo do jogo, girando. */}

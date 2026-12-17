@@ -6,7 +6,7 @@ import helicoptero from '@/app/jogos/jogo-pixel/helicoptero.png';
 import { Bola } from './bola';
 import { FrenteCarta } from './carta-baralho';
 import { Mina, Produto } from './desenhos';
-import { Simbolo } from './marca';
+import { SimboloZenir } from './marca';
 import { SeloBingo } from './selo-bingo';
 import { liberarAudio } from './sons';
 
@@ -163,7 +163,7 @@ export function Abertura({ de, evento, rotulo = 'Começar', aoComecar }: Props) 
           <SeloBingo largura="min(88vw, 46rem, 70vh)" className="abertura-marca" />
         ) : (
           <div className="abertura-marca flex items-center gap-[min(4vw,2.4vh,2rem)] text-white" style={{ fontSize: 'min(11.5vw, 13vh, 8rem)' }}>
-            <Simbolo className="size-[1.9em]" />
+            <SimboloZenir className="h-[1.1em] w-auto" />
             <p className="leading-[0.95] font-black tracking-[-0.025em]">
               {NOME_SITE.split(' ')[0]} <br />
               {NOME_SITE.split(' ').slice(1).join(' ')}

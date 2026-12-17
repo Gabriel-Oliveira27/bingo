@@ -1,12 +1,18 @@
 import type { NomeIcone } from '@/components/icones';
 
-/** Os jogos de uma pessoa só. A chave é o endereço: /jogos/:chave. O bingo fica à parte, em /bingo. */
+/**
+ * Os jogos da central. A chave é o endereço: /jogos/:chave. `aoVivo`: joga-se com mais gente, numa sala (/sala/:codigo). O
+ * bingo fica à parte, em /bingo.
+ */
 export const JOGOS = {
-  'jogo-pixel': { nome: 'Jogo Pixel', icone: 'helicoptero' },
-  'campo-minado': { nome: 'Campo minado', icone: 'bandeira' },
-  paciencia: { nome: 'Paciência', icone: 'baralho' },
-  'casa-cheia': { nome: 'Casa cheia', icone: 'poltrona' },
-} as const satisfies Record<string, { nome: string; icone: NomeIcone }>;
+  domino: { nome: 'Dominó', icone: 'domino', aoVivo: true },
+  pife: { nome: 'Pife', icone: 'leque', aoVivo: true },
+  'jogo-pixel': { nome: 'Jogo Pixel', icone: 'helicoptero', aoVivo: false },
+  'campo-minado': { nome: 'Campo minado', icone: 'bandeira', aoVivo: false },
+  paciencia: { nome: 'Paciência', icone: 'baralho', aoVivo: false },
+  spider: { nome: 'Paciência Spider', icone: 'aranha', aoVivo: false },
+  'casa-cheia': { nome: 'Casa cheia', icone: 'poltrona', aoVivo: false },
+} as const satisfies Record<string, { nome: string; icone: NomeIcone; aoVivo: boolean }>;
 
 export type ChaveJogo = keyof typeof JOGOS;
 export const CHAVES_JOGOS = Object.keys(JOGOS) as ChaveJogo[];

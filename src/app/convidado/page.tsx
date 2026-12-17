@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Cabecalho } from '@/components/cabecalho';
+import { RodapeZenir } from '@/components/marca';
 import { jogosDoConvidado } from '@/domain/site';
 import { usuarioOuConvidado } from '@/server/sessao';
 import { ajustesDoSite } from '@/server/site';
@@ -20,15 +21,16 @@ export default async function PaginaConvidado() {
   return (
     <>
       <Cabecalho site={site} usuario={null} atual="jogos" />
-      <main className="conteudo pt-8 pb-16">
+      <main className="conteudo pagina">
         <h1 className="text-2xl font-extrabold text-azul">O que vamos jogar?</h1>
-        <CartoesJogos jogos={jogos} className="mt-5 sm:grid-cols-2 lg:grid-cols-3" />
+        <CartoesJogos jogos={jogos} className="mt-5" />
         <p className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">
           <span className="max-w-xl">Você está como convidado. Os outros jogos pedem um usuário, criado por quem cuida do site.</span>
           <Link href="/entrar" className="botao botao-claro">
             Já tenho usuário
           </Link>
         </p>
+        <RodapeZenir />
       </main>
     </>
   );
