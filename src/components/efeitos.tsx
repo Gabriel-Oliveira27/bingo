@@ -1,4 +1,4 @@
-/** Os efeitos da mesa: a pancada de uma peça pousando, o grito de um lance especial e as setas do sentido do jogo. Só desenho. */
+/** Os efeitos da mesa: a pancada de uma peça pousando e o grito de um lance especial. Só desenho. */
 
 /** Estrela de pontas desiguais, como a de uma pancada em quadrinhos. Em volta do zero. */
 const ESTRELA = Array.from({ length: 24 }, (_, i) => {
@@ -27,18 +27,5 @@ export function Grito({ children, tom = 'ouro' }: { children: React.ReactNode; t
     <p className="grito" data-tom={tom} aria-hidden>
       {children}
     </p>
-  );
-}
-
-/** Um quarto e pouco de volta, que engrossa até a ponta da seta. */
-const SETA = 'M-71 37A80 80 0 0 1 52 -61L60 -73 78 -33 35 -38 44 -50A66 66 0 0 0 -71 37z';
-
-/** O sentido do jogo, estampado na mesa: o próximo é sempre o da esquerda de quem jogou. */
-export function Setas() {
-  return (
-    <svg viewBox="-100 -100 200 200" className="mesa-setas" aria-hidden>
-      <path d={SETA} />
-      <path d={SETA} transform="rotate(180)" />
-    </svg>
   );
 }

@@ -14,6 +14,7 @@ import { Regras } from './regras';
 const RESUMO: Record<JogoDeSala, string> = {
   domino: 'De duas a quatro pessoas, cada uma no seu aparelho.',
   pife: 'De duas a seis pessoas, cada uma no seu aparelho.',
+  forca: 'De duas a seis pessoas, cada uma no seu aparelho, todas atrás da mesma palavra.',
 };
 
 /** Antes da mesa: escolher como vai ser a sala e abrir, jogar com o computador ou entrar com um código. */
@@ -41,7 +42,7 @@ export function SalaNova({ jogo, nickSugerido }: { jogo: JogoDeSala; nickSugerid
     router.push(`/sala/${r.sala.codigo}`);
   }
 
-  const botoes = (lista: readonly number[], rotulo: (n: number) => string) => [...lista].sort((a, b) => a - b).map((n) => ({ valor: String(n), nome: rotulo(n) }));
+  const botoes = (lista: readonly number[]) => [...lista].sort((a, b) => a - b).map((n) => ({ valor: String(n), nome: String(n) }));
 
   return (
     <main className="conteudo sala-nova">
@@ -60,22 +61,21 @@ export function SalaNova({ jogo, nickSugerido }: { jogo: JogoDeSala; nickSugerid
         }}
       >
         <CampoNick nick={nick} aoMudar={setNick} />
-        <div className="grid gap-3">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
           <Opcao rotulo="Lugares na mesa">
-            <Escolha claro rotulo="Lugares na mesa" opcoes={botoes(vagas, String)} valor={String(opcoes.vagas)} aoMudar={(v) => mudar({ vagas: Number(v) })} />
+            <Escolha claro rotulo="Lugares na mesa" opcoes={botoes(vagas)} valor={String(opcoes.vagas)} aoMudar={(v) => mudar({ vagas: Number(v) })} />
           </Opcao>
-          <Opcao rotulo="A partida vai até">
-            <Escolha
-              claro
-              rotulo="A partida vai até"
-              opcoes={botoes(ate, (n) => (n === 1 ? '1 ponto' : `${n} pontos`))}
-              valor={String(opcoes.ate)}
-              aoMudar={(v) => mudar({ ate: Number(v) })}
-            />
+          <Opcao rotulo="Pontos para ganhar">
+            <Escolha claro rotulo="Pontos para ganhar" opcoes={botoes(ate)} valor={String(opcoes.ate)} aoMudar={(v) => mudar({ ate: Number(v) })} />
           </Opcao>
           {jogo === 'domino' && opcoes.vagas === 4 && (
             <Opcao rotulo="Em duplas" sobre="Quem senta de frente joga junto.">
               <Interruptor rotulo="Em duplas" ligado={opcoes.duplas} aoMudar={(duplas) => mudar({ duplas })} />
+            </Opcao>
+          )}
+          {jogo === 'forca' && (
+            <Opcao rotulo="A turma põe as palavras" sobre="A cada rodada uma pessoa escreve e as outras adivinham.">
+              <Interruptor rotulo="A turma põe as palavras" ligado={opcoes.turma} aoMudar={(turma) => mudar({ turma })} />
             </Opcao>
           )}
         </div>

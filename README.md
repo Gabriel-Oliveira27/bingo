@@ -1,7 +1,7 @@
 # Central de Jogos
 
-Um site da Zenir com jogos para a turma: um bingo completo, para muita gente ao mesmo tempo, dominó e Pife em
-[salas ao vivo](#salas-ao-vivo-dominó-e-pife), e jogos de uma pessoa só para passar o tempo. No bingo, o sorteio roda no
+Um site da Zenir com jogos para a turma: um bingo completo, para muita gente ao mesmo tempo, dominó, Pife e forca em
+[salas ao vivo](#salas-ao-vivo-dominó-pife-e-forca), e jogos de uma pessoa só para passar o tempo. No bingo, o sorteio roda no
 telão, cada pessoa marca a própria cartela no celular (ou numa cartela impressa) e o acompanhamento mostra quanto falta para
 o BINGO. Funciona pela internet ou [sem internet](#sem-internet), na rede do
 local. Next.js 15 + Drizzle + Postgres (Neon, ou local no modo off-line).
@@ -9,7 +9,7 @@ local. Next.js 15 + Drizzle + Postgres (Neon, ou local no modo off-line).
 ## Acesso
 
 A central pede login. Quem vai jogar um bingo não precisa: entra pelo QR code e a cartela fica presa ao celular. Quem foi
-chamado para uma sala de dominó ou de Pife também não: abre o convite e põe um nick.
+chamado para uma sala de dominó, de Pife ou da forca também não: abre o convite e põe um nick.
 
 | Papel         | O que pode                                                                                         |
 | ------------- | -------------------------------------------------------------------------------------------------- |
@@ -57,7 +57,7 @@ só não mudam. A escolha vale para todo mundo, na próxima tela que cada um abr
 | `/eventos/:slug/central`    | Andamento, quem ganhou o quê, quanto falta para o próximo prêmio, cartelas e comandos da rodada.     |
 | `/jogar/:slug`              | O jogador põe o nome, recebe uma cartela única, vê as instruções e marca no celular.                 |
 | `/jogos/:jogo`              | Jogos de uma pessoa só: `jogo-pixel`, `campo-minado`, `paciencia`, `spider` e `casa-cheia`.          |
-| `/jogos/domino`, `/pife`    | Abrir uma sala, jogar com o computador ou entrar com um código.                                      |
+| `/jogos/domino`, `/pife`, `/forca` | Abrir uma sala, jogar com o computador ou entrar com um código.                                      |
 | `/sala/:codigo`             | A sala ao vivo: o convite, a mesa e o resultado. Aberta a quem tem o link.                           |
 | `/admin`                    | Usuários, clima do site, quais jogos aparecem e quais são abertos a convidados.                      |
 
@@ -203,7 +203,7 @@ Na central e na lista de cartelas os nomes ficam desligados: aparece "Cartela 12
 naquele navegador e até fechar a aba. Quando sai um prêmio, o telão mostra "Prêmio Liberado!", o nome de quem ganhou e o
 que levou.
 
-### Salas ao vivo: dominó e Pife
+### Salas ao vivo: dominó, Pife e forca
 
 Uma pessoa com usuário abre a sala, escolhe quantos lugares e até quantos pontos, e manda o convite: link, QR code ou o código de
 cinco letras. Quem recebe só põe um nick, sem cadastro. Convidado abre sala se o jogo estiver aberto a convidados em
@@ -211,14 +211,14 @@ cinco letras. Quem recebe só põe um nick, sem cadastro. Convidado abre sala se
 
 - **Começa sozinha** quando a mesa enche. Quem abriu pode começar antes, só com quem chegou ou completando com o computador.
 - **Anda sozinha:** compra e passa a vez no dominó, joga pelo computador e dá a próxima rodada.
-- **Quem demora** (40 s no dominó, 60 s no Pife) fica ausente, e o computador joga por ele até ele tocar em "Voltar a jogar".
+- **Quem demora** (40 s no dominó e na forca, 60 s no Pife) fica ausente, e o computador joga por ele até ele tocar em "Voltar a jogar".
   Sozinho com o computador, ninguém tem pressa.
 - **Quem sai** dá o lugar ao computador. Quem chega com a partida andando assume o lugar de um computador, com a mão e os pontos
   dele; sem lugar, assiste.
 - A sala é apagada um dia depois da última jogada.
 - **A mesa:** os outros sentam em volta, no sentido do jogo (em duplas, o parceiro fica de frente), com a mão de costas. Cada pedra ou
   carta voa da mão de quem jogou até a mesa, e do monte ou do lixo até a mão de quem comprou. Quem está na vez brilha, com o tempo
-  no anel em volta. No fim da rodada todos mostram o que sobrou.
+  no anel em volta. No fim da rodada todos mostram o que sobrou. Na forca, é a letra que voa de quem disse até a folha.
 
 **Dominó** (2 a 4, ou duplas). Sete pedras para cada um; a primeira rodada abre com a maior carroça, as outras com quem ganhou. Sem
 pedra que sirva, compra até ter; sem monte, passa. Batida simples vale 1 ponto, de carroça 2, lá e lô (a pedra servia nas duas
@@ -230,7 +230,17 @@ Sequência: três ou mais seguidas do mesmo naipe, com o ás antes do 2 ou depoi
 dez (2 pontos). A carta do lixo que fecha o jogo de alguém serve para bater fora da vez, até o próximo comprar. "Arrumar" separa
 as cartas em jogos; dá para arrastar para mudar a ordem ou descartar.
 
-As regras mudam de mesa para mesa. As daqui estão em `src/domain/jogos/domino.ts` e `pife.ts`, e aparecem em "Como se joga".
+**Forca** (2 a 6). A palavra e o boneco são de todos, e cada um risca com a caneta da sua cor: dá para ver quem achou cada letra e quem
+desenhou cada parte do boneco. Acertou a letra, joga de novo; errou, o boneco ganha uma das seis partes e a vez passa. Quem completa
+leva 1 ponto. Chutar a palavra inteira com três letras diferentes ou mais ainda escondidas vale 2; chute errado custa duas partes.
+Boneco pronto, ninguém leva. Acento e cedilha não contam: quem diz A acha também Á e Ã.
+
+- **Quem põe a palavra:** o site, de uma lista com mais de 300, com o assunto como dica; ou a turma, uma pessoa por rodada, que escreve a
+  palavra (90 s) enquanto os outros esperam. Se ninguém adivinhar, o ponto é de quem escreveu.
+- **Para pôr mais palavras:** `src/domain/jogos/palavras.ts`. É só acrescentar no assunto certo; um teste confere tamanho e repetição.
+- O computador não olha a palavra: vai pelas letras mais comuns e, com mais da metade à mostra, procura na lista o que cabe ali.
+
+As regras mudam de mesa para mesa. As daqui estão em `src/domain/jogos/` (`domino.ts`, `pife.ts` e `forca.ts`), e aparecem em "Como se joga".
 
 ### Jogos de uma pessoa só
 
@@ -278,7 +288,7 @@ No fim da partida, ganhando ou perdendo, um aviso mostra a pontuação, o record
   rodada está terminando, então dois cliques não pulam uma.
 - Nenhum telão mostra bola sem giro: com dois abertos, o globo do outro gira também e os dois terminam juntos.
 - Nas salas, cada aparelho só recebe as próprias cartas e quantas os outros têm; as mãos e o monte ficam no servidor até alguém
-  bater. O lugar é preso ao aparelho por um cookie com segredo (o banco guarda só o hash).
+  bater. Na forca, a palavra só sai de lá no fim da rodada (quem a escreveu já sabe). O lugar é preso ao aparelho por um cookie com segredo (o banco guarda só o hash).
 - Cada lance na sala só grava se ninguém gravou antes (uma versão no banco): dois ao mesmo tempo não se atropelam. Não há processo
   por sala: é a consulta de quem está com ela aberta, a cada segundo, que faz o que já passou da hora.
 - Login: 5 tentativas a cada 5 minutos por aparelho e usuário, e 20 por aparelho no total. Sessão de 12 horas.
@@ -339,7 +349,7 @@ npm run dev       # desenvolvimento, http://localhost:3500
 
 Num banco de antes da central, o `db:push` só acrescenta: as tabelas `bingo_ajustes`, `bingo_desempates`, `bingo_partidas`,
 `bingo_registros` e `bingo_salas`, e as colunas `papel`, `ativo` e `ultimo_acesso` (usuários), `excluido_em` (eventos), `rodada_tocada`
-(cartelas) e `automatico` (sorteios). Sem ele o login não funciona; sem a `bingo_salas`, só o dominó e o Pife. Quem já tinha acesso vira organizador, então escolha também o
+(cartelas) e `automatico` (sorteios). Sem ele o login não funciona; sem a `bingo_salas`, não funcionam o dominó, o Pife e a forca. Quem já tinha acesso vira organizador, então escolha também o
 primeiro administrador: `npm run acesso -- sorteador --papel admin`. A senha não muda. O clima começa no de todo dia: o Natal se liga em
 **Administrar**.
 

@@ -1,3 +1,4 @@
+import { Boneco } from '@/components/boneco';
 import { FrenteCarta, VersoCarta } from '@/components/carta-baralho';
 import { Bandeira, Mina, Produto } from '@/components/desenhos';
 import { Pedra, VersoPedra } from '@/components/pedra';
@@ -113,6 +114,20 @@ const CAPAS: Record<ChaveJogo, { resumo: string; titulo: React.ReactNode; capa: 
             ))}
           </div>
         ))}
+      </div>
+    ),
+  },
+  forca: {
+    resumo: 'Uma palavra, um boneco e a turma inteira dizendo letra. De 2 a 6 pessoas.',
+    titulo: <Titulo nome="forca" altura="1.75rem" />,
+    capa: (
+      <div className="capa capa-forca papel">
+        <Boneco partes={[1, 2, 2, 3]} />
+        <p>
+          {[...'SOF_'].map((letra, i) => (
+            <span key={letra}>{letra !== '_' && <b data-caneta={[3, 1, 2][i]}>{letra}</b>}</span>
+          ))}
+        </p>
       </div>
     ),
   },

@@ -193,6 +193,8 @@ export const somAcabou = () => tocar(timbres.acabou);
 /* As salas ao vivo. */
 export const somPedra = () => tocar(timbres.pedra);
 export const somPassou = () => tocar(timbres.passou);
+export const somLetraCerta = (casas: number) => tocar((m, t) => timbres.letraCerta(m, t, casas));
+export const somLetraErrada = () => tocar(timbres.letraErrada);
 export const somSuaVez = () => tocar(timbres.suaVez);
 export const somChegou = () => tocar(timbres.chegou);
 

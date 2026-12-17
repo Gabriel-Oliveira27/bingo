@@ -6,7 +6,7 @@ import { Icone } from '@/components/icones';
 import { nomeDaCarta } from '@/domain/jogos/baralho';
 import { arrumar, cartaDe, emOrdem, type Ficha, type LancePife, type VisaoPife } from '@/domain/jogos/pife';
 import { PROPORCAO, useMedidas } from '@/app/jogos/mesa-de-cartas';
-import { Grito, Impacto, Setas } from '@/components/efeitos';
+import { Grito, Impacto } from '@/components/efeitos';
 import { plural } from './frases';
 import type { Origens } from './mesa-domino';
 import { maoDe, ondeEsta, voar } from './voar';
@@ -45,7 +45,6 @@ export function MesaPife({ partida, lance, eu, origens, comprando, descartando, 
 
   return (
     <div className="mesa-centro pife-centro">
-      <Setas />
       <button type="button" className="pife-pilha" data-chama={comprando} data-virou={lance?.tipo === 'virou'} onClick={aoTocarMonte} aria-label={`Comprar do monte, ${plural(partida.monte, 'carta', 'cartas')}`}>
         <span className="pife-monte" data-monte>
           {Array.from({ length: Math.max(1, Math.min(7, Math.ceil(partida.monte / 10))) }, (_, i) => (

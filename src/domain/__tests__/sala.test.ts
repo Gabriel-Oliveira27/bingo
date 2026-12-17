@@ -4,6 +4,7 @@ import {
   COMPUTADORES,
   criarSala,
   entrarNaSala,
+  ESCREVER_MS,
   FORMATOS_DE_SALA,
   INTERVALO_MS,
   JOGOS_DE_SALA,
@@ -18,6 +19,8 @@ import {
   type Pedido,
   type Sala,
 } from '../sala';
+
+import type { Forca } from '../jogos/forca';
 
 const T0 = 1_000_000;
 const ids = () => {
@@ -41,10 +44,12 @@ function emDois(jogo: JogoDeSala) {
 
 describe('antes de começar', () => {
   it('confere as escolhas, e duplas só valem no dominó de quatro', () => {
-    expect(lerOpcoes('domino', null)).toEqual({ vagas: 4, ate: 6, duplas: false });
-    expect(lerOpcoes('domino', { vagas: 4, ate: 10, duplas: true })).toEqual({ vagas: 4, ate: 10, duplas: true });
+    expect(lerOpcoes('domino', null)).toEqual({ vagas: 4, ate: 6, duplas: false, turma: false });
+    expect(lerOpcoes('domino', { vagas: 4, ate: 10, duplas: true, turma: true })).toEqual({ vagas: 4, ate: 10, duplas: true, turma: false });
     expect(lerOpcoes('domino', { vagas: 3, duplas: true }).duplas).toBe(false);
-    expect(lerOpcoes('pife', { vagas: 99, ate: 'x', duplas: true })).toEqual({ vagas: 4, ate: 3, duplas: false });
+    expect(lerOpcoes('pife', { vagas: 99, ate: 'x', duplas: true })).toEqual({ vagas: 4, ate: 3, duplas: false, turma: false });
+    expect(lerOpcoes('forca', { vagas: 2, ate: 3, duplas: true, turma: true })).toEqual({ vagas: 2, ate: 3, duplas: false, turma: true });
+    expect(lerOpcoes('forca', { turma: 'sim' }).turma).toBe(false);
   });
 
   it('o nick perde o que não aparece e não passa de 16 letras', () => {
@@ -191,9 +196,60 @@ describe('a sala anda sozinha', () => {
   });
 });
 
+describe('a forca na sala', () => {
+  /** Ana e Beto, com a turma pondo as palavras. */
+  function comTurma() {
+    const novoId = ids();
+    const s = certo(entrarNaSala(nova('forca', { vagas: 2, turma: true, ate: 3 }, novoId), 'Beto', 'beto', T0, novoId));
+    return avancar(s, T0 + LARGADA_MS);
+  }
+
+  it('um põe a palavra, o outro adivinha, e na rodada seguinte trocam', () => {
+    let s = comTurma();
+    expect(s.partida).toMatchObject({ passo: 'palavra', autor: 0, vez: 0 });
+    expect(s.prazo).toBe(T0 + LARGADA_MS + ESCREVER_MS);
+    expect(verSala(s, 'beto', T0).vezMs).toBe(ESCREVER_MS);
+    expect(pedirNaSala(s, 'beto', { tipo: 'palavra', palavra: 'sofá' }, T0, ids())).toContain('outra pessoa');
+    expect(pedirNaSala(s, 'ana', { tipo: 'palavra', palavra: '123' }, T0, ids())).toContain('Use só letras');
+    s = pedir(s, 'ana', { tipo: 'palavra', palavra: 'Sofá', dica: 'Na sala' });
+    expect(s.prazo).toBe(T0 + FORMATOS_DE_SALA.forca.vezMs);
+    expect(JSON.stringify(verSala(s, 'beto', T0))).not.toContain('SOFÁ');
+    s = pedir(s, 'beto', { tipo: 'letra', letra: 'S' });
+    s = pedir(s, 'beto', { tipo: 'chutar', palavra: 'SOFA' });
+    expect(s).toMatchObject({ fase: 'intervalo', placar: [0, 2] });
+    s = avancar(s, s.prazo!);
+    expect(s.partida).toMatchObject({ passo: 'palavra', autor: 1, vez: 1 });
+  });
+
+  it('quem demora a escrever deixa o jogo escolher a palavra', () => {
+    let s = comTurma();
+    s = avancar(s, s.prazo!);
+    expect(s.lugares[0].ausente).toBe(true);
+    expect(s.partida).toMatchObject({ passo: 'letras', vez: 1, usadas: [(s.partida as Forca).palavra] });
+  });
+
+  it('a palavra de uma rodada não volta na próxima, nem jogando de novo', () => {
+    let s = comComputador('forca', { ate: 3 });
+    s = { ...s, lugares: s.lugares.map((l) => ({ ...l, ausente: l.dono !== null })), prazo: T0 };
+    const vistas: string[] = [];
+    for (let i = 0, rodada = ''; i < 3_000; i++) {
+      if (s.fase === 'fim') {
+        if (vistas.length > 12) break;
+        s = pedir(s, 'ana', { tipo: 'de-novo' });
+        s = { ...s, lugares: s.lugares.map((l) => ({ ...l, ausente: l.dono !== null })), prazo: T0 };
+      }
+      const { palavra } = s.partida as Forca;
+      if (palavra !== rodada) vistas.push((rodada = palavra));
+      s = avancar(s, s.prazo!);
+    }
+    expect(vistas.length).toBeGreaterThan(5);
+    expect(new Set(vistas).size).toBe(vistas.length);
+  });
+});
+
 describe('o que cada um vê', () => {
   it('nunca vai o segredo do aparelho, nem a mão dos outros, nem o monte', () => {
-    for (const jogo of JOGOS_DE_SALA) {
+    for (const jogo of ['domino', 'pife'] as const) {
       const s = emDois(jogo);
       const p = s.partida as { maos: number[][]; monte: number[] };
       for (const dono of ['ana', 'beto', 'estranho', null]) {
@@ -203,11 +259,16 @@ describe('o que cada um vê', () => {
         expect(texto).not.toContain('beto"');
         const eu = dono === 'ana' ? 0 : dono === 'beto' ? 1 : null;
         expect(visto.eu).toBe(eu);
-        expect(visto.partida!.mao).toEqual(eu === null ? null : p.maos[eu]);
-        expect(visto.partida!.monte).toBe(p.monte.length);
+        expect(visto.partida).toMatchObject({ mao: eu === null ? null : p.maos[eu], monte: p.monte.length });
         expect(visto.partida).not.toHaveProperty('maos');
       }
     }
+  });
+
+  it('na forca, a palavra não sai do servidor', () => {
+    const s = emDois('forca');
+    const { palavra } = s.partida as Forca;
+    for (const dono of ['ana', 'beto', 'estranho', null]) expect(JSON.stringify(verSala(s, dono, T0))).not.toContain(palavra);
   });
 
   it('o relógio só aparece na vez de gente', () => {

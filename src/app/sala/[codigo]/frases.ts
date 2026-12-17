@@ -1,5 +1,6 @@
 import { BATIDAS, carroca, ladosDe } from '@/domain/jogos/domino';
 import { nomeDaCarta } from '@/domain/jogos/baralho';
+import { PARTES, type VisaoForca } from '@/domain/jogos/forca';
 import { cartaDe } from '@/domain/jogos/pife';
 import type { EstadoSala } from '@/server/salas';
 import type { Lance } from '../encenacao';
@@ -20,9 +21,14 @@ export function falas(sala: EstadoSala): (string | null)[] {
   if (sala.jogo === 'domino') {
     const { lances } = sala.partida;
     for (const l of lances.slice(lances.findLastIndex((x) => x.tipo === 'jogou') + 1)) balao[l.lugar] = l.tipo === 'passou' ? 'Passou' : l.tipo === 'comprou' ? `Comprou ${l.quantas}` : null;
-  } else {
+  } else if (sala.jogo === 'pife') {
     const l = sala.partida.lances.at(-1);
     if (l?.tipo === 'comprou') balao[l.lugar] = l.de === 'lixo' ? 'Pegou do lixo' : 'Comprou';
+  } else {
+    const { autor, passo, lances } = sala.partida;
+    if (autor !== null) balao[autor] = passo === 'palavra' ? 'Escrevendo…' : 'Pôs a palavra';
+    const l = lances.at(-1);
+    if (l?.tipo === 'chutou') balao[l.lugar] = l.certo ? 'Matou!' : 'Chutou errado';
   }
   return balao;
 }
@@ -42,6 +48,12 @@ function narrar(sala: EstadoSala, l: Lance): string {
     case 'comprou':
       if ('quantas' in l) return `${quem} comprou ${plural(l.quantas, 'pedra', 'pedras')}.`;
       return l.de === 'lixo' ? `${quem} pegou ${nomeDaCarta(cartaDe(l.ficha))} do lixo.` : `${quem} comprou do monte.`;
+    case 'pos':
+      return `${quem} pôs a palavra. Valendo!`;
+    case 'disse':
+      return l.casas.length ? `${quem} achou a letra ${l.letra}${l.casas.length > 1 ? `, ${l.casas.length} vezes` : ''}.` : `${quem} disse ${l.letra}, e não tem.`;
+    case 'chutou':
+      return l.certo ? `${quem} chutou ${l.palavra} e acertou!` : `${quem} chutou ${l.palavra} e errou.`;
   }
 }
 
@@ -50,8 +62,15 @@ export function gritoDa(sala: EstadoSala, l: Lance | null): string | null {
   if (l?.tipo === 'jogou' && carroca(l.pedra)) return 'Carroça!';
   const fim = sala.partida?.fim;
   if (l || !fim) return null;
+  if ('como' in fim) return fim.como === 'letra' ? 'Completou!' : fim.como === 'chute' ? 'Matou!' : 'Enforcou!';
   if ('grupos' in fim) return fim.sobra === null ? 'Bateu com as dez!' : 'Bateu!';
   return !fim.batida ? 'Fechou o jogo!' : fim.batida === 'simples' ? 'Bateu!' : `${BATIDAS[fim.batida].nome}!`;
+}
+
+function naForca({ passo, autor, boneco }: VisaoForca, quem: string, minha: boolean, eu: number | null) {
+  if (passo === 'palavra') return minha ? 'Sua vez de pôr a palavra.' : `${quem} está pensando numa palavra.`;
+  if (minha) return boneco.length === PARTES - 1 ? 'Sua vez, e só cabe mais um erro!' : 'Sua vez: diga uma letra ou chute a palavra.';
+  return autor === eu && eu !== null ? `A palavra é sua. Vez de ${quem} adivinhar.` : `Vez de ${quem}.`;
 }
 
 /** Uma linha com o que acontece agora, para quem joga e para o leitor de tela. */
@@ -69,6 +88,7 @@ export function situacao(sala: EstadoSala, lance: Lance | null): string {
     if (minha) return 'Sua vez: escolha uma pedra.';
     return `Vez de ${quem}.`;
   }
+  if (sala.jogo === 'forca') return naForca(sala.partida, quem, minha, eu);
   const { passo, lances } = sala.partida;
   if (minha) return passo === 'comprar' ? 'Sua vez: compre do monte ou pegue a carta do lixo.' : 'Agora escolha uma carta para descartar.';
   const l = lances.at(-1);
