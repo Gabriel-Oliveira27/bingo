@@ -1,23 +1,93 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { FrenteCarta, VersoCarta } from '@/components/carta-baralho';
 import { Icone } from '@/components/icones';
-import { SimboloZenir } from '@/components/marca';
 import { nomeDaCarta } from '@/domain/jogos/baralho';
-import { arrumar, cartaDe, emOrdem, type Ficha, type VisaoPife } from '@/domain/jogos/pife';
+import { arrumar, cartaDe, emOrdem, type Ficha, type LancePife, type VisaoPife } from '@/domain/jogos/pife';
 import { PROPORCAO, useMedidas } from '@/app/jogos/mesa-de-cartas';
+import { Grito, Impacto, Setas } from '@/components/efeitos';
 import { plural } from './frases';
+import type { Origens } from './mesa-domino';
+import { maoDe, ondeEsta, voar } from './voar';
 
-type Props = {
-  /** Muda a cada rodada: a arrumação da mão recomeça. */
-  rodada: string;
+/** Cada carta cai um pouco torta no lixo, sempre do mesmo jeito. */
+const torta = (f: Ficha) => ((f * 37) % 23) - 11;
+
+type PropsMesa = {
   partida: VisaoPife;
-  minhaVez: boolean;
-  ocupado: boolean;
-  pedir: (pedido: { tipo: string; [campo: string]: unknown }) => void;
-  avisar: (texto: string) => void;
+  lance: LancePife | null;
+  eu: number | null;
+  origens: Origens;
+  comprando: boolean;
+  descartando: boolean;
+  temEscolhida: boolean;
+  aoTocarMonte: () => void;
+  aoTocarLixo: () => void;
+  grito: string | null;
 };
+
+/** O centro da mesa: o monte, com a altura das cartas que restam, e o lixo. */
+export function MesaPife({ partida, lance, eu, origens, comprando, descartando, temEscolhida, aoTocarMonte, aoTocarLixo, grito }: PropsMesa) {
+  const { lixo } = partida;
+  const cima = lixo.at(-1);
+  const caixaLixo = useRef<HTMLSpanElement>(null);
+  const descarte = lance?.tipo === 'descartou' ? lance : null;
+  useLayoutEffect(() => {
+    const el = caixaLixo.current?.lastElementChild as HTMLElement | null | undefined;
+    if (!descarte || !el) return;
+    const minha = descarte.lugar === eu;
+    const de = minha ? (origens.current.get(descarte.ficha) ?? ondeEsta('.sala-mao')) : maoDe(descarte.lugar);
+    if (de) voar(el, de, { vira: !minha, giro: minha ? 20 : descarte.lugar % 2 ? 120 : -120 });
+    // Uma vez por lance.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [descarte?.n]);
+
+  return (
+    <div className="mesa-centro pife-centro">
+      <Setas />
+      <button type="button" className="pife-pilha" data-chama={comprando} data-virou={lance?.tipo === 'virou'} onClick={aoTocarMonte} aria-label={`Comprar do monte, ${plural(partida.monte, 'carta', 'cartas')}`}>
+        <span className="pife-monte" data-monte>
+          {Array.from({ length: Math.max(1, Math.min(7, Math.ceil(partida.monte / 10))) }, (_, i) => (
+            <span key={i} className="carta" style={{ translate: `0 ${-i * 0.28}em` }}>
+              <VersoCarta />
+            </span>
+          ))}
+        </span>
+        <span className="pife-legenda">Monte · {partida.monte}</span>
+      </button>
+      <button
+        type="button"
+        className="pife-pilha"
+        data-chama={(comprando && cima !== undefined) || (descartando && temEscolhida)}
+        onClick={aoTocarLixo}
+        aria-label={descartando ? 'Descartar no lixo a carta escolhida' : cima === undefined ? 'Lixo vazio' : `Pegar ${nomeDaCarta(cartaDe(cima))} do lixo`}
+      >
+        <span className="pife-lixo" data-lixo>
+          {descarte && <Impacto key={descarte.n} />}
+          <span ref={caixaLixo} className="pife-lixo-cartas">
+            {lixo.map((f, i) => (
+              <span key={f} className="carta" style={{ rotate: `${torta(f)}deg`, zIndex: i }}>
+                <span className="vira">
+                  <span className="vira-frente">
+                    <FrenteCarta carta={cartaDe(f)} />
+                  </span>
+                  {f === descarte?.ficha && (
+                    <span className="vira-costas">
+                      <VersoCarta />
+                    </span>
+                  )}
+                </span>
+              </span>
+            ))}
+          </span>
+        </span>
+        <span className="pife-legenda">Lixo{partida.noLixo > 0 && ` · ${partida.noLixo}`}</span>
+      </button>
+      {grito && <Grito key={grito}>{grito}</Grito>}
+    </div>
+  );
+}
 
 /**
  * A fila de cartas na mão: numa linha só quando dá para ler o número e o naipe de cada uma; senão, em duas. `c` é a largura
@@ -44,95 +114,18 @@ function medirMao(largura: number, quantas: number) {
   return { c, onde, altura: sobra + (duas ? 2 : 1) * c * PROPORCAO + (duas ? 6 : 0) };
 }
 
-export function MesaPife({ rodada, partida, minhaVez, ocupado, pedir, avisar }: Props) {
-  const { mao, passo, lixo, bater } = partida;
-  const [escolhida, setEscolhida] = useState<Ficha | null>(null);
-  const caixaLixo = useRef<HTMLButtonElement>(null);
-  const descartando = minhaVez && passo === 'descartar';
-  const comprando = minhaVez && passo === 'comprar';
-
-  const descartar = (ficha: Ficha | null) => {
-    if (ocupado) return;
-    if (!descartando) return avisar(minhaVez ? 'Compre uma carta antes de descartar.' : 'Ainda não é a sua vez.');
-    if (ficha === null) return avisar('Toque na carta que você quer descartar.');
-    setEscolhida(null);
-    pedir({ tipo: 'descartar', ficha });
-  };
-  const comprar = (de: 'monte' | 'lixo') => {
-    if (ocupado) return;
-    if (!comprando) return avisar(minhaVez ? 'Você já comprou. Agora descarte uma carta.' : 'Ainda não é a sua vez.');
-    pedir({ tipo: 'comprar', de });
-  };
-
-  const cima = lixo.at(-1);
-  return (
-    <>
-      <div className="sala-mesa pife-mesa">
-        <SimboloZenir className="sala-mesa-marca" />
-        <button type="button" className="pife-pilha" data-chama={comprando} onClick={() => comprar('monte')} aria-label={`Comprar do monte, ${plural(partida.monte, 'carta', 'cartas')}`}>
-          <span className="carta">
-            <VersoCarta />
-          </span>
-          <span className="pife-legenda">Monte · {partida.monte}</span>
-        </button>
-        <button
-          ref={caixaLixo}
-          type="button"
-          className="pife-pilha"
-          data-chama={(comprando && cima !== undefined) || (descartando && escolhida !== null)}
-          onClick={() => (descartando ? descartar(escolhida) : cima === undefined ? avisar('O lixo está vazio.') : comprar('lixo'))}
-          aria-label={descartando ? 'Descartar no lixo a carta escolhida' : cima === undefined ? 'Lixo vazio' : `Pegar ${nomeDaCarta(cartaDe(cima))} do lixo`}
-        >
-          <span className="pife-lixo">
-            {lixo.map((f, i) => (
-              <span key={f} className="carta" style={{ rotate: `${((f * 37) % 13) - 6}deg`, zIndex: i }}>
-                <FrenteCarta carta={cartaDe(f)} />
-              </span>
-            ))}
-          </span>
-          <span className="pife-legenda">Lixo{partida.noLixo > 0 && ` · ${partida.noLixo}`}</span>
-        </button>
-      </div>
-      {mao && (
-        <div className="sala-mao">
-          <MaoPife
-            key={rodada}
-            rodada={rodada}
-            mao={mao}
-            escolhida={escolhida}
-            aoEscolher={setEscolhida}
-            soltarNoLixo={(ficha, x, y) => {
-              const r = caixaLixo.current!.getBoundingClientRect();
-              if (x < r.left - 20 || x > r.right + 20 || y < r.top - 20 || y > r.bottom + 20) return;
-              descartar(ficha);
-            }}
-            botoes={
-              <>
-                {bater && (
-                  <button type="button" className="botao botao-vermelho pife-bater" disabled={ocupado} onClick={() => pedir({ tipo: 'bater' })}>
-                    {bater.foraDaVez ? 'Bater com a carta do lixo!' : bater.comAsDez ? 'Bater com as dez!' : 'Bater!'}
-                  </button>
-                )}
-                {!bater?.foraDaVez && (
-                  <button type="button" className="botao botao-branco" disabled={ocupado || !descartando || escolhida === null} onClick={() => descartar(escolhida)}>
-                    Descartar
-                  </button>
-                )}
-              </>
-            }
-          />
-        </div>
-      )}
-    </>
-  );
-}
-
 type PropsMao = {
+  /** Muda a cada rodada: a arrumação da mão recomeça. */
   rodada: string;
   mao: Ficha[];
+  lance: LancePife | null;
+  eu: number;
+  ocupado: boolean;
+  origens: Origens;
   escolhida: Ficha | null;
   aoEscolher: (f: Ficha | null) => void;
-  soltarNoLixo: (f: Ficha, x: number, y: number) => void;
+  /** Soltei a carta em cima do lixo. Verdadeiro se ela foi mesmo. */
+  soltarNoLixo: (f: Ficha) => boolean;
   botoes: React.ReactNode;
 };
 
@@ -162,10 +155,14 @@ function useOrdem(rodada: string, mao: Ficha[]) {
   return [atual, mudar] as const;
 }
 
-function MaoPife({ rodada, mao, escolhida, aoEscolher, soltarNoLixo, botoes }: PropsMao) {
+/** As minhas cartas: arrastar muda a ordem ou descarta, tocar escolhe. O que eu compro vem voando. */
+export function MaoPife({ rodada, mao, lance, eu, ocupado, origens, escolhida, aoEscolher, soltarNoLixo, botoes }: PropsMao) {
   const [ordem, setOrdem] = useOrdem(rodada, mao);
   const [palco, largura] = useMedidas((l) => l);
-  const [arrasto, setArrasto] = useState<{ ficha: Ficha; x: number; y: number } | null>(null);
+  const [arrasto, setArrasto] = useState<{ ficha: Ficha; x: number; y: number; /** Já soltei no lixo: ela espera lá até o servidor responder. */ foi?: boolean } | null>(null);
+  useEffect(() => {
+    if (!ocupado) setArrasto((a) => (a?.foi ? null : a));
+  }, [ocupado]);
   const soltar = useRef<(() => void) | null>(null);
   useEffect(() => () => soltar.current?.(), []);
   const medidas = useMemo(() => (largura ? medirMao(largura, ordem.length) : null), [largura, ordem.length]);
@@ -210,20 +207,39 @@ function MaoPife({ rodada, mao, escolhida, aoEscolher, soltarNoLixo, botoes }: P
       window.removeEventListener('pointerup', largar);
       window.removeEventListener('pointercancel', cancelar);
       soltar.current = null;
+    };
+    const cancelar = (m: PointerEvent) => {
+      if (m.pointerId !== dedo) return;
+      parar();
       setArrasto(null);
     };
-    const cancelar = (m: PointerEvent) => m.pointerId === dedo && parar();
     const largar = (m: PointerEvent) => {
       if (m.pointerId !== dedo) return;
       parar();
-      if (mexeu) soltarNoLixo(ficha, m.clientX, m.clientY);
-      else aoEscolher(escolhida === ficha ? null : ficha);
+      if (!mexeu) {
+        setArrasto(null);
+        return aoEscolher(escolhida === ficha ? null : ficha);
+      }
+      const r = ondeEsta('[data-lixo]');
+      const noLixo = r && m.clientX > r.left - 24 && m.clientX < r.right + 24 && m.clientY > r.top - 24 && m.clientY < r.bottom + 24;
+      const foi = !!noLixo && soltarNoLixo(ficha);
+      setArrasto((a) => (foi && a ? { ...a, foi } : null));
     };
     window.addEventListener('pointermove', mexer);
     window.addEventListener('pointerup', largar);
     window.addEventListener('pointercancel', cancelar);
     soltar.current = parar;
   }
+
+  // Antes de cada pintura: quem chegou vem do monte ou do lixo, e o lugar de cada uma fica guardado para quando ela sair.
+  useLayoutEffect(() => {
+    const cartas = new Map([...(palco.current?.querySelectorAll<HTMLElement>('[data-ficha]') ?? [])].map((el) => [Number(el.dataset.ficha), el]));
+    if (lance?.tipo === 'comprou' && lance.lugar === eu) {
+      const de = ondeEsta(lance.de === 'monte' ? '[data-monte]' : '[data-lixo]');
+      for (const [ficha, el] of cartas) if (de && origens.current.size && !origens.current.has(ficha)) voar(el, de, { vira: lance.de === 'monte', duracao: 560, arco: 0.25 });
+    }
+    origens.current = new Map([...cartas].map(([ficha, el]) => [ficha, el.getBoundingClientRect()]));
+  });
 
   /** Setas passam de carta em carta; com ela escolhida, mudam a carta de lugar. */
   function teclar(e: React.KeyboardEvent<HTMLButtonElement>, ficha: Ficha) {
@@ -277,11 +293,27 @@ function MaoPife({ rodada, mao, escolhida, aoEscolher, soltarNoLixo, botoes }: P
                 data-jogo={jogo.get(ficha)}
                 aria-pressed={escolhida === ficha}
                 aria-label={`${nomeDaCarta(cartaDe(ficha))}${jogo.has(ficha) ? ', em jogo' : ''}`}
-                style={{ transform: `translate3d(${x}px, ${y - (sobe ? medidas.c * 0.15 : 0)}px, 0)`, zIndex: arrasto?.ficha === ficha ? 50 : i, transition: arrasto?.ficha === ficha ? 'none' : undefined }}
+                style={
+                  {
+                    transform: `translate(${x}px, ${y - (sobe ? medidas.c * 0.15 : 0)}px)`,
+                    zIndex: arrasto?.ficha === ficha ? 50 : i,
+                    transition: arrasto?.ficha === ficha ? 'none' : undefined,
+                    '--i': i,
+                  } as React.CSSProperties
+                }
                 onPointerDown={(e) => pegar(e, ficha)}
                 onKeyDown={(e) => teclar(e, ficha)}
               >
-                <FrenteCarta carta={cartaDe(ficha)} />
+                <span className="vira">
+                  <span className="vira-frente">
+                    <FrenteCarta carta={cartaDe(ficha)} />
+                  </span>
+                  {lance?.tipo === 'comprou' && lance.lugar === eu && (
+                    <span className="vira-costas">
+                      <VersoCarta />
+                    </span>
+                  )}
+                </span>
               </button>
             );
           })}

@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Grito, Impacto } from '@/components/efeitos';
 import { Icone } from '@/components/icones';
 import { prepararSons, somCarta, somNaBase, somVenceuGrande } from '@/components/sons';
 import { todas } from '@/domain/jogos/baralho';
@@ -34,6 +35,13 @@ const OPCOES = [
   { valor: '2', nome: '2 naipes' },
   { valor: '4', nome: '4 naipes' },
 ] as const;
+/** O monte sai uma carta de cada vez, da primeira coluna à última. */
+const ENTRE_AS_DO_MONTE_MS = 75;
+/** A sequência que fechou: a última carta chega, o brilho passa por ela e só então as treze saem, do ás ao rei. */
+const CHEGAR_MS = 430;
+const BRILHO_MS = 560;
+const ENTRE_AS_TREZE_MS = 60;
+
 const PECAS = todas(FICHAS);
 const VAGAS = todas(COLUNAS);
 
@@ -49,6 +57,10 @@ export function TelaSpider() {
   const [mesa, setMesa] = useState<MesaSpider | null>(null);
   const [inicio, setInicio] = useState<MesaSpider | null>(null);
   /** Para desfazer. Um jogo novo também entra aqui, com o tempo dele: se foi sem querer, dá para voltar. */
+  /** A mesa por um instante com a sequência inteira na coluna, antes de ela sair. Enquanto isso ninguém joga. */
+  const [passagem, setPassagem] = useState<{ mesa: MesaSpider; fecharam: number[][]; brilho: boolean } | null>(null);
+  /** A pancada no lugar em que a sequência pousou, e quantas já são. */
+  const [pousou, setPousou] = useState<number | null>(null);
   const [passado, setPassado] = useState<(Partida | { mesa: MesaSpider })[]>([]);
   const [pista, setPista] = useState<DicaSpider | null>(null);
   const [recorde, setRecorde] = useState<number | null>(null);
@@ -60,10 +72,24 @@ export function TelaSpider() {
 
   const [palco, medidas] = useMedidas(medir);
   const timerPista = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(timerPista.current), []);
-  const onde = useMemo(() => (mesa && medidas ? dispor(mesa, medidas) : null), [mesa, medidas]);
+  const timersDaCena = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const pararCena = useCallback(() => {
+    timersDaCena.current.forEach(clearTimeout);
+    timersDaCena.current = [];
+    setPassagem(null);
+    setPousou(null);
+  }, []);
+  useEffect(
+    () => () => {
+      clearTimeout(timerPista.current);
+      timersDaCena.current.forEach(clearTimeout);
+    },
+    [],
+  );
+  const naTela = passagem?.mesa ?? mesa;
+  const onde = useMemo(() => (naTela && medidas ? dispor(naTela, medidas) : null), [naTela, medidas]);
 
-  const { cartas, foco, negar, aoApontar, aoClicar, aoTeclar, prepararParaDar } = useMesaDeCartas<number>({
+  const { cartas, foco, negar, aoApontar, aoClicar, aoTeclar, encenar, prepararParaDar } = useMesaDeCartas<number>({
     palco,
     onde,
     c: medidas?.c ?? 0,
@@ -71,15 +97,16 @@ export function TelaSpider() {
     ordem: () => new Map(mesa?.colunas.flatMap((col, n) => col.cartas.map((f, i) => [f, i * COLUNAS + n] as const))),
     grupoDa: (f) => (mesa ? grupoDa(mesa, f) : []),
     areas: (f) => (mesa && onde && medidas ? VAGAS.filter((n) => podeMover(mesa, f, n)).map((n) => areaDa(n, mesa, onde, medidas)) : []),
-    levar: (f, coluna) => !!mesa && jogar(mover(mesa, f, coluna)),
+    levar: (f, coluna) => !!mesa && jogar((recolhe) => mover(mesa, f, coluna, recolhe)),
     tocar,
     aoPegar: () => prepararSons('paciencia'),
-    travada: false,
+    travada: !!passagem,
   });
 
   const comecar = useCallback(
     (dada: MesaSpider) => {
       prepararParaDar();
+      pararCena();
       setMesa(dada);
       setInicio(dada);
       setSegundos(0);
@@ -88,7 +115,7 @@ export function TelaSpider() {
       setRecorde(lerRecorde(chaveRecorde(dada.naipes)));
       somCarta(3);
     },
-    [setSegundos, prepararParaDar],
+    [setSegundos, prepararParaDar, pararCena],
   );
 
   const abriu = useRef(false);
@@ -115,18 +142,52 @@ export function TelaSpider() {
 
   /* ── Jogadas ── */
 
-  function jogar(nova: MesaSpider | null) {
+  /** `lance` dá a mesa depois da jogada; com falso, ainda com a sequência que fechou na coluna. */
+  function jogar(lance: (recolhe: boolean) => MesaSpider | null) {
+    if (passagem) return false;
+    const nova = lance(true);
     if (!mesa || !nova) return false;
     setPassado((p) => [...p.slice(-400), { mesa }]);
     setMesa(nova);
     setPista(null);
-    if (ganhou(nova)) {
+    setPousou(null);
+
+    const doMonte = nova.monte.length < mesa.monte.length;
+    if (doMonte) encenar(new Map([...mesa.monte.slice(-COLUNAS)].reverse().map((f, n) => [f, n * ENTRE_AS_DO_MONTE_MS])));
+    somCarta(doMonte ? COLUNAS : 1);
+
+    const fecharam = nova.prontas.slice(mesa.prontas.length);
+    if (!fecharam.length) return true;
+    const acabou = () => {
+      if (!ganhou(nova)) return;
       const bateu = tentarRecorde(chaveRecorde(nova.naipes), tempo.current, 'menor');
       if (bateu) setRecorde(tempo.current);
       setVitoria({ recorde: bateu, painel: semMovimento() });
-      setTimeout(somVenceuGrande, MOVER_MS);
-    } else if (nova.prontas.length > mesa.prontas.length) somNaBase(5 + nova.prontas.length);
-    else somCarta(nova.monte.length < mesa.monte.length ? 5 : 1);
+      somVenceuGrande();
+    };
+    if (semMovimento()) {
+      somNaBase(5 + nova.prontas.length);
+      acabou();
+      return true;
+    }
+    const depois = (ms: number, f: () => void) => timersDaCena.current.push(setTimeout(f, ms));
+    const chegou = CHEGAR_MS + (doMonte ? COLUNAS * ENTRE_AS_DO_MONTE_MS : 0);
+    const recolhe = chegou + BRILHO_MS;
+    const fim = recolhe + fecharam.length * 13 * ENTRE_AS_TREZE_MS + MOVER_MS;
+    const antes = lance(false)!;
+    setPassagem({ mesa: antes, fecharam, brilho: false });
+    depois(chegou, () => setPassagem({ mesa: antes, fecharam, brilho: true }));
+    depois(recolhe, () => {
+      // Do ás ao rei, uma por cima da outra, cada uma com a sua nota.
+      const fila = fecharam.flatMap((s) => [...s].reverse());
+      encenar(new Map(fila.map((f, i) => [f, i * ENTRE_AS_TREZE_MS])));
+      fila.forEach((_, i) => depois(i * ENTRE_AS_TREZE_MS, () => somNaBase((i % 13) + 1)));
+      setPassagem(null);
+    });
+    depois(fim, () => {
+      setPousou(nova.prontas.length);
+      acabou();
+    });
     return true;
   }
 
@@ -134,18 +195,20 @@ export function TelaSpider() {
     if (!mesa) return;
     prepararSons('paciencia');
     const destino = melhorDestino(mesa, f);
-    if (destino === null || !jogar(mover(mesa, f, destino))) negar(f);
+    if (destino === null || !jogar((recolhe) => mover(mesa, f, destino, recolhe))) negar(f);
   }
 
   function usarMonte() {
     if (!mesa || travou) return;
     prepararSons('paciencia');
-    jogar(distribuir(mesa));
+    jogar((recolhe) => distribuir(mesa, recolhe));
   }
 
   function desfazer() {
     const antes = passado.at(-1);
     if (!antes) return;
+    // No meio da cena de uma sequência, desfazer vale na hora.
+    pararCena();
     setPassado(passado.slice(0, -1));
     setMesa(antes.mesa);
     setPista(null);
@@ -178,7 +241,7 @@ export function TelaSpider() {
   function teclaNaCarta(e: React.KeyboardEvent) {
     const f = aoTeclar(e);
     if (f === null || !mesa || !/^\d$/.test(e.key)) return;
-    if (!jogar(mover(mesa, f, (Number(e.key) + 9) % 10))) negar(f);
+    if (!jogar((recolhe) => mover(mesa, f, (Number(e.key) + 9) % 10, recolhe))) negar(f);
   }
   const atalhos = useRef<Record<string, () => void>>({});
   useEffect(() => {
@@ -238,6 +301,7 @@ export function TelaSpider() {
   const vaga = (n: number, y: number) => (medidas ? { transform: `translate3d(${medidas.x(n)}px, ${y}px, 0)` } : undefined);
   const distribuicoes = mesa ? Math.ceil(mesa.monte.length / COLUNAS) : 0;
   const parado = !!mesa && faltaEncher(mesa);
+  const brilham = new Map(passagem?.brilho ? passagem.fecharam.flatMap((s) => s.map((f, i) => [f, i] as const)) : []);
 
   return (
     <>
@@ -302,9 +366,10 @@ export function TelaSpider() {
                     peca={f}
                     carta={cartaDe(f, mesa.naipes)}
                     aberta={l.aberta}
-                    solta={l.aberta && grupoDa(mesa, f).length > 0}
+                    solta={!passagem && l.aberta && grupoDa(mesa, f).length > 0}
                     noTeclado={f === noTeclado}
                     pista={pistaCartas.includes(f)}
+                    brilha={brilham.get(f)}
                     guardar={cartas}
                   />
                 );
@@ -314,13 +379,19 @@ export function TelaSpider() {
                 className="monte"
                 style={vaga(COLUNAS - 1, 0)}
                 data-pista={pista?.tipo === 'distribuir'}
-                disabled={!mesa.monte.length || parado}
+                disabled={!mesa.monte.length || parado || !!passagem}
                 aria-label={`Distribuir uma carta para cada coluna. ${distribuicoes === 1 ? 'Falta 1 vez' : `Faltam ${distribuicoes} vezes`}.`}
                 onClick={usarMonte}
               />
+              {pousou !== null && (
+                <div key={pousou} className="spider-pousou" style={{ transform: `translate3d(${onde!.get(mesa.prontas[pousou - 1]?.[0])?.x ?? 0}px, 0, 0)` }}>
+                  <Impacto forte />
+                </div>
+              )}
             </>
           )}
         </div>
+        {pousou !== null && pousou < SEQUENCIAS && <Grito key={pousou}>{pousou === SEQUENCIAS - 1 ? 'Só falta uma!' : `${pousou} de ${SEQUENCIAS}!`}</Grito>}
       </Moldura>
       {vitoria && fila && medidas && (
         <Cascata

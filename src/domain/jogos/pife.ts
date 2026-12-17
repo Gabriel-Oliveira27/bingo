@@ -224,7 +224,13 @@ export function bater(antes: Pife, lugar: number): Pife | string {
   const jogo = podeBater(antes, lugar);
   if (!jogo) return 'Suas cartas ainda não fecham todas em trincas e sequências.';
   const p = copiar(antes);
-  if (p.passo === 'comprar') p.maos[lugar].push(p.lixo.pop()!);
+  if (p.passo === 'comprar') {
+    // Entra no histórico como qualquer compra: a mesa mostra a carta indo do lixo para a mão de quem bateu.
+    const ficha = p.lixo.pop()!;
+    p.maos[lugar].push(ficha);
+    p.passo = 'descartar';
+    anotar(p, { tipo: 'comprou', lugar, de: 'lixo', ficha });
+  }
   // Com as dez cartas vale o dobro.
   p.fim = { lugar, ...jogo, foraDaVez: antes.vez !== lugar, pontos: jogo.sobra === null ? 2 : 1 };
   return p;

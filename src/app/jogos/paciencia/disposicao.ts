@@ -60,5 +60,5 @@ export function areaDe(destino: Destino, m: Mesa, onde: Map<Carta, Lugar>, d: Me
   if (destino.tipo === 'base') return { destino, x: d.x(3 + destino.n), y: 0, largura: d.c, altura };
   const ponta = m.colunas[destino.n].cartas.at(-1);
   const y = ponta === undefined ? d.yColunas : onde.get(ponta)!.y;
-  return { destino, x: d.x(destino.n), y, largura: d.c, altura: altura * 1.5 };
+  return { destino, x: d.x(destino.n), y, largura: d.c, altura: altura * 1.5, ponta };
 }

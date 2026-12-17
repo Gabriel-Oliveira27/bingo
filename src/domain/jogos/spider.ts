@@ -98,14 +98,17 @@ const copiar = (m: MesaSpider): MesaSpider => ({
   jogadas: m.jogadas + 1,
 });
 
-/** Leva a carta, com as que andam com ela, para a coluna `para`. `null` se a regra não deixa. */
-export function mover(m: MesaSpider, f: Ficha, para: number): MesaSpider | null {
+/**
+ * Leva a carta, com as que andam com ela, para a coluna `para`. `null` se a regra não deixa. Sem `recolhe`, a sequência que
+ * fechou fica na coluna: é a mesa que a tela mostra por um instante, antes de ela sair.
+ */
+export function mover(m: MesaSpider, f: Ficha, para: number, recolhe = true): MesaSpider | null {
   if (!podeMover(m, f, para)) return null;
   const { n, i } = ondeEsta(m, f)!;
   const nova = copiar(m);
   nova.colunas[para].cartas.push(...nova.colunas[n].cartas.splice(i));
   virar(nova.colunas[n]);
-  recolher(nova, para);
+  if (recolhe) recolher(nova, para);
   return nova;
 }
 
@@ -113,8 +116,8 @@ export function mover(m: MesaSpider, f: Ficha, para: number): MesaSpider | null 
 export const faltaEncher = (m: MesaSpider) =>
   m.monte.length > 0 && m.colunas.some((c) => !c.cartas.length) && m.colunas.reduce((s, c) => s + c.cartas.length, 0) >= COLUNAS;
 
-/** Uma carta aberta em cada coluna. `null` se o monte acabou ou se há coluna vazia. */
-export function distribuir(m: MesaSpider): MesaSpider | null {
+/** Uma carta aberta em cada coluna. `null` se o monte acabou ou se há coluna vazia. `recolhe`: como em `mover`. */
+export function distribuir(m: MesaSpider, recolhe = true): MesaSpider | null {
   if (!m.monte.length || faltaEncher(m)) return null;
   const nova = copiar(m);
   nova.monte = m.monte.slice(0, -COLUNAS);
@@ -122,7 +125,7 @@ export function distribuir(m: MesaSpider): MesaSpider | null {
     .slice(-COLUNAS)
     .reverse()
     .forEach((f, n) => nova.colunas[n].cartas.push(f));
-  for (let n = 0; n < COLUNAS; n++) recolher(nova, n);
+  if (recolhe) for (let n = 0; n < COLUNAS; n++) recolher(nova, n);
   return nova;
 }
 

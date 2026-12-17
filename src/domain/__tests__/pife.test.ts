@@ -111,7 +111,9 @@ describe('a partida de Pife', () => {
     // O lugar 0 descartou; a vez é do 1, e o 2 está por uma carta.
     const p = partida({ maos: [mao(OITO + ' 2o'), mao('2c 4c 6c 8c Jc Ko 2p 4p 6p'), mao(OITO + " 3o")], lixo: [f('10p')], vez: 1 });
     expect(podeBater(p, 0)).toBeNull();
-    expect(certo(bater(p, 2)).fim).toMatchObject({ lugar: 2, foraDaVez: true });
+    const bateu = certo(bater(p, 2));
+    expect(bateu.fim).toMatchObject({ lugar: 2, foraDaVez: true });
+    expect(bateu.lances.at(-1)).toMatchObject({ tipo: 'comprou', de: 'lixo', lugar: 2, ficha: f('10p') });
     const comprou = certo(comprar(p, 1, 'monte'));
     expect(podeBater(comprou, 2)).toBeNull();
   });
