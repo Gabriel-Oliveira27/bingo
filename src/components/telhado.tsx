@@ -1,4 +1,4 @@
-/** O telhado da Casa cheia, com as telhas. Vai em cima das paredes brancas, no tabuleiro e na capa. */
+/** O telhado da Casa cheia, com as telhas e a placa da loja. Vai em cima das paredes brancas, no tabuleiro e na capa. */
 export function Telhado() {
   return (
     <svg className="casa-telhado" viewBox="0 0 200 46" aria-hidden>
@@ -13,8 +13,8 @@ export function Telhado() {
         strokeWidth="1.8"
         strokeLinecap="round"
       />
-      <circle cx="100" cy="31" r="7.5" fill="#f2b705" stroke="#fff" strokeWidth="2.5" />
-      <path d="M92.5 31h15M100 23.5v15" stroke="#fff" strokeWidth="2" />
+      <rect x="82" y="19.500" width="36" height="21" rx="4" fill="#fff" />
+      <image href="/brand/zenir-simbolo.png" x="85" y="21.500" width="30" height="17" />
       <path d="M0 44.5 98.5 1.8a4 4 0 0 1 3 0L200 44.5" fill="none" stroke="#fff" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );

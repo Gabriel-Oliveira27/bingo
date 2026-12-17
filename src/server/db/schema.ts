@@ -14,6 +14,7 @@ import {
 import type { Participante } from '@/domain/desempate';
 import type { Partida } from '@/domain/partida';
 import type { Premio, RegrasGravadas } from '@/domain/premios';
+import type { Sala } from '@/domain/sala';
 
 /* ─────────────── Acessos ─────────────── */
 
@@ -243,6 +244,26 @@ export const registros = pgTable(
     index('bingo_registros_evento').on(t.eventoId, t.rodada, t.id),
     uniqueIndex('bingo_registros_chave').on(t.eventoId, t.chave),
   ],
+);
+
+/* ─────────────── Salas ao vivo ─────────────── */
+
+/**
+ * As salas de dominó e de Pife. A partida inteira cabe no `estado`, com as mãos de todos: ele nunca sai do servidor, cada
+ * aparelho recebe só o que pode ver (ver verSala em src/domain/sala.ts). Duram um dia.
+ */
+export const salas = pgTable(
+  'bingo_salas',
+  {
+    /** As cinco letras do convite. */
+    codigo: text('codigo').primaryKey(),
+    estado: jsonb('estado').$type<Sala>().notNull(),
+    /** Sobe a cada mudança. Só grava quem leu a última: dois lances ao mesmo tempo não se atropelam. */
+    versao: integer('versao').notNull().default(1),
+    criadaEm: timestamp('criada_em', { withTimezone: true }).notNull().defaultNow(),
+    mudadaEm: timestamp('mudada_em', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('bingo_salas_mudada').on(t.mudadaEm)],
 );
 
 export type Usuario = typeof usuarios.$inferSelect;

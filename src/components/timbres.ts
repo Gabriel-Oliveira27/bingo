@@ -189,7 +189,7 @@ function amostra(m: Mesa, qual: Timbre) {
   return versoes[Math.floor(Math.random() * versoes.length)];
 }
 
-export type Cena = 'globo' | 'desempate' | 'campo-minado' | 'paciencia' | 'casa-cheia';
+export type Cena = 'globo' | 'desempate' | 'campo-minado' | 'paciencia' | 'casa-cheia' | 'sala';
 
 /** Fabrica antes os timbres de uma cena, para o primeiro som dela não engasgar a animação. */
 export function aquecer(m: Mesa, cena: Cena) {
@@ -199,6 +199,7 @@ export function aquecer(m: Mesa, cena: Cena) {
     'campo-minado': ['placa', 'terra', 'trinco'],
     paciencia: ['carta', 'trinco'],
     'casa-cheia': ['copinho', 'trinco', 'ar'],
+    sala: ['carta', 'placa', 'trinco'],
   };
   for (const qual of timbres[cena]) amostra(m, qual);
 }
@@ -620,6 +621,30 @@ export function juntar(m: Mesa, t: number, nivel: number) {
   tocar(m, t + 0.09, 'copinho', { volume: 0.3, tom: 1.25 - nivel * 0.05, eco: 0.12 });
   if (nivel >= 5) grave(m, t + 0.09, 150, 70, 0.16, 0.1 + nivel * 0.025);
   sino(m, t + 0.1, ESCALA[nivel] ?? 'C6', 0.1 + nivel * 0.008, 0.6 + nivel * 0.05);
+}
+
+/** Dominó: a pedra batida na mesa. */
+export function pedra(m: Mesa, t: number) {
+  tocar(m, t, 'placa', { volume: 0.5, tom: sorteio(1.25, 1.4), eco: 0.1 });
+  tocar(m, t, 'trinco', { volume: 0.12, tom: 0.7, eco: 0.05 });
+  grave(m, t, 170, 90, 0.09, 0.2);
+}
+
+/** Dominó: alguém não tinha o que jogar e passou. Dois toques na mesa. */
+export function passou(m: Mesa, t: number) {
+  for (const d of [0, 0.13]) tocar(m, t + d, 'placa', { volume: 0.16, tom: 0.62, eco: 0.05 });
+}
+
+/** Chegou a vez de quem está com este aparelho: duas notas que sobem. */
+export function suaVez(m: Mesa, t: number) {
+  sino(m, t, 'E5', 0.13, 0.5);
+  sino(m, t + 0.11, 'A5', 0.15, 0.8);
+}
+
+/** Alguém sentou à mesa. */
+export function chegou(m: Mesa, t: number) {
+  sino(m, t, 'C5', 0.12, 0.5);
+  sino(m, t + 0.09, 'G5', 0.12, 0.7);
 }
 
 /** Acabou sem ganhar: duas notas que descem, sem drama. */

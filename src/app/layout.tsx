@@ -5,6 +5,7 @@ import { ajustesDoSite } from '@/server/site';
 import './globals.css';
 import './animacoes.css';
 import './jogos/jogos.css';
+import './sala/sala.css';
 
 // Mesma família da cartela do PDF (Montserrat Black nos números e no "Bingo", Bold no "de natal").
 const montserrat = Montserrat({

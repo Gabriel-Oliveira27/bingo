@@ -725,10 +725,13 @@ export function TelaSorteio({ slug, nome }: { slug: string; nome: string }) {
                     {rodadaDecidida ? (
                       'Todos os prêmios já saíram.'
                     ) : (
+                      // Em tela baixa as linhas passariam por cima do globo: fica só a primeira, e no toque não há tecla.
                       <>
-                        ou aperte {nomeDaTecla(evento.teclaSortear)}.
-                        <br />
-                        Segure para girar mais rápido.
+                        <span className="so-mouse">
+                          ou aperte {nomeDaTecla(evento.teclaSortear)}.
+                          <br className="[@media(max-height:34rem)]:hidden" />{' '}
+                        </span>
+                        <span className="[@media(max-height:34rem)]:hidden">Segure para girar mais rápido.</span>
                       </>
                     )}
                   </p>

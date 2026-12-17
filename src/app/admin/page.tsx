@@ -15,9 +15,9 @@ export default async function PaginaAdmin() {
   return (
     <>
       <Cabecalho site={site} usuario={usuario} administrando />
-      <main className="conteudo pt-8 pb-16">
+      <main className="conteudo respiro">
         <h1 className="text-2xl font-extrabold text-azul">Administração</h1>
-        <div className="mt-6 grid items-start gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)]">
+        <div className="mt-6 grid grid-cols-[minmax(0,1fr)] items-start gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)]">
           <Usuarios usuarios={usuarios} euId={usuario.id} agora={new Date().toISOString()} />
           <AjustesDoSite site={site} />
         </div>

@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import { useId, useSyncExternalStore } from 'react';
 import { Icone } from './icones';
 import { Interruptor } from './interruptor';
 import { assinarSons, liberarAudio, ligarSomDoGiro, mudarVolume, somDoGiroLigado, somRevelar, VOLUME_PADRAO, volumeAtual } from './sons';
+import { useAberto } from './use-aberto';
 
 const useVolume = () => useSyncExternalStore(assinarSons, volumeAtual, () => VOLUME_PADRAO);
 
@@ -49,30 +50,7 @@ export function ControleVolume({ className = '' }: { className?: string }) {
 /** Ícone de som na barra do topo, que abre o controle de volume. */
 export function BotaoVolume({ className = '' }: { className?: string }) {
   const volume = useVolume();
-  const [aberto, setAberto] = useState(false);
-  const caixa = useRef<HTMLDivElement>(null);
-  const botao = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (!aberto) return;
-    const tecla = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      setAberto(false);
-      botao.current?.focus();
-    };
-    const fora = (e: Event) => {
-      if (!caixa.current?.contains(e.target as Node)) setAberto(false);
-    };
-    window.addEventListener('keydown', tecla);
-    window.addEventListener('pointerdown', fora);
-    window.addEventListener('focusin', fora);
-    return () => {
-      window.removeEventListener('keydown', tecla);
-      window.removeEventListener('pointerdown', fora);
-      window.removeEventListener('focusin', fora);
-    };
-  }, [aberto]);
-
+  const { aberto, setAberto, caixa, botao } = useAberto();
   return (
     <div ref={caixa} className={`relative ${className}`}>
       <button
@@ -82,12 +60,12 @@ export function BotaoVolume({ className = '' }: { className?: string }) {
         title="Sons"
         aria-expanded={aberto}
         onClick={() => setAberto(!aberto)}
-        className="grid size-7.5 place-items-center rounded-[7px] hover:bg-white/15"
+        className="barra-botao hover:bg-white/15"
       >
         <Icone nome={volume > 0 ? 'som' : 'mudo'} className="size-4.5" />
       </button>
       {aberto && (
-        <div className="no-claro surgir absolute top-9 right-0 z-30 w-64 rounded-[16px] bg-white p-4 text-base shadow-[0_18px_50px_-12px_rgb(31_25_96/0.55)]">
+        <div className="no-claro surgir menu-painel right-0 w-64 p-4">
           <ControleVolume />
         </div>
       )}

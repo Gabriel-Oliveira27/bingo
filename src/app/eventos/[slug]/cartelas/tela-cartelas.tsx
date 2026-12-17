@@ -74,7 +74,7 @@ export function TelaCartelas({ slug, nome, endereco, qrSvg, abertaNoInicio }: Pr
   const momento = encerrado ? 'encerrado' : aberta ? 'aberta' : jogadores.length > 0 ? 'fechada' : 'antes';
 
   return (
-    <main className="conteudo pt-7 pb-16">
+    <main className="conteudo respiro">
       {semConexao && (
         <p role="status" className="mb-4 rounded-[14px] bg-vermelho px-4 py-2 font-bold text-white">
           Sem conexão com o servidor. Tentando de novo…

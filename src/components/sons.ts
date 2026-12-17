@@ -190,6 +190,12 @@ export const somDeslizar = () => tocar(timbres.deslizar);
 export const somJuntar = (nivel: number) => tocar((m, t) => timbres.juntar(m, t, nivel));
 export const somAcabou = () => tocar(timbres.acabou);
 
+/* As salas ao vivo. */
+export const somPedra = () => tocar(timbres.pedra);
+export const somPassou = () => tocar(timbres.passou);
+export const somSuaVez = () => tocar(timbres.suaVez);
+export const somChegou = () => tocar(timbres.chegou);
+
 /** A melhor voz em português do aparelho. As "naturais" do navegador precisam de internet: sem ela, usa a instalada. */
 function melhorVoz() {
   const vozes = window.speechSynthesis.getVoices().filter((v) => /^pt[-_]BR/i.test(v.lang) && (navigator.onLine || v.localService));

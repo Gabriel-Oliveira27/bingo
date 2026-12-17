@@ -2,21 +2,24 @@ import Link from 'next/link';
 import type { ChaveJogo } from '@/domain/catalogo';
 import { capaDe } from './capas';
 
-/** Os jogos de uma pessoa só, com a capa de cada um: no início e na página do convidado. */
+/**
+ * Os jogos, com a capa de cada um: no início e na página do convidado. A grade escolhe sozinha quantos cabem por linha; no
+ * celular são dois lado a lado, só com a capa e o título.
+ */
 export function CartoesJogos({ jogos, className = '' }: { jogos: ChaveJogo[]; className?: string }) {
   return (
-    <ul className={`grid gap-5 ${className}`}>
+    <ul className={`cartoes ${className}`}>
       {jogos.map((chave) => {
         const { titulo, resumo, capa } = capaDe(chave);
         return (
           <li key={chave}>
-            <Link href={`/jogos/${chave}`} className="no-vermelho block h-full overflow-hidden rounded-[24px] bg-azul text-white hover:bg-[#2a2172]">
+            <Link href={`/jogos/${chave}`} className="cartao no-vermelho">
               <div className="capa-moldura" aria-hidden>
                 {capa}
               </div>
-              <div className="px-5 pt-4 pb-5">
+              <div className="cartao-texto">
                 {titulo}
-                <span className="mt-2 block leading-snug text-white/90">{resumo}</span>
+                <span className="cartao-resumo">{resumo}</span>
               </div>
             </Link>
           </li>

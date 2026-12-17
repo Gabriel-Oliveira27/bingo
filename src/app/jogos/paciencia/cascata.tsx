@@ -2,8 +2,8 @@
 
 import { useEffect, useRef } from 'react';
 import { DESENHO_NAIPE } from '@/components/carta-baralho';
-import { letraDaCarta, naipeDe, vermelha, type Carta } from '@/domain/jogos/paciencia';
-import { PROPORCAO } from './disposicao';
+import { letraDaCarta, naipeDe, vermelha, type Carta } from '@/domain/jogos/baralho';
+import { PROPORCAO } from '../mesa-de-cartas';
 
 /** Passos por segundo da física. Fixo, para a cascata ser igual em telas de 60 e de 144 Hz. */
 const PASSO = 1 / 60;
@@ -12,20 +12,22 @@ const ENTRE_CARTAS = 9;
 
 type Voo = { carta: Carta; x: number; y: number; vx: number; vy: number };
 
+export type Saida = { peca: number; carta: Carta; /** Canto da carta na janela. */ x: number; y: number };
+
 type Props = {
-  /** Canto de cada base na janela, na ordem dos naipes. */
-  bases: { x: number; y: number }[];
+  /** Cada carta, na ordem em que pula, e de onde. */
+  fila: Saida[];
   /** Largura da carta. */
   c: number;
-  /** A carta saiu da base: a da mesa some. */
-  aoSair: (carta: Carta) => void;
+  /** A carta pulou: a da mesa some. */
+  aoSair: (peca: number) => void;
 };
 
 /**
- * O fim clássico da paciência: as cartas pulam das bases e quicam pela tela, deixando rastro. O rastro é de propósito:
+ * O fim clássico da paciência: as cartas pulam das pilhas e quicam pela tela, deixando rastro. O rastro é de propósito:
  * o canvas nunca é limpo entre um quadro e outro.
  */
-export function Cascata({ bases, c, aoSair }: Props) {
+export function Cascata({ fila: saidas, c, aoSair }: Props) {
   const tela = useRef<HTMLCanvasElement>(null);
   const sair = useRef(aoSair);
   useEffect(() => {
@@ -81,8 +83,7 @@ export function Cascata({ bases, c, aoSair }: Props) {
       return nova;
     }
 
-    // Do rei ao ás, uma base de cada vez em cada valor.
-    const fila = Array.from({ length: 52 }, (_, i) => (i % 4) * 13 + 12 - Math.floor(i / 4));
+    const fila = [...saidas];
     const voando: Voo[] = [];
     const escala = c / 100;
     let passo = 0;
@@ -92,11 +93,10 @@ export function Cascata({ bases, c, aoSair }: Props) {
 
     function andar() {
       if (passo++ % ENTRE_CARTAS === 0 && fila.length) {
-        const carta = fila.shift()!;
-        const { x, y } = bases[Math.floor(carta / 13)];
+        const { peca, carta, x, y } = fila.shift()!;
         const lado = Math.random() < 0.72 ? -1 : 1;
         voando.push({ carta, x, y, vx: lado * (130 + Math.random() * 330) * escala, vy: -Math.random() * 260 * escala });
-        sair.current(carta);
+        sair.current(peca);
       }
       for (let i = voando.length - 1; i >= 0; i--) {
         const v = voando[i];
@@ -120,7 +120,7 @@ export function Cascata({ bases, c, aoSair }: Props) {
     }
     quadro = requestAnimationFrame(pintar);
     return () => cancelAnimationFrame(quadro);
-    // As bases e o tamanho são os do momento em que a partida acabou.
+    // A fila e o tamanho são os do momento em que a partida acabou.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

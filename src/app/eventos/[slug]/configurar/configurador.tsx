@@ -151,7 +151,7 @@ export function Configurador({ slug, inicial, cartelas, bolas, distribuindo, enc
       : { texto: 'Iniciar distribuição de cartelas', icone: 'cartela', ajuda: 'Abre o QR code para todo mundo pegar a cartela no celular.' };
 
   return (
-    <main className="conteudo pt-7 pb-32">
+    <main className="conteudo respiro">
       <ol className="mb-8 grid grid-cols-4 gap-2" aria-label="Passos da configuração">
         {PASSOS.map((p, i) => {
           const n = i + 1;

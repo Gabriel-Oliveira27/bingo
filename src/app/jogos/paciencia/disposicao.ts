@@ -1,9 +1,8 @@
-import type { Carta, Destino, Mesa } from '@/domain/jogos/paciencia';
+import type { Carta } from '@/domain/jogos/baralho';
+import type { Destino, Mesa } from '@/domain/jogos/paciencia';
+import { PROPORCAO, type Area, type Lugar } from '../mesa-de-cartas';
 
 /** Onde cada carta fica na tela, em pixels a partir do canto da mesa. Só contas, sem React. */
-
-/** Altura da carta em larguras de carta. */
-export const PROPORCAO = 1.4;
 
 export type Medidas = {
   largura: number;
@@ -14,8 +13,6 @@ export type Medidas = {
   x: (n: number) => number;
   yColunas: number;
 };
-
-export type Lugar = { x: number; y: number; z: number; aberta: boolean };
 
 /** A maior carta que cabe: sete lado a lado, e uma coluna comprida sem passar do fim da mesa. */
 export function medir(largura: number, altura: number): Medidas {
@@ -58,10 +55,10 @@ export function dispor(m: Mesa, d: Medidas): Map<Carta, Lugar> {
 }
 
 /** Onde soltar uma carta vale para cada destino: a ponta da coluna (e o espaço embaixo dela) ou a base. */
-export function areaDe(destino: Destino, m: Mesa, onde: Map<Carta, Lugar>, d: Medidas) {
+export function areaDe(destino: Destino, m: Mesa, onde: Map<Carta, Lugar>, d: Medidas): Area<Destino> {
   const altura = d.c * PROPORCAO;
-  if (destino.tipo === 'base') return { x: d.x(3 + destino.n), y: 0, largura: d.c, altura };
+  if (destino.tipo === 'base') return { destino, x: d.x(3 + destino.n), y: 0, largura: d.c, altura };
   const ponta = m.colunas[destino.n].cartas.at(-1);
   const y = ponta === undefined ? d.yColunas : onde.get(ponta)!.y;
-  return { x: d.x(destino.n), y, largura: d.c, altura: altura * 1.5 };
+  return { destino, x: d.x(destino.n), y, largura: d.c, altura: altura * 1.5 };
 }

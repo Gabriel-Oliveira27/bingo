@@ -16,7 +16,7 @@ export default async function PaginaArquivo() {
   return (
     <>
       <Cabecalho site={site} usuario={usuario} atual="arquivo" />
-      <main className="conteudo pt-8 pb-16">
+      <main className="conteudo respiro">
         <h1 className="text-3xl font-extrabold text-azul">Arquivo</h1>
         <p className="mt-1 max-w-2xl text-tinta/80">
           {todos ? 'Os jogos de todos os eventos' : 'Os jogos dos eventos que você criou'}, rodada por rodada: as bolas, as cartelas, o que cada pessoa

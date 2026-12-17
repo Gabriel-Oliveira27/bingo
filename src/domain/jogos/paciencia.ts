@@ -4,22 +4,7 @@
  */
 
 import { sorteadorSeguro, type Sorteador } from '../bingo';
-
-/** Uma carta é um número de 0 a 51: 13 de cada naipe, do ás ao rei. */
-export type Carta = number;
-export const NAIPES = ['copas', 'ouros', 'paus', 'espadas'] as const;
-export type Naipe = (typeof NAIPES)[number];
-
-export const indiceNaipe = (c: Carta) => Math.floor(c / 13);
-export const naipeDe = (c: Carta): Naipe => NAIPES[indiceNaipe(c)];
-/** 1 (ás) a 13 (rei). */
-export const valorDe = (c: Carta) => (c % 13) + 1;
-export const vermelha = (c: Carta) => c < 26;
-
-const FIGURAS: Record<number, string> = { 1: 'A', 11: 'J', 12: 'Q', 13: 'K' };
-export const letraDaCarta = (c: Carta) => FIGURAS[valorDe(c)] ?? String(valorDe(c));
-const POR_EXTENSO: Record<number, string> = { 1: 'Ás', 11: 'Valete', 12: 'Dama', 13: 'Rei' };
-export const nomeDaCarta = (c: Carta) => `${POR_EXTENSO[valorDe(c)] ?? valorDe(c)} de ${naipeDe(c)}`;
+import { embaralhar, indiceNaipe, todas, valorDe, vermelha, type Carta } from './baralho';
 
 /** As primeiras `fechadas` cartas da coluna estão viradas para baixo. A última carta é a da ponta. */
 export type Coluna = { cartas: Carta[]; fechadas: number };
@@ -40,11 +25,7 @@ export type Destino = { tipo: 'base'; n: number } | { tipo: 'coluna'; n: number 
 type Origem = { tipo: 'descarte' } | { tipo: 'base'; n: number } | { tipo: 'coluna'; n: number; desde: number };
 
 export function darCartas(compra: Compra, sortear: Sorteador = sorteadorSeguro): Mesa {
-  const baralho = Array.from({ length: 52 }, (_, i) => i);
-  for (let i = 51; i > 0; i--) {
-    const j = sortear(i + 1);
-    [baralho[i], baralho[j]] = [baralho[j], baralho[i]];
-  }
+  const baralho = embaralhar(todas(52), sortear);
   const colunas = Array.from({ length: 7 }, (_, n): Coluna => ({ cartas: baralho.splice(0, n + 1), fechadas: n }));
   return { compra, monte: baralho, descarte: [], bases: [[], [], [], []], colunas, jogadas: 0 };
 }

@@ -73,7 +73,7 @@ export function TelaCentral({ slug, auditar }: { slug: string; /** Se a pessoa p
   }
   if (!dados) {
     return (
-      <main className="conteudo grid gap-6 pt-7" aria-label="Carregando a central">
+      <main className="conteudo respiro grid grid-cols-[minmax(0,1fr)] gap-6" aria-label="Carregando a central">
         <div className="h-52 animate-pulse rounded-[24px] bg-azul-claro" />
         <div className="h-20 animate-pulse rounded-[24px] bg-azul-claro" />
         <div className="h-80 animate-pulse rounded-[24px] bg-azul-claro" />
@@ -164,7 +164,7 @@ export function TelaCentral({ slug, auditar }: { slug: string; /** Se a pessoa p
   );
 
   return (
-    <main className="conteudo grid gap-9 pt-7 pb-16" onPointerDown={liberarAudio}>
+    <main className="conteudo respiro grid grid-cols-[minmax(0,1fr)] gap-[clamp(1.5rem,4vh,2.25rem)]" onPointerDown={liberarAudio}>
       {semConexao && (
         <p role="status" className="-mb-4 rounded-[14px] bg-vermelho px-4 py-2 font-bold text-white">
           Sem conexão com o servidor. Tentando de novo…
