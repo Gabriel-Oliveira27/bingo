@@ -1,7 +1,8 @@
-import { ladosDe } from '@/domain/jogos/domino';
+import { BATIDAS, carroca, ladosDe } from '@/domain/jogos/domino';
 import { nomeDaCarta } from '@/domain/jogos/baralho';
 import { cartaDe } from '@/domain/jogos/pife';
 import type { EstadoSala } from '@/server/salas';
+import type { Lance } from '../encenacao';
 
 /** O que a sala conta em palavras. Só texto, sem React. */
 
@@ -26,8 +27,36 @@ export function falas(sala: EstadoSala): (string | null)[] {
   return balao;
 }
 
+/** O que se lê enquanto um lance acontece na mesa. */
+function narrar(sala: EstadoSala, l: Lance): string {
+  const quem = l.lugar === sala.eu ? 'Você' : sala.lugares[l.lugar].nome;
+  switch (l.tipo) {
+    case 'jogou':
+      return `${quem} jogou ${ladosDe(l.pedra).join(' e ')}.`;
+    case 'passou':
+      return `${quem} passou a vez.`;
+    case 'descartou':
+      return `${quem} descartou ${nomeDaCarta(cartaDe(l.ficha))}.`;
+    case 'virou':
+      return 'O monte acabou: o lixo foi embaralhado.';
+    case 'comprou':
+      if ('quantas' in l) return `${quem} comprou ${plural(l.quantas, 'pedra', 'pedras')}.`;
+      return l.de === 'lixo' ? `${quem} pegou ${nomeDaCarta(cartaDe(l.ficha))} do lixo.` : `${quem} comprou do monte.`;
+  }
+}
+
+/** A palavra grande que aparece no meio da mesa num lance especial. */
+export function gritoDa(sala: EstadoSala, l: Lance | null): string | null {
+  if (l?.tipo === 'jogou' && carroca(l.pedra)) return 'Carroça!';
+  const fim = sala.partida?.fim;
+  if (l || !fim) return null;
+  if ('grupos' in fim) return fim.sobra === null ? 'Bateu com as dez!' : 'Bateu!';
+  return !fim.batida ? 'Fechou o jogo!' : fim.batida === 'simples' ? 'Bateu!' : `${BATIDAS[fim.batida].nome}!`;
+}
+
 /** Uma linha com o que acontece agora, para quem joga e para o leitor de tela. */
-export function situacao(sala: EstadoSala): string {
+export function situacao(sala: EstadoSala, lance: Lance | null): string {
+  if (lance) return narrar(sala, lance);
   const { vez, eu } = sala;
   if (sala.fase !== 'jogando' || vez === null || !sala.partida) return '';
   const quem = sala.lugares[vez].nome;
@@ -38,9 +67,7 @@ export function situacao(sala: EstadoSala): string {
     if (minha && abertura) return 'Você abre a rodada, com a pedra marcada.';
     if (minha && comprei?.tipo === 'comprou') return `Você não tinha o que jogar e comprou ${plural(comprei.quantas, 'pedra', 'pedras')}. Agora jogue.`;
     if (minha) return 'Sua vez: escolha uma pedra.';
-    const jogou = lances.findLast((l) => l.tipo === 'jogou');
-    const antes = jogou?.tipo === 'jogou' && jogou.lugar !== eu ? `${sala.lugares[jogou.lugar].nome} jogou ${ladosDe(jogou.pedra).join(' e ')}. ` : '';
-    return `${antes}Vez de ${quem}.`;
+    return `Vez de ${quem}.`;
   }
   const { passo, lances } = sala.partida;
   if (minha) return passo === 'comprar' ? 'Sua vez: compre do monte ou pegue a carta do lixo.' : 'Agora escolha uma carta para descartar.';

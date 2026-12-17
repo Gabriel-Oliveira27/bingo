@@ -410,7 +410,7 @@
     padding: 0;
     text-align: left;
     cursor: default;
-    /* O mesmo tempo de MOVER_MS em tela-paciencia.tsx. */
+    /* Nas paciências, o tempo de cada uma é posto por mesa-de-cartas.tsx. */
     transition: transform 0.26s cubic-bezier(0.25, 0.9, 0.35, 1);
     -webkit-tap-highlight-color: transparent;
   }
@@ -423,10 +423,17 @@
   .carta-giro {
     position: absolute;
     inset: 0;
-    transform-style: preserve-3d;
-    transition: transform 0.26s ease-in-out;
   }
-  .mesa .carta[data-aberta='false'] .carta-giro {
+  /* Parada, a carta é uma folha só: existe a face que se vê. As duas, em 3D, só enquanto ela vira. */
+  .mesa .carta[data-aberta='true']:not([data-vira]) .carta-verso,
+  .mesa .carta[data-aberta='false']:not([data-vira]) .carta-frente {
+    display: none;
+  }
+  .mesa .carta[data-vira] .carta-giro {
+    transform-style: preserve-3d;
+  }
+  .mesa .carta[data-vira][data-aberta='false'] .carta-giro,
+  .mesa .carta[data-vira] .carta-verso {
     transform: rotateY(180deg);
   }
   .carta-frente,
@@ -438,6 +445,24 @@
     backface-visibility: hidden;
     -webkit-backface-visibility: hidden;
     box-shadow: 0 0 0 1px rgb(31 25 96 / 0.35);
+  }
+  /* Enquanto arrasta, acende onde dá para soltar. */
+  .mesa .carta[data-alvo='true'] .carta-frente {
+    box-shadow:
+      0 0 0 1px rgb(31 25 96 / 0.35),
+      0 0 0 4px #7fe3c4;
+  }
+  @media (hover: hover) {
+    .mesa .carta[data-solta='true']:hover .carta-frente {
+      box-shadow:
+        0 0 0 1px rgb(31 25 96 / 0.35),
+        0 0 0 3px rgb(242 183 5 / 0.75),
+        0 0.4em 1em -0.2em rgb(10 6 50 / 0.5);
+    }
+  }
+  /* A sequência completa: um brilho passa do rei ao ás antes de ela sair da mesa. */
+  .carta[data-brilha='true'] .carta-frente {
+    animation: brilhar 0.5s ease-out calc(var(--i, 0) * 26ms) both;
   }
   .carta[data-arrastando='true'] .carta-frente {
     box-shadow:
@@ -510,9 +535,6 @@
     border: 0.55em solid #fff;
     background: conic-gradient(from 45deg, var(--color-vermelho) 25%, #bf0511 0 50%, var(--color-vermelho) 0 75%, #bf0511 0) 50% / 1.5em 1.5em;
   }
-  .mesa .carta-verso {
-    transform: rotateY(180deg);
-  }
   .carta-verso-simbolo {
     box-sizing: content-box;
     width: 5.4em;
@@ -562,6 +584,80 @@
     animation: pista 0.8s ease-in-out 3;
   }
 
+  /* ───────────────────────── Efeitos ─────────────────────────
+   * A pancada de uma peça pousando e a palavra de um lance especial, nas salas e nas paciências.
+   */
+  .impacto {
+    --quando: 0.5s;
+    position: absolute;
+    width: 0;
+    height: 0;
+    pointer-events: none;
+  }
+  .impacto > svg {
+    position: absolute;
+    left: -2.6rem;
+    top: -2.6rem;
+    width: 5.2rem;
+    height: 5.2rem;
+    animation: bater 0.5s cubic-bezier(0.2, 0.9, 0.4, 1) var(--quando) both;
+  }
+  .impacto[data-forte='true'] > svg {
+    left: -4rem;
+    top: -4rem;
+    width: 8rem;
+    height: 8rem;
+  }
+  .impacto > i {
+    position: absolute;
+    left: -3px;
+    top: -3px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #fff;
+    transform: rotate(var(--giro));
+    animation: estilhacar 0.5s ease-out var(--quando) both;
+  }
+  .impacto > i:nth-of-type(odd) {
+    background: var(--color-ouro);
+  }
+  /* No meio da carta em que a sequência pousou, sem esperar voo nenhum. */
+  .spider-pousou {
+    z-index: 70;
+    width: var(--c);
+    height: calc(var(--c) * 1.4);
+    pointer-events: none;
+  }
+  .spider-pousou > .impacto {
+    --quando: 0s;
+    top: 50%;
+    left: 50%;
+  }
+  .moldura-palco > .grito {
+    top: 42%;
+    font-size: clamp(2.2rem, 9vw, 5rem);
+    animation-delay: 0s;
+  }
+  .grito {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    z-index: 30;
+    font-size: clamp(2.2rem, 9cqw, 5.5rem);
+    line-height: 1;
+    font-weight: 900;
+    font-style: italic;
+    letter-spacing: -0.03em;
+    text-align: center;
+    white-space: nowrap;
+    color: var(--color-ouro);
+    -webkit-text-stroke: 0.14em var(--color-tinta);
+    paint-order: stroke fill;
+    text-shadow: 0 0.06em 0 var(--color-tinta);
+    pointer-events: none;
+    animation: gritar 1.5s cubic-bezier(0.2, 1.4, 0.4, 1) 0.4s both;
+  }
   /* ───────────────────────── Casa cheia ─────────────────────────
    * O tabuleiro é uma casa vista de frente: paredes brancas, dezesseis janelas escuras que acendem com cada produto.
    */
@@ -868,6 +964,14 @@
     transform: scale(1.18);
   }
 }
+@keyframes brilhar {
+  35% {
+    box-shadow:
+      0 0 0 4px var(--color-ouro),
+      0 0 2em 0.3em rgb(242 183 5 / 0.9);
+    background: #fff3c9;
+  }
+}
 @keyframes pista {
   50% {
     box-shadow:
@@ -896,5 +1000,57 @@
   }
   55% {
     transform: scale(1.1);
+  }
+}
+/* A estrela estoura no instante em que a peça encosta e some logo depois. */
+@keyframes bater {
+  0% {
+    scale: 0.2;
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  45% {
+    scale: 1.25;
+    rotate: 12deg;
+    opacity: 1;
+  }
+  100% {
+    scale: 1.45;
+    rotate: 16deg;
+    opacity: 0;
+  }
+}
+@keyframes estilhacar {
+  0% {
+    translate: 0 0;
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  100% {
+    transform: rotate(var(--giro)) translateX(5.2rem) scale(0.2);
+    opacity: 0;
+  }
+}
+@keyframes gritar {
+  0% {
+    transform: translate(-50%, -50%) rotate(-14deg) scale(0.2);
+    opacity: 0;
+  }
+  22% {
+    transform: translate(-50%, -50%) rotate(-7deg) scale(1.12);
+    opacity: 1;
+  }
+  34%,
+  78% {
+    transform: translate(-50%, -50%) rotate(-7deg) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, -62%) rotate(-7deg) scale(1.04);
+    opacity: 0;
   }
 }

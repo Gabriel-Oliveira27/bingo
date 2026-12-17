@@ -58,5 +58,5 @@ export function dispor(m: MesaSpider, d: Medidas): Map<Ficha, Lugar> {
 /** Soltar uma carta vale na ponta da coluna e no espaço embaixo dela. */
 export function areaDa(coluna: number, m: MesaSpider, onde: Map<Ficha, Lugar>, d: Medidas): Area<number> {
   const ponta = m.colunas[coluna].cartas.at(-1);
-  return { destino: coluna, x: d.x(coluna), y: ponta === undefined ? d.yColunas : onde.get(ponta)!.y, largura: d.c, altura: d.c * PROPORCAO * 1.6 };
+  return { destino: coluna, x: d.x(coluna), y: ponta === undefined ? d.yColunas : onde.get(ponta)!.y, largura: d.c, altura: d.c * PROPORCAO * 1.6, ponta };
 }

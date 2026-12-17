@@ -63,7 +63,7 @@ export function TelaPaciencia() {
 
   const onde = useMemo(() => (mesa && medidas ? dispor(mesa, medidas) : null), [mesa, medidas]);
 
-  const { cartas, foco, negar, aoApontar, aoClicar, aoTeclar, prepararParaDar } = useMesaDeCartas<Destino>({
+  const { cartas, foco, negar, aoApontar, aoClicar, aoTeclar, encenar, prepararParaDar } = useMesaDeCartas<Destino>({
     palco,
     onde,
     c: medidas?.c ?? 0,
@@ -118,10 +118,13 @@ export function TelaPaciencia() {
 
   /* ── Jogadas ── */
 
-  const jogar = useCallback(
-    (nova: Mesa | null) => {
+  const jogar: (nova: Mesa | null) => boolean = useCallback(
+    (nova) => {
       if (!mesa || !nova) return false;
       setPassado((p) => [...p.slice(-400), { mesa, segundos: -1 }]);
+      // Comprar de três sai uma a uma; o descarte volta folheando para o monte.
+      if (nova.descarte.length > mesa.descarte.length) encenar(new Map(nova.descarte.slice(mesa.descarte.length).map((c, i) => [c, i * 80])));
+      else if (nova.monte.length > mesa.monte.length) encenar(new Map(nova.monte.map((c, i) => [c, i * 9])));
       setMesa(nova);
       setPista(null);
       const subiu = nova.bases.findIndex((b, n) => b.length > mesa.bases[n].length);
@@ -135,7 +138,7 @@ export function TelaPaciencia() {
       else somCarta(Math.max(1, Math.min(3, nova.descarte.length - mesa.descarte.length)));
       return true;
     },
-    [mesa],
+    [mesa, encenar],
   );
 
   function tocar(carta: Carta) {

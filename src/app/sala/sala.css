@@ -1,6 +1,5 @@
 /*
- * As salas ao vivo. Em pé: barra, lugares, mesa e mão, um embaixo do outro, e a mesa fica com a sobra. Em tela baixa e larga
- * (celular deitado, zoom alto) a barra e os lugares vão para uma coluna ao lado, como na moldura dos outros jogos.
+ * As salas ao vivo: abrir uma, esperar a turma e a mesa, com os jogadores em volta e as peças voando da mão de cada um.
  */
 @layer components {
   /* ───────────────────────── Abrir uma sala ───────────────────────── */
@@ -94,16 +93,65 @@
     grid-column: 1 / -1;
   }
 
-  /* ───────────────────────── A mesa ───────────────────────── */
+  /* ───────────────────────── A sala e a mesa ─────────────────────────
+   * A tela inteira é o lugar do jogo: a mesa oval vista de quem está sentado, os outros em volta e a minha mão na beirada.
+   * Camadas: o tampo (0), a minha mão (1) e o que está em cima da mesa (2), para uma peça voar por cima de tudo.
+   */
+  .pagina-jogo:has(> .sala) {
+    /* clip, e não hidden: a mesa é maior que a tela, e nem o foco num botão pode rolar até a sobra. */
+    overflow: clip;
+    background:
+      radial-gradient(90% 70% at 50% 62%, rgb(94 82 214 / 0.75), transparent 70%),
+      repeating-conic-gradient(from 4deg at 50% 64%, rgb(255 255 255 / 0.035) 0 6deg, transparent 6deg 15deg),
+      linear-gradient(#1a1354, #2a2174 55%, #15104a);
+  }
   .sala {
+    position: relative;
     display: grid;
     flex: 1;
-    grid-template: auto auto auto minmax(0, 1fr) auto / minmax(0, 1fr);
-    gap: clamp(0.35rem, 1vh, 0.7rem);
+    grid-template: 'barra barra' auto 'mesa mesa' minmax(0, 1fr) 'eu situacao' auto 'mao mao' auto / auto minmax(0, 1fr);
+    gap: clamp(0.25rem, 0.8vh, 0.6rem) clamp(0.5rem, 1.5vw, 1.25rem);
     min-height: 0;
-    padding-block: clamp(0.5rem, 1.5vh, 1rem) max(0.6rem, env(safe-area-inset-bottom));
+    padding-block: clamp(0.4rem, 1.2vh, 0.8rem) max(0.5rem, env(safe-area-inset-bottom));
+    /* Arrastar uma carta não pode selecionar os textos da mesa. */
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .sala > * {
+    position: relative;
+    z-index: 1;
+  }
+  .sala > .mesa-tampo {
+    position: absolute;
+    top: 13%;
+    left: 50%;
+    z-index: 0;
+    /* Na tela em pé a mesa continua larga: só a curva de cima aparece. */
+    width: max(min(118%, 128rem), 125vh);
+    height: 112%;
+    translate: -50% 0;
+    border: clamp(5px, 1.1vh, 11px) solid var(--color-vermelho);
+    border-radius: 50%;
+    background: radial-gradient(60% 46% at 50% 38%, #4b40bd, #382d95 60%, #2a2177);
+    box-shadow:
+      0 0 0 clamp(2px, 0.4vh, 4px) rgb(255 255 255 / 0.85),
+      0 -1.5rem 4rem rgb(10 6 50 / 0.55),
+      inset 0 0 0 clamp(2px, 0.4vh, 4px) rgb(255 255 255 / 0.5),
+      inset 0 1.2rem 3.5rem rgb(12 7 60 / 0.65);
+    pointer-events: none;
+  }
+  /* O símbolo da casa, impresso no pano: deitado, é ele que dá a profundidade. */
+  .mesa-tampo-marca {
+    position: absolute;
+    top: 33%;
+    left: 50%;
+    width: min(44vw, 30rem, 62vh);
+    height: auto;
+    transform: translate(-50%, -50%) perspective(44rem) rotateX(48deg);
+    opacity: 0.2;
   }
   .sala-barra {
+    grid-area: barra;
     display: flex;
     align-items: center;
     gap: 0.5rem clamp(0.75rem, 2vw, 1.5rem);
@@ -126,15 +174,23 @@
     font-weight: 700;
   }
   .sala-situacao {
+    grid-area: situacao;
     display: flex;
     align-items: center;
     justify-content: center;
+    align-self: center;
+    justify-self: center;
     min-height: 1.9rem;
-    border-radius: 10px;
-    padding: 0.1rem 0.75rem;
+    border-radius: 999px;
+    background: rgb(16 10 66 / 0.6);
+    padding: 0.2rem 1.1rem;
     text-align: center;
     line-height: 1.2;
     font-weight: 700;
+    text-wrap: balance;
+  }
+  .sala-situacao:empty {
+    visibility: hidden;
   }
   .sala-situacao[data-minha='true'] {
     background: var(--color-ouro);
@@ -158,68 +214,680 @@
     box-shadow: 0 14px 40px -10px rgb(10 6 50 / 0.7);
     pointer-events: none;
   }
-  .sala-mesa {
-    position: relative;
-    isolation: isolate;
-    overflow: hidden;
-    min-height: 8rem;
-    border-radius: clamp(14px, 2vw, 24px);
-    background: #231b63;
-  }
-  /* O símbolo da casa, impresso no pano. */
-  .sala-mesa-marca {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    z-index: -1;
-    width: min(46%, 15rem);
-    height: auto;
-    translate: -50% -50%;
-    opacity: 0.16;
-    pointer-events: none;
+  .sala-eu {
+    grid-area: eu;
+    align-self: center;
   }
   .sala-mao {
-    position: relative;
+    grid-area: mao;
     min-width: 0;
   }
   .sala-assistindo {
     max-height: 45dvh;
     overflow-y: auto;
   }
-
-  /* ───────────────────────── Os lugares ───────────────────────── */
-  .lugares {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(4.9rem, 100%), 1fr));
-    gap: clamp(0.3rem, 1vw, 0.75rem);
-    justify-content: center;
+  .sala-assistindo > .sala-cartao {
+    max-width: 30rem;
+    margin-inline: auto;
   }
-  .lugar {
+
+  /* O que está em cima da mesa. Mede-se pelo próprio espaço, e não pela janela. */
+  .sala > .mesa-viva {
+    grid-area: mesa;
+    z-index: 2;
+    container: mesa / size;
+    min-height: 8rem;
+  }
+  /* Só as peças recebem toque: o espaço vazio por cima da mão não pode atrapalhar. */
+  .mesa-viva-dentro {
+    display: grid;
+    grid-template: 'lugares' auto 'centro' minmax(0, 1fr) / minmax(0, 1fr);
+    gap: clamp(0.4rem, 2cqh, 1rem) clamp(0.5rem, 1.5cqw, 1.5rem);
+    height: 100%;
+  }
+  .mesa-centro {
+    position: relative;
+    grid-area: centro;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  /* ───────────────────────── Os assentos ─────────────────────────
+   * Em pé, todos lá em cima, em arco. Deitado, em volta da mesa: esquerda, topo e direita.
+   */
+  .assentos {
+    --item: clamp(1.1rem, 5.6cqw, 2.2rem);
+    display: grid;
+    grid-area: lugares;
+    grid-template-columns: repeat(var(--outros), minmax(0, 1fr));
+    gap: 0.35rem;
+  }
+  .assento {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.3rem;
+    min-width: 0;
+  }
+  .assento[data-pos^='esquerda'],
+  .assento[data-pos^='direita'] {
+    padding-top: clamp(0px, 3cqh, 1.4rem);
+  }
+  .placa {
     position: relative;
     display: flex;
     align-items: center;
-    gap: 0.6rem;
+    gap: 0.5rem;
     min-width: 0;
-    border-radius: 14px;
-    background: rgb(255 255 255 / 0.1);
-    padding: 0.35rem 0.6rem;
-    transition: background-color 0.2s;
+    max-width: 100%;
   }
-  .lugar[data-vez='true'] {
-    background: #fff;
-    color: var(--color-tinta);
+  .assento .placa {
+    flex-direction: column;
+    gap: 0.15rem;
   }
-  .lugar[data-ausente='true'] .lugar-figura {
+  .placa-figura {
+    --anel: clamp(2.5rem, 11cqh, 3.9rem);
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--anel);
+    height: var(--anel);
+    border-radius: 50%;
+    background: rgb(255 255 255 / 0.28);
+  }
+  .sala-eu .placa-figura {
+    --anel: clamp(2.6rem, 7.5vh, 4.2rem);
+  }
+  .placa-figura > .lugar-figura {
+    position: relative;
+    z-index: 1;
+    width: calc(var(--anel) - 0.45rem);
+    height: calc(var(--anel) - 0.45rem);
+    font-size: calc(var(--anel) * 0.42);
+  }
+  /* Na vez: o anel vira o tempo que falta, e uns raios giram atrás. */
+  .placa[data-vez='true'] .placa-figura {
+    background: conic-gradient(var(--color-ouro) calc(var(--falta) * 360deg), rgb(255 255 255 / 0.25) 0);
+  }
+  .placa[data-vez='true'] .placa-figura[data-pressa='true'] {
+    background: conic-gradient(#ff4b56 calc(var(--falta) * 360deg), rgb(255 255 255 / 0.25) 0);
+  }
+  .placa[data-vez='true'] .placa-figura::before {
+    content: '';
+    position: absolute;
+    inset: -55%;
+    z-index: -1;
+    border-radius: 50%;
+    background:
+      radial-gradient(closest-side, rgb(242 183 5 / 0.75) 35%, transparent 78%),
+      repeating-conic-gradient(rgb(255 222 110 / 0.85) 0 9deg, transparent 9deg 30deg);
+    mask-image: radial-gradient(closest-side, #000 45%, transparent);
+    animation:
+      girar 9s linear infinite,
+      acender 0.25s ease-out both;
+  }
+  .placa[data-ausente='true'] .lugar-figura {
     filter: grayscale(1);
-    opacity: 0.6;
+    opacity: 0.65;
   }
-  /* Em duplas, cada time tem a cor da borda. */
-  .lugar[data-time] {
-    box-shadow: inset 0 0 0 2px var(--color-ouro);
+  /* Em duplas, cada time tem a cor do anel. */
+  .placa[data-time='0'] .placa-figura {
+    box-shadow: 0 0 0 3px var(--color-ouro);
   }
-  .lugar[data-time='1'] {
-    box-shadow: inset 0 0 0 2px #7fe3c4;
+  .placa[data-time='1'] .placa-figura {
+    box-shadow: 0 0 0 3px #7fe3c4;
   }
+  .placa-segundos {
+    position: absolute;
+    right: -0.35rem;
+    bottom: -0.2rem;
+    z-index: 2;
+    min-width: 1.5rem;
+    border-radius: 999px;
+    background: #fff;
+    padding: 0.05rem 0.3rem;
+    text-align: center;
+    font-size: 0.8125rem;
+    font-weight: 900;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-azul);
+  }
+  [data-pressa='true'] > .placa-segundos {
+    background: var(--color-vermelho);
+    color: #fff;
+  }
+  .placa-texto {
+    display: grid;
+    min-width: 0;
+    max-width: 100%;
+    line-height: 1.15;
+  }
+  .placa-texto > b {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 800;
+    text-shadow: 0 1px 3px rgb(10 6 50 / 0.8);
+  }
+  .placa-texto > span {
+    font-size: 0.8125rem;
+    font-weight: 700;
+    color: rgb(255 255 255 / 0.9);
+  }
+  .assento .placa-texto {
+    text-align: center;
+  }
+  /* Quantas peças na mão, com o desenho de uma. */
+  .placa-mao {
+    position: absolute;
+    top: -0.2rem;
+    left: calc(100% - 0.7rem);
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 0.2rem;
+    border-radius: 7px;
+    background: #fff;
+    padding: 0.05rem 0.35rem;
+    font-size: 0.8125rem;
+    font-weight: 900;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-azul);
+    box-shadow: 0 2px 6px rgb(10 6 50 / 0.4);
+  }
+  .placa-mao > i {
+    width: 0.5rem;
+    height: 0.75rem;
+    border-radius: 2px;
+    background: var(--color-vermelho);
+  }
+  .placa-mao > i[data-jogo='domino'] {
+    width: 0.42rem;
+    height: 0.8rem;
+  }
+  .sala-eu .placa-mao {
+    display: none;
+  }
+  .placa-fala {
+    position: absolute;
+    top: calc(100% - 0.2rem);
+    left: 50%;
+    z-index: 5;
+    border-radius: 10px;
+    background: #fff;
+    padding: 0.15rem 0.6rem;
+    font-size: 0.8125rem;
+    font-weight: 900;
+    white-space: nowrap;
+    color: var(--color-azul);
+    box-shadow: 0 4px 14px rgb(10 6 50 / 0.45);
+    translate: -50% 0;
+    animation: falar 0.3s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+  }
+  /* O meu fica em cima: embaixo é a beirada da tela. */
+  .sala-eu .placa-fala {
+    top: auto;
+    bottom: calc(100% + 0.25rem);
+    left: 0;
+    translate: none;
+  }
+  .placa-fala[data-alerta='true'] {
+    background: var(--color-vermelho);
+    color: #fff;
+  }
+
+  /* A mão dos outros, de costas, aberta em leque. */
+  .leque {
+    display: flex;
+    justify-content: center;
+    min-height: calc(var(--item) * 2);
+  }
+  .leque-item {
+    flex: none;
+    width: var(--item);
+    height: calc(var(--item) * 2);
+    margin-left: calc(var(--item) * (var(--passo) - 1));
+  }
+  .leque :is(.pedra-verso, .carta-verso) {
+    box-shadow: -2px 2px 4px rgb(10 6 50 / 0.4);
+  }
+  .leque-item:first-child {
+    margin-left: 0;
+  }
+  .leque[data-jogo='pife'] {
+    --item: clamp(1.7rem, 8.5cqw, 3rem);
+    --passo: 0.36 !important;
+    min-height: calc(var(--item) * 1.4);
+  }
+  .leque[data-jogo='pife'] .leque-item {
+    --c: var(--item);
+    height: calc(var(--item) * 1.4);
+  }
+  .leque .pedra-verso {
+    border-width: 1.5px;
+  }
+  .assento[data-pos^='esquerda'] .leque {
+    transform: perspective(26rem) rotateZ(-7deg) rotateY(20deg);
+  }
+  .assento[data-pos^='direita'] .leque {
+    transform: perspective(26rem) rotateZ(7deg) rotateY(-20deg);
+  }
+  /* Dois lados da mesma peça. O `vira` gira; quem está de costas some. */
+  .vira {
+    position: relative;
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .vira-frente,
+  .vira-costas {
+    position: absolute;
+    inset: 0;
+  }
+  /* O 3D só existe em quem tem os dois lados, isto é, em quem está voando ou vai virar. */
+  .vira:has(> .vira-costas) {
+    transform-style: preserve-3d;
+  }
+  .vira:has(> .vira-costas) > span {
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+  }
+  .vira-costas {
+    transform: rotateY(180deg);
+  }
+  .vira svg {
+    display: block;
+  }
+  .vira-frente > svg,
+  .vira-costas > svg {
+    width: 100%;
+    height: 100%;
+  }
+  .vira .carta-frente,
+  .vira .carta-verso {
+    font-size: calc(var(--c) / 10);
+  }
+  /* Fim da rodada: todo mundo mostra o que sobrou. */
+  .leque-item > .vira {
+    transition: transform 0.45s cubic-bezier(0.4, 0, 0.3, 1) calc(0.5s + var(--i) * 70ms);
+  }
+  .leque-item > .vira[data-virada='true'] {
+    transform: rotateY(180deg);
+  }
+
+  @container mesa (min-width: 26rem) and (min-aspect-ratio: 11/10) {
+    .mesa-viva-dentro {
+      grid-template: 'te te t td td' auto 'e centro centro centro d' minmax(0, 1fr) / auto minmax(0, 1fr) auto minmax(0, 1fr) auto;
+      gap: clamp(0.2rem, 1.5cqh, 1rem) clamp(0.4rem, 1.5cqw, 1.5rem);
+    }
+    .assentos {
+      --item: clamp(1.3rem, 7.6cqh, 2.9rem);
+      display: contents;
+    }
+    .assento[data-pos='esquerda'] {
+      grid-area: e;
+    }
+    .assento[data-pos='direita'] {
+      grid-area: d;
+    }
+    .assento[data-pos='topo'] {
+      grid-area: t;
+    }
+    .assento[data-pos='topo-esquerda'] {
+      grid-area: te;
+    }
+    .assento[data-pos='topo-direita'] {
+      grid-area: td;
+    }
+    .assento .leque[data-jogo='pife'] {
+      --item: clamp(1.9rem, min(13.5cqh, 6cqw), 5.2rem);
+      --passo: 0.34 !important;
+    }
+    .assento {
+      --item: clamp(1.3rem, 8.6cqh, 3.3rem);
+      align-self: center;
+      justify-content: center;
+      gap: clamp(0.4rem, 2.5cqh, 1.1rem);
+      padding: 0 !important;
+    }
+    .assento[data-pos='esquerda'],
+    .assento[data-pos='direita'] {
+      width: clamp(5.4rem, 17cqw, 15rem);
+      padding-bottom: 6cqh !important;
+    }
+    .assento[data-pos^='topo'] {
+      flex-direction: row-reverse;
+      justify-self: center;
+      gap: clamp(0.6rem, 1.5cqw, 1.25rem);
+    }
+    .assento[data-pos^='topo'] .placa {
+      flex-direction: row;
+      gap: 0.6rem;
+    }
+    .assento[data-pos^='topo'] .placa-texto {
+      padding-left: 1.1rem;
+      text-align: left;
+    }
+    /* Cinco pessoas em volta: as de cima chegam mais perto umas das outras. */
+    .assentos[style*='--outros: 5'] .assento[data-pos^='topo'] .leque,
+    .assentos[style*='--outros:5'] .assento[data-pos^='topo'] .leque {
+      --item: clamp(1.4rem, min(10cqh, 4.4cqw), 4rem);
+    }
+    .assento[data-pos='esquerda'] .leque {
+      transform: perspective(34rem) rotateZ(-15deg) rotateY(34deg) rotateX(8deg);
+    }
+    .assento[data-pos='direita'] .leque {
+      transform: perspective(34rem) rotateZ(15deg) rotateY(-34deg) rotateX(8deg);
+    }
+    /* Quem só assiste uma mesa grande: todos em fila, lá em cima. */
+    .assentos[data-fileira='true'] {
+      display: flex;
+      grid-area: t;
+      justify-content: space-evenly;
+    }
+  }
+
+  /* As cartas sendo dadas: cada uma sai do meio da mesa para o lugar dela. */
+  [data-dando='true'] .leque-item {
+    animation: dar-para-eles 0.4s cubic-bezier(0.25, 0.8, 0.35, 1) calc(0.15s + var(--i) * 95ms) both;
+  }
+  .sala-mao[data-dando='true'] :is(.domino-mao > li, .pife-mao > .carta) {
+    animation: dar-para-mim 0.42s cubic-bezier(0.25, 0.8, 0.35, 1) calc(0.2s + var(--i) * 95ms) both;
+  }
+  .assento[data-pos^='esquerda'] {
+    --do-centro-x: 26cqw;
+    --do-centro-y: 10cqh;
+  }
+  .assento[data-pos^='direita'] {
+    --do-centro-x: -26cqw;
+    --do-centro-y: 10cqh;
+  }
+  .assento[data-pos^='topo'] {
+    --do-centro-x: 0px;
+    --do-centro-y: 40cqh;
+  }
+
+  .pife-lixo > .impacto {
+    top: 50%;
+    left: 50%;
+    scale: 1.5;
+  }
+  .mesa-setas {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    z-index: -1;
+    width: min(96cqw, 118cqh, 34rem);
+    translate: -50% -50%;
+    transform: perspective(46rem) rotateX(42deg);
+    fill: var(--color-ouro);
+    opacity: 0.5;
+    pointer-events: none;
+  }
+
+  /* ───────────────────────── Dominó ───────────────────────── */
+  .domino-palco {
+    position: absolute;
+    inset: 0;
+    perspective: 70rem;
+  }
+  .domino-inclina {
+    position: absolute;
+    inset: 0;
+    transform: rotateX(16deg);
+  }
+  .domino-camera {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 0;
+    height: 0;
+    transition: transform 0.45s cubic-bezier(0.25, 0.9, 0.35, 1);
+    transform-origin: 0 0;
+  }
+  .domino-pedra {
+    position: absolute;
+  }
+  .domino-gira {
+    position: absolute;
+    inset: 0;
+  }
+  .domino-grossura {
+    position: absolute;
+    inset: 1px;
+    border-radius: 17%/8.5%;
+    background: #a9a1d8;
+    box-shadow: 0 0 9px 1px rgb(10 6 50 / 0.55);
+  }
+  .domino-sombras {
+    pointer-events: none;
+  }
+  .domino-sombra {
+    position: absolute;
+    border-radius: 8px;
+    outline: 3px dashed var(--color-ouro);
+    outline-offset: 2px;
+    pointer-events: auto;
+    animation: chamar 0.8s ease-in-out infinite alternate;
+  }
+  .domino-sombra > span {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    translate: -50% -50%;
+    opacity: 0.75;
+  }
+  .domino-sombra svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  /* A sombra é pequena quando a mesa está cheia: o dedo acerta em volta também. */
+  .domino-sombra::after {
+    content: '';
+    position: absolute;
+    inset: -26px;
+  }
+  .domino-monte {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+  }
+  .domino-monte b {
+    font-size: 1.1em;
+    font-weight: 900;
+  }
+  .domino-monte-pedras {
+    display: grid;
+    grid-template-columns: repeat(3, 1rem);
+    gap: 0.1rem 0.3rem;
+  }
+  .domino-monte-pedras > span {
+    width: 1rem;
+    height: 2rem;
+  }
+  .domino-monte-pedras .pedra-verso {
+    border-width: 1px;
+  }
+  .domino-mao {
+    --larga: min(4.1rem, 11.6vw, 9.6vh);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: clamp(0.25rem, 0.9vw, 0.6rem);
+    /* Sem nenhuma pedra o lugar continua: a mesa não pula quando a última sai. */
+    min-height: calc(var(--larga) * 2 + 0.8rem);
+    padding-block: 0.7rem 0.1rem;
+  }
+  .domino-mao[data-muitas='true'] {
+    --larga: min(3rem, 9vw, 6.4vh);
+  }
+  /* Na mão, um arco de leve: as das pontas mais baixas e tortas. */
+  .domino-mao:not([data-muitas='true']) > li {
+    rotate: calc(var(--meio) * 1.6deg);
+    translate: 0 calc(var(--meio) * var(--meio) * 0.07rem);
+  }
+  .domino-na-mao {
+    display: block;
+    width: var(--larga);
+    height: calc(var(--larga) * 2);
+    border-radius: 17%/8.5%;
+    box-shadow: 0 5px 9px rgb(10 6 50 / 0.5);
+    transition:
+      transform 0.18s cubic-bezier(0.3, 1.5, 0.5, 1),
+      opacity 0.15s;
+  }
+  .domino-na-mao[data-apagada='true'] {
+    opacity: 0.45;
+  }
+  .domino-na-mao[data-cabe='true'] {
+    transform: translateY(-0.45rem);
+    cursor: pointer;
+  }
+  .domino-na-mao[data-cabe='true']:hover,
+  .domino-na-mao[data-escolhida='true'] {
+    transform: translateY(-0.8rem) scale(1.04);
+  }
+  .domino-na-mao[data-indo='true'] {
+    transform: translateY(-1.6rem) scale(1.08) !important;
+  }
+  .domino-na-mao[data-escolhida='true'] {
+    box-shadow: 0 0 0 4px var(--color-ouro);
+  }
+  .sala-dica {
+    text-align: center;
+    font-weight: 700;
+  }
+
+  /* ───────────────────────── Pife ───────────────────────── */
+  .pife-centro {
+    --c: clamp(3.6rem, min(25cqw, 25cqh), 7.5rem);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(1.5rem, 9cqw, 6rem);
+  }
+  .pife-pilha {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    gap: 0.45rem;
+    border-radius: 14px;
+    padding: 0.3rem;
+    cursor: default;
+    transform: perspective(40rem) rotateX(18deg);
+  }
+  .pife-pilha[data-chama='true'] {
+    cursor: pointer;
+  }
+  .pife-pilha .carta {
+    position: absolute;
+    inset: 0;
+    cursor: inherit;
+  }
+  .pife-monte,
+  .pife-lixo {
+    position: relative;
+    display: block;
+    font-size: calc(var(--c) / 10);
+    width: 10em;
+    height: 14em;
+    border-radius: 0.8em;
+  }
+  .pife-monte {
+    box-shadow: 0 0.6em 1.6em 0.2em rgb(10 6 50 / 0.55);
+  }
+  .pife-lixo {
+    box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.3);
+  }
+  .pife-lixo-cartas {
+    position: absolute;
+    inset: 0;
+  }
+  .pife-lixo-cartas > .carta {
+    border-radius: 0.8em;
+    box-shadow: 0 3px 8px rgb(10 6 50 / 0.45);
+  }
+  /* O convite para tocar: um halo que acende e apaga. Só muda a opacidade, que não custa nada para o celular. */
+  .pife-pilha > :is(.pife-monte, .pife-lixo)::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow:
+      0 0 0 4px var(--color-ouro),
+      0 0 2.4em 0.6em rgb(242 183 5 / 0.8);
+    opacity: 0;
+  }
+  .pife-pilha[data-chama='true'] > :is(.pife-monte, .pife-lixo)::before {
+    animation: chamar 0.8s ease-in-out infinite alternate;
+  }
+  .pife-pilha[data-virou='true'] > .pife-monte > .carta {
+    animation: embaralhar 0.6s ease-in-out both;
+  }
+  .pife-pilha[data-virou='true'] > .pife-monte > .carta:nth-child(even) {
+    animation-name: embaralhar-volta;
+  }
+  .pife-legenda {
+    margin-top: 0.15rem;
+    border-radius: 999px;
+    background: rgb(16 10 66 / 0.55);
+    padding: 0.05rem 0.6rem;
+    font-size: 0.8125rem;
+    font-weight: 700;
+  }
+  .pife-botoes {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.4rem;
+  }
+  .pife-botoes > .botao {
+    padding: 0.5rem 1rem;
+  }
+  .pife-bater {
+    animation: pulsar 0.5s ease-in-out infinite alternate;
+  }
+  .pife-mao {
+    position: relative;
+    margin-top: 0.15rem;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .pife-mao > .carta {
+    position: absolute;
+    top: 0;
+    left: 0;
+    touch-action: none;
+    box-shadow: 0 4px 10px rgb(10 6 50 / 0.35);
+  }
+  .pife-mao > .carta[data-escolhida='true'] .carta-frente {
+    box-shadow:
+      0 0 0 1px rgb(31 25 96 / 0.35),
+      0 0 0 4px var(--color-ouro);
+  }
+  /* Trinca ou sequência pronta: uma tarja embaixo, de uma cor para cada jogo. */
+  .pife-mao > .carta[data-jogo] .carta-frente::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 0;
+    height: 0.9em;
+    background: #0b7a55;
+  }
+  .pife-mao > .carta[data-jogo='1'] .carta-frente::after {
+    background: #8a35b8;
+  }
+  .pife-mao > .carta[data-jogo='2'] .carta-frente::after {
+    background: #a86500;
+  }
+
+  /* ───────────────────────── O desenho de cada um ───────────────────────── */
   .lugar-figura {
     display: grid;
     flex: none;
@@ -250,292 +918,6 @@
   }
   .lugar-figura[data-cor='5'] {
     background: #ffd2a8;
-  }
-  .lugar-nome {
-    display: block;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    line-height: 1.15;
-    font-weight: 800;
-  }
-  .lugar-numeros {
-    display: block;
-    font-size: 0.8125rem;
-    line-height: 1.2;
-    font-weight: 600;
-    opacity: 0.85;
-  }
-  .lugar-relogio {
-    margin-left: auto;
-    border-radius: 999px;
-    background: var(--color-azul-claro);
-    padding: 0.1rem 0.5rem;
-    font-weight: 900;
-    font-variant-numeric: tabular-nums;
-    color: var(--color-azul);
-  }
-  .lugar-relogio[data-pressa='true'] {
-    background: var(--color-vermelho);
-    color: #fff;
-  }
-  .lugar-fala {
-    position: absolute;
-    right: 0.4rem;
-    bottom: -0.55rem;
-    z-index: 2;
-    border-radius: 8px 8px 2px 8px;
-    background: var(--color-ouro);
-    padding: 0.1rem 0.45rem;
-    font-size: 0.75rem;
-    font-weight: 800;
-    white-space: nowrap;
-    color: var(--color-tinta);
-    animation: surgir 0.22s ease-out both;
-  }
-  /* Quatro lugares num celular: o desenho em cima, o nome embaixo. */
-  @media (max-width: 44rem) {
-    .lugar {
-      flex-direction: column;
-      gap: 0.15rem;
-      padding: 0.35rem 0.3rem;
-      text-align: center;
-    }
-    .lugar > span:nth-child(2) {
-      width: 100%;
-    }
-    .lugar-figura {
-      width: 1.9rem;
-      height: 1.9rem;
-      font-size: 1rem;
-    }
-    .lugar-nome {
-      font-size: 0.875rem;
-    }
-    .lugar-numeros {
-      font-size: 0.75rem;
-    }
-    .lugar-relogio {
-      position: absolute;
-      top: 0.25rem;
-      right: 0.25rem;
-      margin: 0;
-      padding-inline: 0.35rem;
-      font-size: 0.8125rem;
-    }
-    .lugar-numeros > span {
-      display: block;
-    }
-    .lugar-numeros .lugar-ponto {
-      display: none;
-    }
-    /* Em cima do desenho: embaixo, cobriria os pontos. */
-    .lugar-fala {
-      top: 1.35rem;
-      right: auto;
-      bottom: auto;
-    }
-  }
-
-  /* ───────────────────────── Dominó ───────────────────────── */
-  .domino-palco {
-    position: absolute;
-    inset: 0.5rem;
-  }
-  .domino-camera {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    width: 0;
-    height: 0;
-    transition: transform 0.4s cubic-bezier(0.25, 0.9, 0.35, 1);
-    transform-origin: 0 0;
-  }
-  .domino-pedra {
-    position: absolute;
-    animation: pousar 0.28s cubic-bezier(0.3, 1.3, 0.5, 1) both;
-  }
-  .domino-pedra > svg,
-  .domino-sombra svg {
-    display: block;
-    width: 100%;
-    height: 100%;
-  }
-  .domino-sombras {
-    position: absolute;
-    inset: 0.5rem;
-    pointer-events: none;
-  }
-  .domino-sombra {
-    position: absolute;
-    border-radius: 8px;
-    outline: 3px dashed var(--color-ouro);
-    outline-offset: 2px;
-    pointer-events: auto;
-    animation: chamar 1s ease-in-out infinite alternate;
-  }
-  .domino-sombra > span {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    translate: -50% -50%;
-    opacity: 0.75;
-  }
-  /* A sombra é pequena quando a mesa está cheia: o dedo acerta em volta também. */
-  .domino-sombra::after {
-    content: '';
-    position: absolute;
-    inset: -26px;
-  }
-  .domino-monte {
-    position: absolute;
-    right: 0.75rem;
-    bottom: 0.6rem;
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    font-size: 0.8125rem;
-    font-weight: 700;
-    color: rgb(255 255 255 / 0.9);
-  }
-  .domino-monte > span {
-    width: 1.1rem;
-    height: 2.2rem;
-  }
-  .domino-mao {
-    --larga: min(3.5rem, 11.2vw, 8.5vh);
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: clamp(0.25rem, 0.9vw, 0.55rem);
-    padding-top: 0.5rem;
-  }
-  .domino-mao[data-muitas='true'] {
-    --larga: min(2.8rem, 9vw, 6.2vh);
-  }
-  .domino-na-mao {
-    display: block;
-    width: var(--larga);
-    height: calc(var(--larga) * 2);
-    border-radius: 17%/8.5%;
-    transition:
-      transform 0.15s,
-      opacity 0.15s;
-  }
-  .domino-na-mao > svg {
-    width: 100%;
-    height: 100%;
-  }
-  .domino-na-mao[data-apagada='true'] {
-    opacity: 0.45;
-  }
-  .domino-na-mao[data-cabe='true'] {
-    transform: translateY(-0.4rem);
-    cursor: pointer;
-  }
-  .domino-na-mao[data-cabe='true']:hover,
-  .domino-na-mao[data-escolhida='true'] {
-    transform: translateY(-0.65rem);
-  }
-  .domino-na-mao[data-escolhida='true'] {
-    box-shadow: 0 0 0 4px var(--color-ouro);
-  }
-  .sala-dica {
-    padding-bottom: 0.2rem;
-    text-align: center;
-    font-weight: 700;
-  }
-
-  /* ───────────────────────── Pife ───────────────────────── */
-  .pife-mesa {
-    --c: min(6.25rem, 24vw, 15vh);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: clamp(1.5rem, 9vw, 5rem);
-    padding: 0.5rem;
-  }
-  .pife-pilha {
-    position: relative;
-    display: grid;
-    justify-items: center;
-    gap: 0.4rem;
-    border-radius: 14px;
-    padding: 0.4rem;
-    cursor: default;
-  }
-  .pife-pilha[data-chama='true'] {
-    cursor: pointer;
-  }
-  .pife-pilha .carta {
-    position: relative;
-    cursor: inherit;
-  }
-  .pife-pilha[data-chama='true'] > .carta,
-  .pife-pilha[data-chama='true'] > .pife-lixo {
-    border-radius: 8px;
-    animation: chamar 1s ease-in-out infinite alternate;
-  }
-  .pife-lixo {
-    position: relative;
-    font-size: calc(var(--c) / 10);
-    width: 10em;
-    height: 14em;
-    border-radius: 0.8em;
-    box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.28);
-  }
-  .pife-lixo > .carta {
-    position: absolute;
-    inset: 0;
-    animation: pousar 0.22s ease-out both;
-  }
-  .pife-legenda {
-    font-size: 0.8125rem;
-    font-weight: 700;
-    color: rgb(255 255 255 / 0.9);
-  }
-  .pife-botoes {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 0.4rem;
-  }
-  .pife-botoes > .botao {
-    padding: 0.5rem 1rem;
-  }
-  .pife-bater {
-    animation: chamar 0.7s ease-in-out infinite alternate;
-  }
-  .pife-mao {
-    position: relative;
-    margin-top: 0.15rem;
-    user-select: none;
-    -webkit-user-select: none;
-  }
-  .pife-mao > .carta {
-    position: absolute;
-    top: 0;
-    left: 0;
-    touch-action: none;
-  }
-  .pife-mao > .carta[data-escolhida='true'] .carta-frente {
-    box-shadow:
-      0 0 0 1px rgb(31 25 96 / 0.35),
-      0 0 0 4px var(--color-ouro);
-  }
-  /* Trinca ou sequência pronta: uma tarja embaixo, de uma cor para cada jogo. */
-  .pife-mao > .carta[data-jogo] .carta-frente::after {
-    content: '';
-    position: absolute;
-    inset: auto 0 0;
-    height: 0.9em;
-    background: #0b7a55;
-  }
-  .pife-mao > .carta[data-jogo='1'] .carta-frente::after {
-    background: #8a35b8;
-  }
-  .pife-mao > .carta[data-jogo='2'] .carta-frente::after {
-    background: #a86500;
   }
 
   /* ───────────────────────── Resultado ───────────────────────── */
@@ -576,13 +958,22 @@
     margin-top: 0.15rem;
   }
 
+  /* Janela larga: a mão fica no meio, com o meu lugar ao lado dela. */
+  @media (min-width: 56rem) {
+    .sala {
+      grid-template: 'barra barra barra' auto 'mesa mesa mesa' minmax(0, 1fr) 'eu situacao .' auto 'eu mao .' auto / minmax(9.5rem, auto) minmax(0, 1fr) minmax(9.5rem, auto);
+    }
+    .sala-eu {
+      align-self: end;
+      padding-bottom: 1rem;
+    }
+  }
+  /* Tela baixa e larga (celular deitado, zoom alto): o meu lugar e os avisos vão para uma coluna ao lado da mesa. */
   @media (max-height: 34rem) and (min-width: 40rem) {
     .sala {
-      grid-template: 'barra mesa' auto 'situacao mesa' auto 'lugares mesa' minmax(0, 1fr) 'lugares mao' auto / minmax(9.5rem, 13rem) minmax(0, 1fr);
-      column-gap: clamp(0.6rem, 2vw, 1.25rem);
+      grid-template: 'barra mesa' auto 'situacao mesa' auto 'eu mesa' minmax(0, 1fr) 'eu mao' auto / minmax(9rem, 11.5rem) minmax(0, 1fr);
     }
     .sala-barra {
-      grid-area: barra;
       flex-wrap: wrap;
       gap: 0.3rem 0.5rem;
     }
@@ -594,65 +985,87 @@
       padding: 0.45rem;
     }
     .sala-situacao {
-      grid-area: situacao;
+      border-radius: 12px;
+      padding-inline: 0.7rem;
       font-size: 0.875rem;
     }
-    .lugares {
-      grid-area: lugares;
-      grid-template-columns: minmax(0, 1fr);
-      align-content: start;
-      overflow-y: auto;
-      padding-bottom: 0.6rem;
+    .sala-eu {
+      align-self: end;
+      padding-bottom: 0.3rem;
     }
-    .lugar {
-      flex-direction: row;
-      gap: 0.5rem;
-      padding: 0.15rem 0.5rem;
-      text-align: left;
-    }
-    .lugar-figura {
-      width: 1.75rem;
-      height: 1.75rem;
-      font-size: 0.95rem;
-    }
-    .lugar-relogio {
-      position: static;
-      margin-left: auto;
-    }
-    .lugar-numeros > span {
-      display: inline;
-    }
-    .lugar-numeros .lugar-ponto {
-      display: inline;
-    }
-    .lugar-fala {
-      top: -0.3rem;
-      right: 0.4rem;
-    }
-    .sala-mesa {
-      grid-area: mesa;
+    .sala > .mesa-viva {
       min-height: 5rem;
     }
-    .sala-mao {
-      grid-area: mao;
-    }
-    .pife-mesa {
-      --c: min(5rem, 19vh);
+    .assento .placa-figura {
+      --anel: clamp(1.9rem, 14cqh, 3rem);
     }
     .domino-mao {
-      --larga: min(2.7rem, 11vh);
+      --larga: min(2.8rem, 11vh);
+      padding-top: 0.5rem;
+    }
+    .sala > .mesa-tampo {
+      top: 4%;
+      left: calc(50% + 5rem);
+      width: 100%;
     }
   }
 }
 
-@keyframes pousar {
+@keyframes chamar {
   from {
-    scale: 1.5;
+    opacity: 0.35;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes pulsar {
+  to {
+    scale: 1.07;
+  }
+}
+@keyframes girar {
+  to {
+    rotate: 360deg;
+  }
+}
+@keyframes acender {
+  from {
+    scale: 0.4;
     opacity: 0;
   }
 }
-@keyframes chamar {
-  to {
-    filter: drop-shadow(0 0 9px var(--color-ouro)) brightness(1.06);
+@keyframes falar {
+  from {
+    scale: 0.3;
+    opacity: 0;
+  }
+}
+@keyframes dar-para-eles {
+  from {
+    translate: var(--do-centro-x) var(--do-centro-y);
+    rotate: 200deg;
+    scale: 0.7;
+    opacity: 0;
+  }
+}
+@keyframes dar-para-mim {
+  from {
+    translate: 0 -42vh;
+    rotate: -200deg;
+    scale: 0.5;
+    opacity: 0;
+  }
+}
+@keyframes embaralhar {
+  40% {
+    translate: -3.5em 0;
+    rotate: -9deg;
+  }
+}
+@keyframes embaralhar-volta {
+  40% {
+    translate: 3.5em 0;
+    rotate: 9deg;
   }
 }

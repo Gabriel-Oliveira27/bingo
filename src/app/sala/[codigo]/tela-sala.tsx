@@ -5,24 +5,30 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Dialogo } from '@/components/dialogo';
 import { Icone } from '@/components/icones';
 import { prepararSons, somAcabou, somCarta, somChegou, somPassou, somPedra, somSuaVez, somVenceu } from '@/components/sons';
+import { SimboloZenir } from '@/components/marca';
 import { Titulo } from '@/components/titulo';
 import { useConsulta } from '@/components/use-consulta';
 import { useTelaAcesa } from '@/components/use-tela-acesa';
+import type { LanceDomino } from '@/domain/jogos/domino';
+import type { LancePife } from '@/domain/jogos/pife';
 import type { EstadoSala } from '@/server/salas';
 import { useAviso } from '../../jogos/partida';
+import type { Lance } from '../encenacao';
 import { pedirSala } from '../pedir';
 import { Regras } from '../regras';
 import { Entrada, Espera } from './espera';
-import { pontos, situacao, timeDe } from './frases';
-import { Lugares } from './lugares';
-import { MesaDomino } from './mesa-domino';
-import { MesaPife } from './mesa-pife';
+import { Assentos, Placa } from './assentos';
+import { gritoDa, pontos, situacao, timeDe } from './frases';
+import { JogoDomino } from './jogo-domino';
+import { JogoPife } from './jogo-pife';
 import { Resultado } from './resultado';
+import { useEncenacao } from './use-encenacao';
+import { VOO_MS } from './voar';
 
 /** De quanto em quanto tempo a sala é consultada: é o ritmo do "ao vivo". */
 const CONSULTA_MS = 900;
-/** Tempo de ver a última jogada antes de o resultado cobrir a mesa. */
-const RESULTADO_MS = 1500;
+/** Tempo de ver a última jogada e as mãos de todos viradas antes de o resultado cobrir a mesa. */
+const RESULTADO_MS = 2600;
 
 type Props = {
   inicial: EstadoSala;
@@ -40,7 +46,9 @@ export function TelaSala({ inicial, nickSugerido, endereco, qrSvg, saida }: Prop
   /** A última resposta de um pedido daqui: chega antes da próxima consulta. */
   const [resposta, setResposta] = useState(inicial);
   // Vale a mais nova das duas. Uma consulta que saiu antes do pedido não desfaz a jogada na tela.
-  const sala = dados && dados.versao >= resposta.versao ? dados : resposta;
+  const doServidor = dados && dados.versao >= resposta.versao ? dados : resposta;
+  // O que a mesa mostra: os lances novos, um de cada vez, até chegar na sala do servidor.
+  const { cena: sala, lance, ultimo } = useEncenacao(doServidor);
   const [ocupado, setOcupado] = useState(false);
   const [aviso, setAviso] = useState<{ texto: string; n: number } | null>(null);
   const [regras, setRegras] = useState(false);
@@ -49,11 +57,13 @@ export function TelaSala({ inicial, nickSugerido, endereco, qrSvg, saida }: Prop
   const idSair = useId();
 
   const { eu, partida, fase } = sala;
-  const minhaVez = fase === 'jogando' && eu !== null && sala.vez === eu;
+  // Com a minha própria carta ainda voando do monte já dá para descartar: quem joga rápido não espera a animação.
+  const euComprei = sala.jogo === 'pife' && lance?.lugar === eu && ultimo && doServidor.vez === eu;
+  const minhaVez = fase === 'jogando' && eu !== null && sala.vez === eu && (!lance || euComprei);
   const terminou = !!partida?.fim && (fase === 'intervalo' || fase === 'fim');
   const [resultado, fecharResultado] = useAviso(terminou, RESULTADO_MS);
   useTelaAcesa(fase === 'jogando' && eu !== null);
-  useSonsDaSala(sala);
+  useSonsDaSala(sala, lance);
 
   useEffect(() => {
     if (!aviso) return;
@@ -113,10 +123,23 @@ export function TelaSala({ inicial, nickSugerido, endereco, qrSvg, saida }: Prop
       </>
     );
 
+  const doJogo = {
+    eu,
+    minhaVez,
+    ocupado,
+    grito: gritoDa(sala, lance),
+    pedir,
+    avisar,
+    assentos: <Assentos sala={sala} lance={lance} versao={doServidor.versao} />,
+  };
+
   return (
     <>
       {faixa}
-      <main className="conteudo sala" data-jogo={sala.jogo}>
+      <main className="conteudo sala" data-jogo={sala.jogo} data-eu={eu !== null}>
+        <div className="mesa-tampo" aria-hidden>
+          <SimboloZenir className="mesa-tampo-marca" />
+        </div>
         <div className="sala-barra">
           <Titulo nome={sala.jogo} altura="clamp(1.500rem, 1.100rem + 1vw, 2.250rem)" />
           <p className="sala-barra-numeros">
@@ -136,7 +159,6 @@ export function TelaSala({ inicial, nickSugerido, endereco, qrSvg, saida }: Prop
             )}
           </div>
         </div>
-        <Lugares sala={sala} />
         <p className="sala-situacao" role="status" data-minha={minhaVez}>
           {terminou ? (
             <button
@@ -148,13 +170,24 @@ export function TelaSala({ inicial, nickSugerido, endereco, qrSvg, saida }: Prop
               {fase === 'fim' ? 'Jogar de novo' : 'Próxima rodada'}
             </button>
           ) : (
-            situacao(sala)
+            situacao(sala, lance)
           )}
         </p>
+        {eu !== null && (
+          <div className="sala-eu">
+            <Placa sala={sala} n={eu} versao={doServidor.versao} />
+          </div>
+        )}
         {sala.jogo === 'domino' ? (
-          <MesaDomino partida={sala.partida!} minhaVez={minhaVez} ocupado={ocupado} jogar={(pedra, ponta) => pedir({ tipo: 'jogar', pedra, ponta })} avisar={avisar} />
+          <JogoDomino {...doJogo} partida={sala.partida!} lance={lance as LanceDomino | null} />
         ) : (
-          <MesaPife rodada={`${sala.codigo}:${sala.rodada}`} partida={sala.partida!} minhaVez={minhaVez} ocupado={ocupado} pedir={pedir} avisar={avisar} />
+          <JogoPife
+            {...doJogo}
+            rodada={`${sala.codigo}:${sala.rodada}`}
+            partida={sala.partida!}
+            lance={lance as LancePife | null}
+            bater={doServidor.jogo === 'pife' ? (doServidor.partida?.bater ?? null) : null}
+          />
         )}
         {eu === null && (
           <div className="sala-mao sala-assistindo">
@@ -195,26 +228,45 @@ export function TelaSala({ inicial, nickSugerido, endereco, qrSvg, saida }: Prop
   );
 }
 
-/** Os sons do que muda de uma consulta para outra: a jogada de alguém, quem chega, a minha vez e o fim da rodada. */
-function useSonsDaSala(sala: EstadoSala) {
+/** Os sons do que acontece na mesa, cada um na hora do lance dele, e os de quem chega, da minha vez e do fim da rodada. */
+function useSonsDaSala(sala: EstadoSala, lance: Lance | null) {
+  const n = lance?.n;
+  useEffect(() => {
+    if (!lance) return;
+    // A pedra e a carta soam quando pousam; a compra, quando sai do monte.
+    if (lance.tipo === 'jogou' || lance.tipo === 'descartou') {
+      const t = setTimeout(lance.tipo === 'jogou' ? somPedra : somCarta, VOO_MS * 0.88);
+      return () => clearTimeout(t);
+    }
+    if (lance.tipo === 'passou') somPassou();
+    else if (lance.tipo === 'virou') somCarta(5);
+    else somCarta('quantas' in lance ? lance.quantas : 1);
+    // Uma vez por lance.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [n]);
+
   const antes = useRef(sala);
   useEffect(() => {
     const a = antes.current;
     antes.current = sala;
-    if (a.versao === sala.versao) return;
-    if (sala.fase === 'espera' && sala.lugares.length > a.lugares.length) somChegou();
-    if (sala.rodada !== a.rodada) return somCarta(3);
-    const p = sala.partida;
-    if (!p) return;
-    if (p.fim && !a.partida?.fim) {
-      const ganhei = p.fim.lugar !== null && timeDe(sala, p.fim.lugar).some((l) => l.n === sala.eu);
+    if (a === sala || lance) return;
+    if (sala.fase === 'espera' && sala.lugares.length > a.lugares.length) return somChegou();
+    if (sala.rodada !== a.rodada) return somCarta(8);
+    const fim = sala.partida?.fim;
+    if (fim && a.fase === 'jogando') {
+      const ganhei = fim.lugar !== null && timeDe(sala, fim.lugar).some((l) => l.n === sala.eu);
       return ganhei ? somVenceu() : somAcabou();
     }
-    const visto = a.partida?.lances.at(-1)?.n ?? 0;
-    const novos = p.lances.filter((l) => l.n > visto);
-    if (novos.some((l) => l.tipo === 'jogou')) somPedra();
-    else if (novos.some((l) => l.tipo === 'comprou' || l.tipo === 'descartou')) somCarta();
-    if (novos.some((l) => l.tipo === 'passou')) setTimeout(somPassou, 260);
-    if (sala.eu !== null && sala.vez === sala.eu && a.vez !== sala.eu) setTimeout(somSuaVez, 320);
-  }, [sala]);
+  }, [sala, lance]);
+
+  // A minha vez soa quando a mesa termina de mostrar o que os outros fizeram, e não de novo no meio dela.
+  const minha = sala.fase === 'jogando' && sala.eu !== null && sala.vez === sala.eu && !lance;
+  const outroJogou = useRef(false);
+  const deOutro = !!lance && lance.lugar !== sala.eu;
+  useEffect(() => {
+    if (deOutro) outroJogou.current = true;
+    if (!minha || !outroJogou.current) return;
+    outroJogou.current = false;
+    somSuaVez();
+  }, [minha, deOutro]);
 }

@@ -216,6 +216,9 @@ cinco letras. Quem recebe só põe um nick, sem cadastro. Convidado abre sala se
 - **Quem sai** dá o lugar ao computador. Quem chega com a partida andando assume o lugar de um computador, com a mão e os pontos
   dele; sem lugar, assiste.
 - A sala é apagada um dia depois da última jogada.
+- **A mesa:** os outros sentam em volta, no sentido do jogo (em duplas, o parceiro fica de frente), com a mão de costas. Cada pedra ou
+  carta voa da mão de quem jogou até a mesa, e do monte ou do lixo até a mão de quem comprou. Quem está na vez brilha, com o tempo
+  no anel em volta. No fim da rodada todos mostram o que sobrou.
 
 **Dominó** (2 a 4, ou duplas). Sete pedras para cada um; a primeira rodada abre com a maior carroça, as outras com quem ganhou. Sem
 pedra que sirva, compra até ter; sem monte, passa. Batida simples vale 1 ponto, de carroça 2, lá e lô (a pedra servia nas duas
@@ -292,9 +295,13 @@ No fim da partida, ganhando ou perdendo, um aviso mostra a pontuação, o record
 - `src/domain/catalogo.ts`: os jogos. Para pôr mais um: uma linha aqui, a página em `src/app/jogos/` e a
   capa em `src/app/capas.tsx`.
 - `src/domain/jogos/`: as regras desses jogos. As telas ficam em `src/app/jogos/`. As duas paciências usam o mesmo motor de
-  cartas, `mesa-de-cartas.tsx` (arrastar, teclado, dar as cartas).
+  cartas, `mesa-de-cartas.tsx` (arrastar, teclado, dar as cartas, sair uma de cada vez). Só a carta que está virando tem dois lados: as
+  paradas são uma folha só, para o celular aguentar 104.
 - `src/domain/sala.ts`: a sala ao vivo (lugares, computador, prazos, placar, o que cada um vê). `src/server/salas.ts` grava e lê;
   as telas ficam em `src/app/sala/`.
+- `src/app/sala/encenacao.ts`: numa consulta podem chegar vários lances; aqui eles voltam a acontecer um de cada vez na tela, e o último
+  quadro é sempre a sala do servidor. `voar.ts` anima cada peça a partir de onde ela estava. Quem pediu menos movimento no aparelho
+  vê tudo parado.
 - `src/domain/papeis.ts` e `site.ts`: o que cada papel pode e os ajustes do site. Quem confere é `src/server/sessao.ts`.
 - `src/domain/desempate.ts` e `src/components/desempate/`: o desempate. Cada brincadeira é um desenho em canvas que é só uma
   conta sobre o tempo e a semente do servidor; por isso dois telões mostram a mesma cena.

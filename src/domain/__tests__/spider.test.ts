@@ -64,6 +64,11 @@ describe('spider', () => {
     expect(depois.prontas).toEqual([fila(COPAS, 13, 1)]);
     expect(depois.colunas[0]).toEqual({ cartas: [carta(PAUS, 4)], fechadas: 0 });
     expect(m.prontas).toHaveLength(0);
+    // A tela mostra a sequência inteira na coluna antes de ela sair.
+    const antes = mover(m, carta(COPAS, 1), 0, false)!;
+    expect(antes.prontas).toHaveLength(0);
+    expect(antes.colunas[0].cartas).toEqual([carta(PAUS, 4), ...fila(COPAS, 13, 1)]);
+    expect(antes.jogadas).toBe(depois.jogadas);
   });
 
   it('o monte dá uma carta para cada coluna e não sai com coluna vazia', () => {
