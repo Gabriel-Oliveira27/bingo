@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   chaveDoJogador,
+  ehPartidaEnviada,
   ehPartidaJogada,
   juntarPartida,
   medidaDe,
   nomeDoModo,
   partidaDoRecordeAntigo,
-  partidasDe,
+  resumir,
   placarDe,
   quadrosDe,
   rankingDe,
@@ -44,7 +45,7 @@ describe('placar por tempo', () => {
       partida(ana, { venceu: false, segundos: 10 }),
       partida(convidado, { venceu: false, segundos: 5 }),
     ];
-    const placar = placarDe(lista, 'campo-minado', '9x9');
+    const placar = placarDe(resumir(lista), 'campo-minado', '9x9');
     expect(placar.map((l) => [l.jogador.nome, l.melhor, l.partidas, l.vitorias])).toEqual([
       ['Ana', 70, 3, 2],
       ['Bia', 75, 1, 1],
@@ -53,11 +54,11 @@ describe('placar por tempo', () => {
   });
   it('no empate, quem chegou antes fica na frente', () => {
     const lista = [partida(bia, { segundos: 50 }), partida(ana, { segundos: 50 })];
-    expect(placarDe(lista, 'campo-minado', '9x9').map((l) => l.jogador.nome)).toEqual(['Bia', 'Ana']);
+    expect(placarDe(resumir(lista), 'campo-minado', '9x9').map((l) => l.jogador.nome)).toEqual(['Bia', 'Ana']);
   });
   it('cada modo tem o seu', () => {
     const lista = [partida(ana, { modo: '16x16', nomeModo: 'Médio' }), partida(bia, {})];
-    expect(placarDe(lista, 'campo-minado', '16x16').map((l) => l.jogador.nome)).toEqual(['Ana']);
+    expect(placarDe(resumir(lista), 'campo-minado', '16x16').map((l) => l.jogador.nome)).toEqual(['Ana']);
   });
 });
 
@@ -68,7 +69,7 @@ describe('placar por pontos e por vitórias', () => {
       partida(bia, { jogo: 'casa-cheia', modo: '', venceu: false, pontos: 3400, segundos: null }),
       partida(ana, { jogo: 'casa-cheia', modo: '', venceu: false, pontos: 800, segundos: null }),
     ];
-    expect(placarDe(lista, 'casa-cheia', '').map((l) => [l.jogador.nome, l.melhor])).toEqual([
+    expect(placarDe(resumir(lista), 'casa-cheia', '').map((l) => [l.jogador.nome, l.melhor])).toEqual([
       ['Bia', 3400],
       ['Ana', 1200],
     ]);
@@ -83,7 +84,7 @@ describe('placar por pontos e por vitórias', () => {
       partida(bia, { ...d, venceu: true }),
       partida(convidado, { ...d, venceu: false }),
     ];
-    expect(placarDe(lista, 'domino', '').map((l) => [l.jogador.nome, l.melhor, l.partidas])).toEqual([
+    expect(placarDe(resumir(lista), 'domino', '').map((l) => [l.jogador.nome, l.melhor, l.partidas])).toEqual([
       ['Bia', 2, 2],
       ['Ana', 2, 3],
       ['Convidado', 0, 1],
@@ -116,6 +117,19 @@ describe('guardar partidas', () => {
     expect(ehPartidaJogada({ ...partida(ana, {}), jogador: { id: '1', nome: 'Ana' } })).toBe(false);
     expect(ehPartidaJogada(null)).toBe(false);
   });
+  it('confere o que o navegador manda ao servidor', () => {
+    const agora = Date.UTC(2026, 11, 18);
+    const enviada: Record<string, unknown> = { ...partida(ana, {}) };
+    delete enviada.jogador;
+    expect(ehPartidaEnviada(enviada, agora)).toBe(true);
+    // O jogador não vem do navegador: o servidor usa o da sessão.
+    expect(ehPartidaEnviada({ ...enviada, jogador: { id: 99, nome: 'Outro' } }, agora)).toBe(true);
+    expect(ehPartidaEnviada({ ...enviada, pontos: 2e9 }, agora)).toBe(false);
+    expect(ehPartidaEnviada({ ...enviada, segundos: 2e6 }, agora)).toBe(false);
+    expect(ehPartidaEnviada({ ...enviada, em: new Date(agora + 3_600_000).toISOString() }, agora)).toBe(false);
+    expect(ehPartidaEnviada({ ...enviada, em: '2020-01-01T00:00:00.000Z' }, agora)).toBe(false);
+    expect(ehPartidaEnviada({ ...enviada, venceu: 'sim' }, agora)).toBe(false);
+  });
 });
 
 describe('quadros e histórico', () => {
@@ -126,17 +140,34 @@ describe('quadros e histórico', () => {
       partida(ana, {}),
       partida(bia, {}),
     ];
-    expect(quadrosDe(lista).map((q) => [q.jogo, q.partidas])).toEqual([
+    expect(quadrosDe(resumir(lista)).map((q) => [q.jogo, q.partidas])).toEqual([
       ['domino', 1],
       ['campo-minado', 2],
       ['casa-cheia', 1],
     ]);
   });
-  it('mostra as partidas de alguém, da mais nova para a mais velha', () => {
-    const a = partida(ana, {});
-    const b = partida(bia, {});
-    const c = partida(ana, {});
-    expect(partidasDe([a, b, c], ana).map((p) => p.id)).toEqual([c.id, a.id]);
+  it('o nome do modo é o da partida mais nova', () => {
+    const lista = [partida(ana, { nomeModo: 'Antigo' }), partida(bia, { nomeModo: 'Novo' }), partida(ana, { nomeModo: '' })];
+    expect(quadrosDe(resumir(lista))[0].nomeModo).toBe('Novo');
+  });
+  it('resume cada pessoa em cada modo, na ordem em que jogou', () => {
+    const a = partida(ana, { segundos: 90 });
+    const b = partida(ana, { segundos: 50 });
+    const c = partida(ana, { segundos: 50 });
+    const d = partida(ana, { segundos: 10, venceu: false });
+    // A ordem da lista não importa: vale a hora de cada partida.
+    expect(resumir([d, c, a, b])).toEqual([
+      expect.objectContaining({
+        jogador: ana,
+        partidas: 4,
+        vitorias: 3,
+        melhorTempo: 50,
+        melhorTempoEm: b.em,
+        primeiraEm: a.em,
+        ultimaEm: d.em,
+        ultimaVitoriaEm: c.em,
+      }),
+    ]);
     expect(chaveDoJogador({ id: null, nome: ' Zé ' })).toBe(chaveDoJogador({ id: null, nome: 'zé' }));
   });
 });
@@ -169,16 +200,16 @@ describe('ranking do início', () => {
       partida(convidado, { jogo: 'domino', modo: '', segundos: null }),
       partida(convidado, { jogo: 'domino', modo: '', segundos: null }),
     ];
-    const geral = rankingDe(lista, 'geral');
+    const geral = rankingDe(resumir(lista), 'geral');
     expect(geral.map((l) => [l.jogador.nome, l.vitorias, l.partidas])).toEqual([
       ['Convidado', 2, 2],
       ['Ana', 1, 2],
       ['Bia', 1, 2],
     ]);
-    const cartas = rankingDe(lista, 'cartas');
+    const cartas = rankingDe(resumir(lista), 'cartas');
     expect(cartas.map((l) => l.jogador.nome)).toEqual(['Bia', 'Ana']);
-    expect(rankingDe(lista, 'ao-vivo').map((l) => l.jogador.nome)).toEqual(['Convidado']);
+    expect(rankingDe(resumir(lista), 'ao-vivo').map((l) => l.jogador.nome)).toEqual(['Convidado']);
     // Quem só perdeu aparece também, no fim.
-    expect(rankingDe(lista, 'acao')).toMatchObject([{ jogador: bia, vitorias: 0, partidas: 1 }]);
+    expect(rankingDe(resumir(lista), 'acao')).toMatchObject([{ jogador: bia, vitorias: 0, partidas: 1 }]);
   });
 });

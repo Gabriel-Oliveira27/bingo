@@ -1,6 +1,7 @@
 import {
   bigserial,
   boolean,
+  doublePrecision,
   index,
   integer,
   jsonb,
@@ -315,6 +316,39 @@ export const salas = pgTable(
     mudadaEm: timestamp('mudada_em', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('bingo_salas_mudada').on(t.mudadaEm)],
+).enableRLS();
+
+/* ─────────────── Placar dos jogos ─────────────── */
+
+/**
+ * Cada partida terminada de quem entrou com usuário: é daqui que saem o ranking e os recordes (ver src/server/placar.ts).
+ * O navegador manda (src/app/jogos/partida.ts) e guarda até o servidor confirmar; a `chave` é a que ele deu à partida, para
+ * a mesma não entrar duas vezes.
+ */
+export const placar = pgTable(
+  'bingo_placar',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    usuarioId: integer('usuario_id')
+      .notNull()
+      .references(() => usuarios.id, { onDelete: 'cascade' }),
+    chave: text('chave').notNull(),
+    /** O jogo do catálogo (ver src/domain/catalogo.ts) e a variação com placar próprio; vazio, se o jogo só tem uma. */
+    jogo: text('jogo').notNull(),
+    modo: text('modo').notNull().default(''),
+    nomeModo: text('nome_modo').notNull().default(''),
+    venceu: boolean('venceu').notNull(),
+    pontos: doublePrecision('pontos'),
+    segundos: doublePrecision('segundos'),
+    /** Quando terminou, pelo relógio do aparelho (pode ter subido depois). */
+    em: timestamp('em', { withTimezone: true }).notNull(),
+    gravadaEm: timestamp('gravada_em', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('bingo_placar_chave').on(t.usuarioId, t.chave),
+    index('bingo_placar_jogo').on(t.jogo, t.modo),
+    index('bingo_placar_usuario').on(t.usuarioId, t.em),
+  ],
 ).enableRLS();
 
 export type Usuario = typeof usuarios.$inferSelect;

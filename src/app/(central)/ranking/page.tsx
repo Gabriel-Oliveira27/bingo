@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Icone } from '@/components/icones';
 import { RodapeZenir } from '@/components/marca';
+import { resumosDoPlacar, ultimasPartidas } from '@/server/placar';
 import { exigirUsuario } from '@/server/sessao';
 import { avataresDeTodos } from '@/server/usuarios';
 import { TelaRanking } from './tela-ranking';
@@ -8,10 +9,11 @@ import { TelaRanking } from './tela-ranking';
 export const metadata: Metadata = { title: 'Ranking' };
 export const dynamic = 'force-dynamic';
 
-/** Os recordes de cada jogo e as partidas de cada um. Por enquanto, só as jogadas neste aparelho. */
+/** Os recordes de cada jogo, de todos os usuários, e as últimas partidas de quem está olhando. */
 export default async function PaginaRanking() {
   const usuario = await exigirUsuario();
-  const avatares = await avataresDeTodos();
+  const eu = { id: usuario.id, nome: usuario.nome };
+  const [avatares, resumos, minhas] = await Promise.all([avataresDeTodos(), resumosDoPlacar(), ultimasPartidas(eu, 12)]);
   return (
     <>
       <main className="conteudo pagina entrar-tela">
@@ -19,7 +21,7 @@ export default async function PaginaRanking() {
           <Icone nome="trofeu" className="size-8" />
           Ranking
         </h1>
-        <TelaRanking eu={{ id: usuario.id, nome: usuario.nome }} avatares={avatares} />
+        <TelaRanking eu={eu} avatares={avatares} resumos={resumos} minhas={minhas} />
         <RodapeZenir />
       </main>
     </>

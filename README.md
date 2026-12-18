@@ -285,15 +285,19 @@ Ficam na página inicial (o ícone "Jogos" do topo leva a ela), com o mesmo logi
 internet. A partida das paciências e a da casa cheia continuam de onde pararam. Para tirar um deles do ar, desligue em
 **Administrar → Tela inicial**.
 
-**Placar (por enquanto, no aparelho).** Cada partida que acaba entra no placar com o usuário de quem jogou: o tempo, os pontos
-e se ganhou. Vale para os jogos de uma pessoa só (cada modo à parte: o tamanho do campo minado, a compra da paciência, os naipes
-do Spider, cada fase do Jogo Pixel) e para as salas ao vivo (quem não tem usuário entra com o nick da mesa). Em `/ranking`,
-"Quem mais ganha" soma as vitórias no geral ou por grupo (Cartas, Ao vivo, Ação), cada jogo tem a tabela com a melhor marca
-de cada pessoa (menor tempo, mais pontos, ou mais vitórias no dominó, Pife e forca) e cada um vê as próprias partidas. O
-início mostra os quatro primeiros de "Quem mais ganha", com o avatar de cada um. Os recordes e as partidas salvas ficam separados por usuário no mesmo aparelho; os de antes
-do login passam para quem entrar primeiro. Tudo fica no `localStorage` (`jogos:placar`, até 1000 partidas, e
-`jogos:u<id>:…`), então o placar ainda é de cada aparelho. As regras são puras, em `src/domain/placar.ts`, para irem ao
-banco sem mudar a tela.
+**Placar de todos.** Cada partida que acaba, de quem entrou com usuário, vai para o banco (`bingo_placar`): o tempo, os
+pontos e se ganhou. Vale para os jogos de uma pessoa só (cada modo à parte: o tamanho do campo minado, a compra da paciência,
+os naipes do Spider, cada fase do Jogo Pixel) e para as salas ao vivo; o convidado e quem entra numa sala só com o nick ficam
+de fora. Em `/ranking`, "Quem mais ganha" soma as vitórias no geral ou por grupo (Cartas, Ao vivo, Ação), cada jogo tem a
+tabela com a melhor marca de cada pessoa (menor tempo, mais pontos, ou mais vitórias no dominó, Pife e forca) e cada um vê as
+próprias partidas; com a aba aberta, a página se atualiza a cada 30 segundos. O início mostra os quatro primeiros de "Quem
+mais ganha", com o avatar de cada um.
+
+O navegador põe cada partida numa fila (`jogos:u<id>:enviar`) e só a tira de lá quando o servidor confirma
+(`POST /api/placar`, até 30 envios a cada 10 minutos por pessoa); sem internet, ela sobe na próxima partida ou página. O
+que cada aparelho guardava antes do placar ir para o banco (`jogos:placar`) sobe uma vez, para o usuário de quem jogou. O
+banco soma o placar por pessoa, jogo e modo (`src/server/placar.ts`), com as regras de `src/domain/placar.ts`. O resultado
+vem do navegador: o servidor confere se ele faz sentido, mas não refaz a partida.
 
 No fim da partida, ganhando ou perdendo, um aviso mostra a pontuação, o recorde e o botão de jogar de novo. Na paciência, perder
 é não ter mais jogada que ajude; dali dá para repetir as mesmas cartas ou voltar para a mesa e desfazer.
@@ -380,7 +384,8 @@ No fim da partida, ganhando ou perdendo, um aviso mostra a pontuação, o record
   `src/server/sessao.ts`.
 - `src/domain/convites.ts` e `src/server/convites.ts`: os convites (`bingo_convites`). Aceitar reserva o convite e cria o
   usuário na mesma ida; se o usuário já existir, o convite volta a valer.
-- `src/domain/placar.ts`: as partidas, o placar e o ranking. `src/app/jogos/partida.ts` guarda no aparelho e separa por usuário.
+- `src/domain/placar.ts` e `src/server/placar.ts`: as partidas, o placar e o ranking (`bingo_placar`). `src/app/jogos/partida.ts`
+  manda as partidas e guarda no aparelho as que ainda não subiram.
 - `src/domain/auditoria.ts` e `src/server/auditoria.ts`: o registro do que cada um faz (`bingo_auditoria`, guardado por um
   ano) e a presença (on-line, visto hoje). Anotar nunca derruba o que se estava fazendo.
 - `src/domain/avatares.ts` e `src/components/avatar.tsx`: os avatares, desenhados em SVG, e as iniciais de quem não escolheu.
