@@ -129,6 +129,11 @@ export const eventos = pgTable('bingo_eventos', {
   cartelasEmitidas: integer('cartelas_emitidas').notNull().default(0),
   /** 50 a 100, de 5 em 5. Só muda enquanto não há cartelas. */
   totalBolas: integer('total_bolas').notNull().default(50),
+  /**
+   * O que vai no centro da cartela (ver Centro em src/domain/bingo.ts): o símbolo, um avatar, nada ou um número a
+   * sortear. Trocar entre casa livre e número só enquanto não há cartelas; o desenho da casa livre muda a qualquer hora.
+   */
+  centro: text('centro').notNull().default('simbolo'),
   /** O que dá prêmio e o que se ganha (ver lerRegras em src/domain/premios.ts). */
   padroes: jsonb('padroes').$type<RegrasGravadas>().notNull().default(['cheia']),
   narrar: boolean('narrar').notNull().default(false),

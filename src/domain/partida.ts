@@ -1,4 +1,5 @@
 /** Uma rodada como fica no arquivo: tudo o que é preciso para contar como ela foi, sem depender de mais nada. Sem banco. */
+import type { Centro } from './bingo';
 import type { Jogo } from './desempate';
 import type { Modo } from './jogo';
 import type { Premio, Regras } from './premios';
@@ -33,6 +34,8 @@ export type Partida = {
   evento: string;
   modo: Modo;
   totalBolas: number;
+  /** O que vai no centro das cartelas do evento. */
+  centro: Centro;
   regras: Regras;
   /** `automatico` nulo: bola de antes de isso ser anotado. */
   bolas: { numero: number; ordem: number; em: string; automatico: boolean | null }[];

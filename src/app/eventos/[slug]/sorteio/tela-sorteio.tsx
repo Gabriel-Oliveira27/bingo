@@ -843,6 +843,7 @@ export function TelaSorteio({ slug, nome }: { slug: string; nome: string }) {
           nome={festa.nome}
           bolas={liberadas}
           total={total}
+          centro={evento.centro}
           restantes={porSair}
           temOutro={maisFestas}
           aoVoltar={fecharBingo}

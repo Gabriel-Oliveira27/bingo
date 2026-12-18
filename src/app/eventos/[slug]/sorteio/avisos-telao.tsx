@@ -6,7 +6,7 @@ import { Cartela } from '@/components/cartela';
 import { Confete } from '@/components/enfeites';
 import { Icone } from '@/components/icones';
 import { PainelNumeros } from '@/components/painel-numeros';
-import { letraDo } from '@/domain/bingo';
+import { type Centro, letraDo } from '@/domain/bingo';
 import { MAX_NO_PAPEL } from '@/domain/desempate';
 import { fraseDoEmpate, fraseDoGanhador, fraseDosDeFora, NOME_PREMIO, nomesDosPremios, type Premio, type Regras } from '@/domain/premios';
 import type { EstadoEvento } from '@/server/eventos';
@@ -248,6 +248,7 @@ type PropsBingo = {
   nome?: string;
   bolas: BolaSorteada[];
   total: number;
+  centro: Centro;
   /** Prêmios que ainda vão sair nesta rodada. */
   restantes: Premio[];
   /** A mesma bola deu outro prêmio, que aparece em seguida. */
@@ -257,7 +258,8 @@ type PropsBingo = {
 };
 
 /** A festa de um prêmio: quem ganhou, com o quê, o que levou e a cartela, por cima de tudo. */
-export function FestaBingo({ premio, brinde, vencedor, empatados, desempate, deFora, nome, bolas, total, restantes, temOutro, aoVoltar, aoNovaRodada }: PropsBingo) {
+export function FestaBingo(props: PropsBingo) {
+  const { premio, brinde, vencedor, empatados, desempate, deFora, nome, bolas, total, centro, restantes, temOutro, aoVoltar, aoNovaRodada } = props;
   const vitoria = vencedor?.vitorias.find((v) => v.premio === premio);
   const decisiva = vitoria ? bolas.find((b) => b.ordem === vitoria.bola) : null;
   const frase = fraseDoGanhador(vencedor?.nome ?? nome, brinde);
@@ -320,6 +322,7 @@ export function FestaBingo({ premio, brinde, vencedor, empatados, desempate, deF
           <div className="mx-auto w-[min(80vw,24rem,52vh)] -rotate-2 rounded-[24px] bg-white p-3 shadow-[0_30px_60px_-20px_rgb(0_0_0/0.6)]">
             <Cartela
               numeros={vencedor.numeros}
+              centro={centro}
               marcados={new Set(vencedor.numeros.filter((n) => saiu.has(n)))}
               destaque={new Set(vitoria?.grupo)}
             />

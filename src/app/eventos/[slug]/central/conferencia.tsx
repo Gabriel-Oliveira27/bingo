@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Bola } from '@/components/bola';
 import { Cartela } from '@/components/cartela';
 import { Icone } from '@/components/icones';
-import { letraDo } from '@/domain/bingo';
+import { type Centro, letraDo } from '@/domain/bingo';
 import { disputando, NOME_PREMIO, nomesDosPremios } from '@/domain/premios';
 import type { EstadoEvento } from '@/server/eventos';
 
@@ -16,6 +16,7 @@ type Props = {
   nome: string;
   bolas: { numero: number; ordem: number }[];
   total: number;
+  centro: Centro;
   posicao: number;
   aoFechar: () => void;
   /** Remove a cartela; devolve a mensagem de erro, ou null. */
@@ -28,7 +29,7 @@ type Props = {
  * Conferência de uma cartela: o carimbo mostra o que a pessoa marcou no celular, o contorno vermelho mostra o que saiu
  * e ela não marcou, o número pequeno é a ordem da bola e a borda dourada é o que fechou o maior prêmio que ela levou.
  */
-export function Conferencia({ jogador: j, nome, bolas, total, posicao, aoFechar, aoRemover, aoMarcar }: Props) {
+export function Conferencia({ jogador: j, nome, bolas, total, centro, posicao, aoFechar, aoRemover, aoMarcar }: Props) {
   const ordens = useMemo(() => new Map(bolas.map((b) => [b.numero, b.ordem])), [bolas]);
   const naCartela = useMemo(() => new Set(j.numeros.filter((n) => n && ordens.has(n))), [j.numeros, ordens]);
   const marcados = useMemo(() => new Set(j.marcados.filter((n) => naCartela.has(n))), [j.marcados, naCartela]);
@@ -95,6 +96,7 @@ export function Conferencia({ jogador: j, nome, bolas, total, posicao, aoFechar,
         <div>
           <Cartela
             numeros={j.numeros}
+            centro={centro}
             marcados={marcados}
             sorteados={naCartela}
             ordens={ordens}

@@ -445,6 +445,7 @@ export function TelaJogador({ slug }: { slug: string }) {
           {marcados ? (
             <Cartela
               numeros={cartela.numeros}
+              centro={evento.centro}
               marcados={marcados}
               aguardando={aguardando}
               tremendo={tremendo}

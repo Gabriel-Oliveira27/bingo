@@ -1,13 +1,40 @@
 /**
  * Regras do bingo. A cartela segue o PDF: grade 5x5, uma faixa de números por coluna (B, I, N, G, O),
- * números de cada coluna em ordem crescente de cima para baixo e o centro livre com o símbolo da Zenir.
+ * números de cada coluna em ordem crescente de cima para baixo e, no centro, o que o organizador escolheu (ver Centro).
  * Com 50 bolas as faixas são de 10 em 10, como no PDF; com 75 são de 15 em 15; com 100, de 20 em 20.
  * TypeScript puro, sem banco.
  */
 
+import { AVATARES, type Avatar, ehAvatar, NOME_AVATAR } from './avatares';
+
 export const LETRAS = ['B', 'I', 'N', 'G', 'O'] as const;
-/** Índice do centro na grade em ordem de linha. Guardado como 0. */
+/** Índice do centro na grade em ordem de linha. Quando é a casa livre, guardado como 0. */
 export const INDICE_LIVRE = 12;
+
+/**
+ * O que vai no centro da cartela, escolhido antes do bingo. O símbolo da Zenir, um avatar ou nada: o centro é a casa
+ * livre, que já vale como marcada. 'numero': o centro é um número como os outros, que precisa sair no globo.
+ * Gravado como texto: 'simbolo', 'branco', 'numero' ou 'avatar:<chave do avatar>'.
+ */
+export type Centro = 'simbolo' | 'branco' | 'numero' | `avatar:${Avatar}`;
+export const CENTRO_PADRAO: Centro = 'simbolo';
+/** O avatar que aparece primeiro ao escolher "avatar". */
+export const AVATAR_DO_CENTRO: Avatar = AVATARES[0];
+
+export const avatarDoCentro = (c: Centro): Avatar | null => (c.startsWith('avatar:') ? (c.slice(7) as Avatar) : null);
+export const ehCentro = (x: unknown): x is Centro =>
+  x === 'simbolo' || x === 'branco' || x === 'numero' || (typeof x === 'string' && x.startsWith('avatar:') && ehAvatar(x.slice(7)));
+/** O que está gravado no evento; texto desconhecido vira o padrão. */
+export const lerCentro = (x: unknown): Centro => (ehCentro(x) ? x : CENTRO_PADRAO);
+/** Se o centro é a casa livre (ou um número a sortear). */
+export const centroLivre = (c: Centro) => c !== 'numero';
+
+/** Para o registro e a revisão da configuração. */
+export function nomeDoCentro(c: Centro) {
+  const avatar = avatarDoCentro(c);
+  if (avatar) return `avatar (${NOME_AVATAR[avatar]})`;
+  return { simbolo: 'símbolo da Zenir', branco: 'em branco', numero: 'número' }[c as 'simbolo' | 'branco' | 'numero'];
+}
 export const MIN_BOLAS = 50;
 export const MAX_BOLAS = 100;
 
@@ -41,13 +68,17 @@ function escolher(de: number[], quantos: number, sortear: Sorteador) {
   return saida;
 }
 
-/** Gera uma cartela nova. Retorna 25 números em ordem de linha, com 0 no centro. */
-export function gerarCartela(total = MIN_BOLAS, sortear: Sorteador = sorteadorSeguro): number[] {
+/**
+ * Gera uma cartela nova. Retorna 25 números em ordem de linha: com o centro livre, 0 no centro; sem ele, a coluna N
+ * tem cinco números como as outras.
+ */
+export function gerarCartela(total = MIN_BOLAS, sortear: Sorteador = sorteadorSeguro, livre = true): number[] {
   const faixa = porColuna(total);
   const colunas = LETRAS.map((_, c) => {
     const nums = Array.from({ length: faixa }, (_, i) => c * faixa + i + 1);
-    const escolhidos = escolher(nums, c === 2 ? 4 : 5, sortear).sort((a, b) => a - b);
-    if (c === 2) escolhidos.splice(2, 0, 0);
+    const vazio = livre && c === 2;
+    const escolhidos = escolher(nums, vazio ? 4 : 5, sortear).sort((a, b) => a - b);
+    if (vazio) escolhidos.splice(2, 0, 0);
     return escolhidos;
   });
   const grade: number[] = [];
