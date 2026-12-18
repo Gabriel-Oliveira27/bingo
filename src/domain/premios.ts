@@ -2,6 +2,7 @@
  * O que dá prêmio e quem leva. Cada forma de ganhar que estiver valendo é um prêmio à parte, de uma pessoa só: sai para
  * quem completar primeiro, e o sorteio segue, com as mesmas cartelas, para o próximo. TypeScript puro, sem banco.
  */
+import { INDICE_LIVRE } from './bingo';
 
 /** Do mais fácil para o mais difícil de sair. */
 export const PREMIOS = ['linha', 'coluna', 'cantos', 'diagonal', 'linha-coluna', 'x', 'z', 'cheia'] as const;
@@ -146,6 +147,18 @@ export function mesmaDisputa(a: Regras, b: Regras) {
     a.repetir === b.repetir &&
     (a.repetir === 'pode' || a.alcance === b.alcance)
   );
+}
+
+/**
+ * Quantas bolas precisam ter saído, no mínimo, para alguém fechar o prêmio: o centro livre já vem marcado. Com cartelas
+ * de papel, o sistema não vê a cartela, mas isto ele sabe: com 6 bolas ninguém fechou a cartela completa.
+ */
+export const minimoDeBolas = (premio: Premio) => Math.min(...DESENHOS[premio].map((casas) => casas.filter((i) => i !== INDICE_LIVRE).length));
+
+/** Por que o prêmio ainda não pode ter saído com tantas bolas, ou null se pode. */
+export function cedoDemais(premio: Premio, bolas: number): string | null {
+  const minimo = minimoDeBolas(premio);
+  return bolas >= minimo ? null : `Com ${bolas === 1 ? '1 bola' : `${bolas} bolas`} ninguém fecha ${NA_FRASE[premio]}: precisa de pelo menos ${minimo}.`;
 }
 
 /** Por que as escolhas não servem, ou null se servem. */

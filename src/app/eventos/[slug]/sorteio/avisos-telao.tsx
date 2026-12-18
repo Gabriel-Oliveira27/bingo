@@ -8,7 +8,7 @@ import { Icone } from '@/components/icones';
 import { PainelNumeros } from '@/components/painel-numeros';
 import { type Centro, letraDo } from '@/domain/bingo';
 import { MAX_NO_PAPEL } from '@/domain/desempate';
-import { fraseDoEmpate, fraseDoGanhador, fraseDosDeFora, NOME_PREMIO, nomesDosPremios, type Premio, type Regras } from '@/domain/premios';
+import { cedoDemais, fraseDoEmpate, fraseDoGanhador, fraseDosDeFora, NOME_PREMIO, nomesDosPremios, type Premio, type Regras } from '@/domain/premios';
 import type { EstadoEvento } from '@/server/eventos';
 
 type BolaSorteada = EstadoEvento['bolas'][number];
@@ -67,8 +67,18 @@ type PropsRevisao = {
 };
 
 /** Com cartelas de papel o sistema não sabe quem ganhou nem com o quê: quem confere é que diz. */
-function ConfirmarPremio({ regras, saidos, aoContinuar, aoBingo }: Pick<PropsRevisao, 'regras' | 'saidos' | 'aoContinuar' | 'aoBingo'>) {
-  const [premio, setPremio] = useState<Premio>(regras.premios.find((p) => !saidos.includes(p)) ?? regras.premios.at(-1)!);
+function ConfirmarPremio({
+  regras,
+  saidos,
+  aoContinuar,
+  aoBingo,
+  quantas,
+}: Pick<PropsRevisao, 'regras' | 'saidos' | 'aoContinuar' | 'aoBingo'> & { /** Bolas que já saíram. */ quantas: number }) {
+  // Com poucas bolas, alguns prêmios ainda não podem ter saído: ficam de fora da escolha.
+  const cedo = (p: Premio) => cedoDemais(p, quantas) !== null;
+  const [premio, setPremio] = useState<Premio>(
+    regras.premios.find((p) => !saidos.includes(p) && !cedo(p)) ?? regras.premios.find((p) => !saidos.includes(p)) ?? regras.premios.at(-1)!,
+  );
   const [nomes, setNomes] = useState(['']);
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
@@ -95,9 +105,10 @@ function ConfirmarPremio({ regras, saidos, aoContinuar, aoBingo }: Pick<PropsRev
           <div className="no-claro mt-2 flex flex-wrap gap-2">
             {regras.premios.map((p) => (
               <label key={p} className="escolha px-4 py-2.5 font-extrabold">
-                <input type="radio" name="premio" className="sr-only" checked={premio === p} onChange={() => setPremio(p)} />
+                <input type="radio" name="premio" className="sr-only" checked={premio === p} disabled={cedo(p)} onChange={() => setPremio(p)} />
                 {NOME_PREMIO[p]}
                 {saidos.includes(p) && <span className="font-semibold"> (já saiu)</span>}
+                {cedo(p) && <span className="font-semibold"> (cedo)</span>}
               </label>
             ))}
           </div>
@@ -222,7 +233,7 @@ export function Revisao({ impressa, bolas, total, pendentes, regras, saidos, aoC
             ))}
           </ol>
           {impressa ? (
-            <ConfirmarPremio {...{ regras, saidos, aoContinuar, aoBingo }} />
+            <ConfirmarPremio {...{ regras, saidos, aoContinuar, aoBingo }} quantas={bolas.length} />
           ) : (
             <FimDaRevisao {...{ pendentes, aoContinuar, aoMarcar }} />
           )}

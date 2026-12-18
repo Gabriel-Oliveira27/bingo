@@ -20,6 +20,7 @@ export default async function PaginaConfigurar({ params }: { params: Promise<{ s
           inicial={config}
           cartelas={cartelas}
           bolas={bolas}
+          rodada={evento.rodada}
           distribuindo={evento.inscricoesAbertas}
           encerrado={evento.encerrado}
         />

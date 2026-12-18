@@ -3,7 +3,7 @@ import { createHash, randomInt } from 'node:crypto';
 import { and, asc, eq, lt, sql } from 'drizzle-orm';
 import { type Jogo, type Participante, MAX_NO_PAPEL, jogoValido, reveladoDepoisDe } from '@/domain/desempate';
 import { limparNome } from '@/domain/nome';
-import { apurarPremios, type Disputa, esperaDesempate, lerRegras, type Premio, PREMIOS, type ResultadoPremio } from '@/domain/premios';
+import { apurarPremios, cedoDemais, type Disputa, esperaDesempate, lerRegras, type Premio, PREMIOS, type ResultadoPremio } from '@/domain/premios';
 import { db, schema } from './db';
 import { comRegistro, type Novo, type Operador, registrar } from './registros';
 
@@ -51,7 +51,10 @@ export const cartelasParaApurar = (eventoId: number) =>
   db
     .select({ id: cartelas.id, codigo: cartelas.codigo, nome: cartelas.nome, numeros: cartelas.numeros, criadaEm: cartelas.criadaEm })
     .from(cartelas)
-    .where(eq(cartelas.eventoId, eventoId));
+    .where(eq(cartelas.eventoId, eventoId))
+    // A mesma ordem do estado do evento: a de quem empatou na escolha do desempate é a das cores na brincadeira. Sem ela,
+    // o banco devolve na ordem em que guardou, que muda quando alguém marca, e as cores trocavam de dono.
+    .orderBy(asc(cartelas.criadaEm), asc(cartelas.codigo));
 export type CartelaParaApurar = Pick<schema.Cartela, 'id' | 'codigo' | 'nome' | 'numeros' | 'criadaEm'>;
 
 /** As regras de quem pode ganhar de novo, quem já ganhou nas rodadas anteriores e os empates decididos nesta. */
@@ -194,6 +197,8 @@ export async function desempatar(
     if (!escolhido) return { ok: false, erro: 'Escolha qual prêmio está em jogo.', status: 400 };
     const nomes = participantesDoPapel(pedido.nomes);
     if (!nomes) return { ok: false, erro: `Escreva o nome de quem empatou, de 2 a ${MAX_NO_PAPEL} pessoas.`, status: 400 };
+    const cedo = cedoDemais(escolhido, bolas.length);
+    if (cedo) return { ok: false, erro: cedo, status: 400 };
     [premio, bola, participantes] = [escolhido, bolas.length, nomes];
   } else {
     const { premios } = apurar(evento, lista, bolas, disputa, agora);
@@ -268,6 +273,8 @@ export async function confirmarNoPapel(evento: schema.Evento, premioBruto: unkno
   if (!premio || !lerRegras(evento.padroes).premios.includes(premio)) return 'Escolha qual prêmio saiu.';
   const agora = Date.now();
   const bolas = (await bolasDaRodada(evento.id, evento.rodada)).filter((b) => b.liberadaEm.getTime() <= agora);
+  const cedo = cedoDemais(premio, bolas.length);
+  if (cedo) return cedo;
   await registrar(evento, { ...registroNoPapel(evento, premio, bolas.length, limparNome(nome)), usuario });
   return null;
 }
