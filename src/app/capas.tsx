@@ -1,3 +1,4 @@
+import { Bola } from '@/components/bola';
 import { Boneco } from '@/components/boneco';
 import { FrenteCarta, VersoCarta } from '@/components/carta-baralho';
 import { Bandeira, Mina, Produto } from '@/components/desenhos';
@@ -193,3 +194,15 @@ const CAPAS: Record<ChaveJogo, { resumo: string; titulo: React.ReactNode; capa: 
 };
 
 export const capaDe = (chave: ChaveJogo) => CAPAS[chave];
+
+/** O bingo fora do destaque, num cartão do tamanho dos outros: uma bola de cada letra. */
+export const CAPA_BINGO = {
+  titulo: <span className="block text-[1.6rem] leading-tight font-black">Bingo 3D</span>,
+  capa: (
+    <div className="capa capa-bingo">
+      {[7, 24, 46].map((n, i) => (
+        <Bola key={n} numero={n} tamanho={i === 1 ? '30cqw' : '23cqw'} />
+      ))}
+    </div>
+  ),
+};

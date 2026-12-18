@@ -34,5 +34,7 @@ export default defineConfig({
     'bingo_partidas',
     'bingo_registros',
     'bingo_salas',
+    'bingo_convites',
+    'bingo_auditoria',
   ],
 });

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import type { Avatar } from '@/domain/avatares';
 import { CHAVES_JOGOS, JOGOS, type ChaveJogo } from '@/domain/catalogo';
 import { modoValido } from '@/domain/jogo';
 import { podeComo, type Papel } from '@/domain/papeis';
@@ -7,6 +8,9 @@ import { BotaoSair } from './botao-sair';
 import { Icone, type NomeIcone } from './icones';
 import { Marca } from './marca';
 import { Menu } from './menu';
+import { MenuConta } from './menu-conta';
+import { NavCentral, type TelaCentral } from './nav-central';
+import { BotaoTelaCheia } from './tela-cheia';
 import { BotaoVolume } from './volume';
 
 type Tela = 'configurar' | 'cartelas' | 'sorteio' | 'central';
@@ -14,14 +18,13 @@ type Tela = 'configurar' | 'cartelas' | 'sorteio' | 'central';
 type Props = {
   site: Site;
   /** Nulo: convidado, que só vê os jogos abertos a ele. */
-  usuario: { nome: string; papel: Papel } | null;
+  usuario: { nome: string; papel: Papel; usuario?: string; avatar?: Avatar | null } | null;
   /** Evento aberto: mostra o nome e os atalhos entre as telas dele. */
   evento?: { slug: string; nome: string; modo: string };
-  atual?: Tela | 'jogos' | 'arquivo';
-  /** Um jogo aberto, ou o bingo: os atalhos são os outros jogos. */
+  /** A tela do evento aberta. */
+  atual?: Tela;
+  /** Um jogo aberto, ou o bingo: a barra fina, com a troca de jogo num menu só. */
   jogo?: ChaveJogo | 'bingo';
-  /** A própria administração está aberta. */
-  administrando?: boolean;
 };
 
 const TELAS: { chave: Tela; rotulo: string; icone: NomeIcone }[] = [
@@ -31,46 +34,55 @@ const TELAS: { chave: Tela; rotulo: string; icone: NomeIcone }[] = [
   { chave: 'central', rotulo: 'Acompanhar', icone: 'central' },
 ];
 
-type Atalho = { chave: string; href: string; rotulo: string; icone: NomeIcone; aqui: boolean };
-
 const claro = (aqui: boolean) => (aqui ? 'bg-white text-azul' : 'text-white/85 hover:bg-white/15 hover:text-white');
 
+type ItemJogo = { chave: string; href: string; rotulo: string; icone: NomeIcone; aqui: boolean };
+
 /**
- * Barra fina do topo. Usa a mesma largura do conteúdo, para as bordas baterem em qualquer monitor. O que não cabe na
- * largura vai para um menu com nome, e nunca para uma fila de ícones soltos: os jogos num, a conta no outro. As telas de um
- * evento descem para uma segunda linha. Os ajustes do site vêm da página: se a barra os buscasse, chegaria ao navegador
- * num pedaço à parte, e de vez em quando o React se perde ao montar a página com ele (erro #418).
+ * A barra do topo. Nas telas da central ela é alta, com a marca em bloco e as telas em pílulas (a de agora em amarelo, que
+ * desliza quando a tela troca: a barra fica no layout e não se redesenha). Dentro de um jogo, de um evento ou do bingo ela
+ * é fina, para sobrar tela: o jogo de agora abre um menu com os outros, em grupos, e as telas da central vão para o menu do
+ * avatar. Nos jogos há ainda a tela cheia, que esconde a barra.
+ * Os ajustes do site vêm da página ou do layout: se a barra os buscasse, chegaria ao navegador num pedaço à parte, e de vez
+ * em quando o React se perde ao montar a página com ele (erro #418).
  */
-export function Cabecalho({ site, usuario, evento, atual, jogo, administrando = false }: Props) {
+export function Cabecalho({ site, usuario, evento, atual, jogo }: Props) {
   const organiza = usuario !== null && podeComo(usuario.papel, 'organizador');
+  const admin = usuario?.papel === 'admin';
   const inicio = usuario ? '/' : '/convidado';
   const jogos = usuario ? CHAVES_JOGOS.filter((c) => !site.desligados.includes(c)) : jogosDoConvidado(site);
-  const outros: Atalho[] = jogo
-    ? [
-        ...(organiza ? [{ chave: 'bingo', href: '/bingo', rotulo: 'Bingo', icone: 'globo' as const, aqui: jogo === 'bingo' }] : []),
-        ...jogos.map((chave) => ({ chave, href: `/jogos/${chave}`, rotulo: JOGOS[chave].nome, icone: JOGOS[chave].icone, aqui: jogo === chave })),
-      ]
-    : [];
-  const telas: Atalho[] = evento
+  const telasEvento = evento
     ? TELAS.filter((t) => t.chave !== 'cartelas' || modoValido(evento.modo) === 'celular').map((t) => ({
         ...t,
         href: `/eventos/${evento.slug}/${t.chave}`,
         aqui: atual === t.chave,
       }))
     : [];
-  const conta: Atalho[] = [
-    { chave: 'inicio', href: inicio, rotulo: 'Jogos', icone: 'passatempos', aqui: atual === 'jogos' },
-    ...(organiza && !jogo ? [{ chave: 'arquivo', href: '/arquivo', rotulo: 'Arquivo', icone: 'arquivo' as const, aqui: atual === 'arquivo' }] : []),
-    ...(usuario?.papel === 'admin' ? [{ chave: 'admin', href: '/admin', rotulo: 'Administrar', icone: 'administrar' as const, aqui: administrando }] : []),
+  const central: TelaCentral[] = [
+    { chave: 'inicio', href: inicio, rotulo: 'Jogos', icone: 'controle', prefixos: ['/', '/convidado'] },
+    ...(usuario ? [{ chave: 'ranking', href: '/ranking', rotulo: 'Ranking', icone: 'trofeu' as const, prefixos: ['/ranking'] }] : []),
+    // O arquivo de quem administra fica na administração; quem organiza chega a ele por aqui e pela página do bingo.
+    ...(organiza && !admin ? [{ chave: 'arquivo', href: '/arquivo', rotulo: 'Arquivo', icone: 'arquivo' as const, prefixos: ['/arquivo'] }] : []),
+    ...(admin ? [{ chave: 'admin', href: '/admin', rotulo: 'Administrar', icone: 'engrenagem' as const, prefixos: ['/admin', '/arquivo'] }] : []),
   ];
-  // Dentro de um jogo ou evento a largura é dos atalhos dele: a conta fica sempre no menu.
-  const contaAberta = !jogo && !evento;
+  // Fora de um jogo ou evento, a barra é a da central: alta, com as telas à mostra.
+  const alta = !jogo && !evento;
+
+  // Os jogos em grupos, no menu do jogo aberto.
+  const item = (chave: ChaveJogo): ItemJogo => ({ chave, href: `/jogos/${chave}`, rotulo: JOGOS[chave].nome, icone: JOGOS[chave].icone, aqui: jogo === chave });
+  const grupos: { titulo: string; itens: ItemJogo[] }[] = jogo
+    ? [
+        ...(organiza ? [{ titulo: 'Bingo', itens: [{ chave: 'bingo', href: '/bingo', rotulo: 'Bingo 3D', icone: 'globo' as const, aqui: jogo === 'bingo' }] }] : []),
+        { titulo: 'Com a turma', itens: jogos.filter((c) => JOGOS[c].aoVivo).map(item) },
+        { titulo: 'Sozinho', itens: jogos.filter((c) => !JOGOS[c].aoVivo).map(item) },
+      ].filter((g) => g.itens.length > 0)
+    : [];
 
   return (
-    <header className="no-vermelho bg-azul text-white">
+    <header className={`no-vermelho bg-azul text-white ${jogo ? 'cabecalho-jogo' : ''}`}>
       <div className="fita h-1.5" />
-      <div className="conteudo barra">
-        <Marca altura={20} inicio={inicio} nomeCurto={!contaAberta} />
+      <div className={`conteudo barra ${alta ? 'barra-alta' : ''}`}>
+        {alta ? <Marca altura={40} inicio={inicio} forma="bloco" /> : <Marca altura={20} inicio={inicio} nomeCurto />}
         {evento && (
           <p className="flex min-w-0 items-center gap-1 font-extrabold">
             <Link href="/bingo" className={`barra-botao ${claro(false)}`} title="Eventos">
@@ -82,7 +94,7 @@ export function Cabecalho({ site, usuario, evento, atual, jogo, administrando = 
         )}
         {evento && (
           <nav className="barra-telas" aria-label="Telas do evento">
-            {telas.map((t) => (
+            {telasEvento.map((t) => (
               <Link key={t.chave} href={t.href} aria-current={t.aqui ? 'page' : undefined} className={`barra-botao ${claro(t.aqui)}`}>
                 <Icone nome={t.icone} className="size-4" />
                 {t.rotulo}
@@ -91,78 +103,51 @@ export function Cabecalho({ site, usuario, evento, atual, jogo, administrando = 
           </nav>
         )}
         {jogo && (
-          <>
-            <nav className="flex gap-0.5 max-2xl:hidden" aria-label="Jogos">
-              {outros.map((t) => (
-                <Link key={t.chave} href={t.href} aria-current={t.aqui ? 'page' : undefined} className={`barra-botao ${claro(t.aqui)}`}>
-                  <Icone nome={t.icone} className="size-4" />
-                  {t.rotulo}
-                </Link>
-              ))}
-            </nav>
-            <Menu className="2xl:hidden" lado="esquerda" icone={jogo === 'bingo' ? 'globo' : JOGOS[jogo].icone} rotulo={jogo === 'bingo' ? 'Bingo' : JOGOS[jogo].nome}>
-              <Itens itens={outros} />
-            </Menu>
-          </>
+          <Menu lado="esquerda" icone={jogo === 'bingo' ? 'globo' : JOGOS[jogo].icone} rotulo={jogo === 'bingo' ? 'Bingo 3D' : JOGOS[jogo].nome}>
+            {grupos.map((g) => (
+              <div key={g.titulo} className="border-azul-claro py-1 not-first:border-t-2">
+                <p className="px-3 pt-1.5 pb-0.5 text-sm font-bold text-tinta/65">{g.titulo}</p>
+                <ul>
+                  {g.itens.map((t) => (
+                    <li key={t.chave}>
+                      <Link href={t.href} aria-current={t.aqui ? 'page' : undefined} className="menu-item">
+                        <Icone nome={t.icone} className="size-5" />
+                        {t.rotulo}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </Menu>
         )}
-        <div className="ml-auto flex flex-none items-center gap-0.5 sm:gap-2">
+        <div className="ml-auto flex flex-none items-center gap-1 sm:gap-2">
           {process.env.DB_LOCAL && (
             <span title="Rodando neste computador, sem internet. O que acontecer aqui fica só nele." className="rounded-[6px] bg-ouro px-1.5 py-0.5 font-extrabold text-tinta max-sm:text-xs max-[24rem]:hidden sm:px-2">
               Off-line
             </span>
           )}
-          {contaAberta &&
-            conta.map((t) => (
-              <Link key={t.chave} href={t.href} aria-current={t.aqui ? 'page' : undefined} className={`barra-botao max-lg:hidden ${claro(t.aqui)}`}>
-                <Icone nome={t.icone} className="size-4.5" />
-                {t.rotulo}
-              </Link>
-            ))}
-          {contaAberta && usuario && (
-            <Link href="/trocar-senha?volta=/" title="Trocar minha senha" className={`barra-botao max-lg:hidden ${claro(false)}`}>
-              {usuario.nome}
-            </Link>
-          )}
+          {alta && <NavCentral telas={central} />}
+          {alta && <span aria-hidden className="mx-1 h-7 w-0.5 rounded-full bg-white/25 max-lg:hidden" />}
+          {jogo && jogo !== 'bingo' && <BotaoTelaCheia className="barra-botao hover:bg-white/15" />}
           <BotaoVolume />
           {usuario ? (
             <>
-              {contaAberta && <BotaoSair className="barra-botao max-lg:hidden hover:bg-white/15" />}
-              <Menu soIcone icone="menu" rotulo="Menu" className={contaAberta ? 'lg:hidden' : ''}>
-                <Itens itens={conta} />
-                <div className="mt-1.5 border-t-2 border-azul-claro pt-1.5">
-                  <Link href="/trocar-senha?volta=/" className="menu-item">
-                    <Icone nome="chave" className="size-5" />
-                    <span className="min-w-0">
-                      <span className="block truncate">{usuario.nome}</span>
-                      <span className="block text-sm font-semibold text-tinta/75">Trocar minha senha</span>
-                    </span>
-                  </Link>
-                  <BotaoSair className="menu-item w-full" />
-                </div>
-              </Menu>
+              <MenuConta
+                conta={{ nome: usuario.nome, usuario: usuario.usuario ?? '', papel: usuario.papel, avatar: usuario.avatar ?? null }}
+                itens={central}
+                itensSempre={!alta}
+                tamanho={alta ? 36 : 28}
+              />
+              <BotaoSair soIcone className="barra-botao hover:bg-white/15 max-sm:hidden" />
             </>
           ) : (
-            <Link href="/entrar" className="barra-botao hover:bg-white/15">
+            <Link href="/entrar" className="barra-botao bg-white text-azul">
               Entrar
             </Link>
           )}
         </div>
       </div>
     </header>
-  );
-}
-
-function Itens({ itens }: { itens: Atalho[] }) {
-  return (
-    <ul>
-      {itens.map((t) => (
-        <li key={t.chave}>
-          <Link href={t.href} aria-current={t.aqui ? 'page' : undefined} className="menu-item">
-            <Icone nome={t.icone} className="size-5" />
-            {t.rotulo}
-          </Link>
-        </li>
-      ))}
-    </ul>
   );
 }

@@ -1,8 +1,11 @@
+import { cache } from 'react';
 import 'server-only';
 import { and, eq, gt, lt } from 'drizzle-orm';
 import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { NextResponse } from 'next/server';
+import { gravarVisto } from '@/domain/auditoria';
+import { ehAvatar } from '@/domain/avatares';
 import { papelValido, podeComo, type Papel } from '@/domain/papeis';
 import { db, schema } from './db';
 import { limparLimitesVencidos } from './limites';
@@ -25,7 +28,7 @@ export async function abrirSessao(usuarioId: number) {
   const expiraEm = new Date(Date.now() + DURACAO_MS);
   await db.insert(sessoes).values({ id: hashToken(token), usuarioId, expiraEm });
   await Promise.all([
-    db.update(usuarios).set({ ultimoAcesso: new Date() }).where(eq(usuarios.id, usuarioId)),
+    db.update(usuarios).set({ ultimoAcesso: new Date(), vistoEm: new Date() }).where(eq(usuarios.id, usuarioId)),
     db.delete(sessoes).where(lt(sessoes.expiraEm, new Date())),
     limparLimitesVencidos(),
   ]);
@@ -45,18 +48,34 @@ export async function fecharSessao() {
   jar.delete(COOKIE_SESSAO);
 }
 
-/** Usuário da sessão atual, ou null. */
-export async function usuarioAtual() {
+/**
+ * Usuário da sessão atual, ou null. De passagem, anota que a pessoa está usando o site (o "on-line" da administração), no
+ * máximo uma vez por minuto: as salas ao vivo consultam a cada segundo e não podem virar uma gravação a cada consulta.
+ * Numa mesma página, a moldura e o conteúdo perguntam juntos: a consulta sai uma vez só (cache do React).
+ */
+export const usuarioAtual = cache(async () => {
   const token = (await cookies()).get(COOKIE_SESSAO)?.value;
   if (!token) return null;
   const [linha] = await db
-    .select({ id: usuarios.id, usuario: usuarios.usuario, nome: usuarios.nome, papel: usuarios.papel, trocarSenha: usuarios.trocarSenha })
+    .select({
+      id: usuarios.id,
+      usuario: usuarios.usuario,
+      nome: usuarios.nome,
+      papel: usuarios.papel,
+      trocarSenha: usuarios.trocarSenha,
+      avatar: usuarios.avatar,
+      vistoEm: usuarios.vistoEm,
+    })
     .from(sessoes)
     .innerJoin(usuarios, eq(usuarios.id, sessoes.usuarioId))
     .where(and(eq(sessoes.id, hashToken(token)), gt(sessoes.expiraEm, new Date()), eq(usuarios.ativo, true)))
     .limit(1);
-  return linha ? { ...linha, papel: papelValido(linha.papel) } : null;
-}
+  if (!linha) return null;
+  const agora = new Date();
+  if (gravarVisto(linha.vistoEm, agora)) await db.update(usuarios).set({ vistoEm: agora }).where(eq(usuarios.id, linha.id)).catch(() => {});
+  const { id, usuario, nome, trocarSenha } = linha;
+  return { id, usuario, nome, trocarSenha, papel: papelValido(linha.papel), avatar: ehAvatar(linha.avatar) ? linha.avatar : null };
+});
 
 export type UsuarioSessao = NonNullable<Awaited<ReturnType<typeof usuarioAtual>>>;
 

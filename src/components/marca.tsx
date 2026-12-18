@@ -20,8 +20,10 @@ export function PlacaZenir({ className = '' }: { className?: string }) {
 /** O logotipo no pé das páginas claras. */
 export function RodapeZenir() {
   return (
-    <footer className="mt-auto flex justify-center pt-10">
+    <footer className="mt-auto flex items-center gap-5 pt-12">
+      <span aria-hidden className="h-0.5 flex-1 rounded-full bg-azul-claro" />
       <PlacaZenir className="p-0! text-xl" />
+      <span aria-hidden className="h-0.5 flex-1 rounded-full bg-azul-claro" />
     </footer>
   );
 }
@@ -32,26 +34,44 @@ type Props = {
   link?: boolean;
   /** Para onde a marca leva. */
   inicio?: string;
-  /** 'linha': tudo numa linha, para barras. 'bloco': o nome em duas linhas, para telas de entrada. */
+  /** 'linha': para barras. 'bloco': maior, para telas de entrada (um nome de duas palavras quebra em duas linhas). */
   forma?: 'linha' | 'bloco';
   /** Some com o nome nas telas estreitas, onde a barra é curta. */
   nomeCurto?: boolean;
 };
 
-/** A marca do site: o símbolo da Zenir e o nome da central. */
+/** O nome do site, com o Z do fim em amarelo, puxando o Z da Zenir que vem ao lado. */
+function Nome({ texto }: { texto: string }) {
+  if (!texto.endsWith('Z')) return texto;
+  return (
+    <>
+      {texto.slice(0, -1)}
+      <span className="text-ouro">Z</span>
+    </>
+  );
+}
+
+/** A marca do site: o símbolo da Zenir e o nome do site. */
 export function Marca({ altura = 24, link = true, inicio = '/', forma = 'linha', nomeCurto = false }: Props) {
   const [primeira, ...resto] = NOME_SITE.split(' ');
+  const duasLinhas = forma === 'bloco' && resto.length > 0;
   const rem = (n: number) => `${n / 16}rem`;
   const conteudo = (
     <>
       <SimboloZenir style={{ height: rem(altura), width: 'auto' }} />
       <span
         className={`font-black tracking-[-0.015em] whitespace-nowrap ${nomeCurto ? 'max-md:sr-only' : forma === 'linha' ? 'max-[22rem]:sr-only' : ''}`}
-        style={{ fontSize: rem(altura * (forma === 'bloco' ? 0.47 : 0.8)), lineHeight: forma === 'bloco' ? 1.06 : 1 }}
+        style={{ fontSize: rem(altura * (duasLinhas ? 0.47 : forma === 'bloco' ? 0.66 : 0.8)), lineHeight: duasLinhas ? 1.06 : 1 }}
       >
         {/* O espaço fica também antes da quebra: sem ele, leitores de tela juntam as palavras. */}
-        {primeira} {forma === 'bloco' && <br />}
-        {resto.join(' ')}
+        {duasLinhas ? (
+          <>
+            {primeira} <br />
+            <Nome texto={resto.join(' ')} />
+          </>
+        ) : (
+          <Nome texto={NOME_SITE} />
+        )}
       </span>
     </>
   );

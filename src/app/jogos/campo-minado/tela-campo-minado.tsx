@@ -20,7 +20,7 @@ import {
   type Nivel,
 } from '@/domain/jogos/campo-minado';
 import { Escolha, FimDeJogo, Moldura } from '../moldura';
-import { guardar, ler, lerRecorde, relogio, tentarRecorde, useAviso, useCronometro } from '../partida';
+import { guardar, ler, lerRecorde, registrarPartida, relogio, tentarRecorde, useAviso, useCronometro } from '../partida';
 import { bordas, raioDe } from './bordas';
 
 const SEGURAR_MS = 350;
@@ -76,6 +76,8 @@ export function TelaCampoMinado() {
     if (novo === campo) return;
     const abertas = novo.casas.filter((c, i) => c === 'aberta' && campo.casas[i] !== 'aberta').length;
     setCampo(novo);
+    if (novo.situacao === 'perdeu' || novo.situacao === 'ganhou')
+      registrarPartida({ jogo: 'campo-minado', modo: `${novo.colunas}x${novo.linhas}`, venceu: novo.situacao === 'ganhou', segundos });
     if (novo.situacao === 'perdeu') {
       somExplodir();
       navigator.vibrate?.([60, 40, 120]);

@@ -8,6 +8,7 @@ import { enderecoParaCelular } from '@/server/endereco';
 import { estadoDaSala } from '@/server/salas';
 import { usuarioOuConvidado } from '@/server/sessao';
 import { ajustesDoSite } from '@/server/site';
+import { JogadorDaVez } from '../../jogos/jogador-da-vez';
 import { TelaSala } from './tela-sala';
 
 export const dynamic = 'force-dynamic';
@@ -43,6 +44,7 @@ export default async function PaginaSala({ params }: Params) {
   return (
     <div className="pagina-jogo no-vermelho">
       <Cabecalho site={site} usuario={usuario} jogo={sala.jogo} />
+      <JogadorDaVez jogador={usuario ? { id: usuario.id, nome: usuario.nome } : null} />
       <h1 className="sr-only">
         {JOGOS[sala.jogo].nome}, sala {sala.codigo}
       </h1>

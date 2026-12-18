@@ -1,5 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
+import { auditar } from '@/server/auditoria';
 import { db, schema } from '@/server/db';
 import { contarTentativa, zerarTentativas } from '@/server/limites';
 import { conferirSenha } from '@/server/senha';
@@ -44,5 +45,6 @@ export async function POST(req: Request) {
 
   await zerarTentativas(chave);
   await abrirSessao(u.id);
+  await auditar(u, 'entrou');
   return NextResponse.json({ trocarSenha: u.trocarSenha });
 }

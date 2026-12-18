@@ -5,7 +5,8 @@ const FUSO = 'America/Fortaleza';
 export const dia = (d: Date) => d.toLocaleDateString('pt-BR', { timeZone: FUSO });
 /** "19:42:07" */
 export const hora = (d: Date) => d.toLocaleTimeString('pt-BR', { timeZone: FUSO });
-const horaCurta = (d: Date) => d.toLocaleTimeString('pt-BR', { timeZone: FUSO, hour: '2-digit', minute: '2-digit' });
+/** "19:42" */
+export const horaCurta = (d: Date) => d.toLocaleTimeString('pt-BR', { timeZone: FUSO, hour: '2-digit', minute: '2-digit' });
 /** "24/12/2026 às 19:42" */
 export const diaEHora = (d: Date) => `${dia(d)} às ${horaCurta(d)}`;
 

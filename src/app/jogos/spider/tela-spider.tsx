@@ -27,7 +27,7 @@ import {
 import { CartaDaMesa, MOVER_MS, useMedidas, useMesaDeCartas } from '../mesa-de-cartas';
 import { Escolha, FimDeJogo, Moldura } from '../moldura';
 import { Cascata, type Saida } from '../paciencia/cascata';
-import { guardar, ler, lerRecorde, relogio, semMovimento, tentarRecorde, useAviso, useCronometro } from '../partida';
+import { guardar, ler, lerRecorde, registrarPartida, relogio, semMovimento, tentarRecorde, useAviso, useCronometro } from '../partida';
 import { areaDa, dispor, medir } from './disposicao';
 
 const OPCOES = [
@@ -161,6 +161,7 @@ export function TelaSpider() {
     const acabou = () => {
       if (!ganhou(nova)) return;
       const bateu = tentarRecorde(chaveRecorde(nova.naipes), tempo.current, 'menor');
+      registrarPartida({ jogo: 'spider', modo: String(nova.naipes), venceu: true, segundos: tempo.current });
       if (bateu) setRecorde(tempo.current);
       setVitoria({ recorde: bateu, painel: semMovimento() });
       somVenceuGrande();

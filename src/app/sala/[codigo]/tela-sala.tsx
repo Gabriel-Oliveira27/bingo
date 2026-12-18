@@ -13,7 +13,7 @@ import type { LanceDomino } from '@/domain/jogos/domino';
 import type { LanceForca } from '@/domain/jogos/forca';
 import type { LancePife } from '@/domain/jogos/pife';
 import type { EstadoSala } from '@/server/salas';
-import { useAviso } from '../../jogos/partida';
+import { jogadorDaVez, registrarPartida, useAviso } from '../../jogos/partida';
 import type { Lance } from '../encenacao';
 import { pedirSala } from '../pedir';
 import { Regras } from '../regras';
@@ -67,6 +67,7 @@ export function TelaSala({ inicial, nickSugerido, endereco, qrSvg, saida }: Prop
   const [resultado, fecharResultado] = useAviso(terminou, RESULTADO_MS);
   useTelaAcesa(fase === 'jogando' && eu !== null);
   useSonsDaSala(sala, lance);
+  usePlacarDaSala(sala);
 
   useEffect(() => {
     if (!aviso) return;
@@ -279,4 +280,28 @@ function useSonsDaSala(sala: EstadoSala, lance: Lance | null) {
     outroJogou.current = false;
     somSuaVez();
   }, [minha, deOutro]);
+}
+
+/**
+ * Quando a partida acaba (alguém chegou aos pontos), ela entra no placar deste aparelho, com o usuário de quem joga ou, sem
+ * usuário, com o nick da mesa. A mesma partida não entra duas vezes: a sala continua sendo consultada depois do fim.
+ */
+function usePlacarDaSala(sala: EstadoSala) {
+  const fim = sala.fase === 'fim' ? sala.partida?.fim : null;
+  const eu = sala.eu;
+  const id = fim && eu !== null ? `sala:${sala.codigo}:${sala.rodada}:${sala.placar.join('-')}` : null;
+  useEffect(() => {
+    if (!id || !fim || eu === null) return;
+    const venceu = fim.lugar !== null && timeDe(sala, fim.lugar).some((l) => l.n === eu);
+    const quem = jogadorDaVez();
+    registrarPartida({
+      id,
+      jogo: sala.jogo,
+      venceu,
+      pontos: sala.placar[eu] ?? null,
+      quem: quem.id !== null ? quem : { id: null, nome: sala.lugares[eu].nome },
+    });
+    // Uma vez por partida: o id muda só quando acaba outra.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
 }

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { auditar } from '@/server/auditoria';
 import { criarEvento, listarEventos } from '@/server/eventos';
 import { usuarioDaApi } from '@/server/sessao';
 
@@ -20,5 +21,6 @@ export async function POST(req: Request) {
   if (nome.length < 2 || nome.length > 60)
     return NextResponse.json({ erro: 'Dê um nome de 2 a 60 letras, como "Bingo da T.I".' }, { status: 400 });
   const e = await criarEvento(nome, u);
+  await auditar(u, 'evento-criado', nome);
   return NextResponse.json({ slug: e.slug });
 }
