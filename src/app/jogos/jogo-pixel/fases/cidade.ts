@@ -273,4 +273,10 @@ export const cidade: Fase = {
       },
     };
   },
+  coletaveis: [
+    // Embaixo do primeiro fio, entre a escola e o hotel: a corda passa pelo fio, o helicóptero leva choque.
+    { x: 520, altura: 42 },
+    // No vão estreito ao lado do prédio mais alto: só a ponta da corda alcança.
+    { x: 1026, altura: 76 },
+  ],
 };

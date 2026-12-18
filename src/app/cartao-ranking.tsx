@@ -1,27 +1,30 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
-import { Osso } from '@/components/esqueleto';
+import { useState } from 'react';
 import { Icone } from '@/components/icones';
 import { Segmentado } from '@/components/segmentado';
 import type { Avatar } from '@/domain/avatares';
-import { CATEGORIAS, chaveDoJogador, NOME_CATEGORIA, rankingDe, type Categoria, type Jogador, type PartidaJogada } from '@/domain/placar';
-import { lerPartidas } from './jogos/partida';
+import { CATEGORIAS, chaveDoJogador, NOME_CATEGORIA, type Categoria, type Jogador, type LinhaRanking } from '@/domain/placar';
+import { usePlacarEmDia } from './jogos/partida';
 import { ListaRanking } from '@/components/lista-ranking';
 
-const NO_CARTAO = 4;
+type Props = {
+  eu: Jogador;
+  avatares: Record<number, Avatar>;
+  /** Os primeiros de cada grupo, de todos os usuários (o início já manda cortado). */
+  rankings: Record<Categoria, LinhaRanking[]>;
+};
 
 /**
- * O ranking do início: quem mais ganha, no geral ou por grupo de jogos, com os quatro primeiros. O completo, com os
- * recordes de cada jogo, fica na página do ranking. Por enquanto as partidas são as jogadas neste aparelho.
+ * O ranking do início: quem mais ganha, no geral ou por grupo de jogos, com os primeiros. O completo, com os recordes de
+ * cada jogo, fica na página do ranking.
  */
-export function CartaoRanking({ eu, avatares }: { eu: Jogador; avatares: Record<number, Avatar> }) {
-  const [partidas, setPartidas] = useState<PartidaJogada[] | null>(null);
+export function CartaoRanking({ eu, avatares, rankings }: Props) {
   const [categoria, setCategoria] = useState<Categoria>('geral');
-  useEffect(() => setPartidas(lerPartidas()), []);
+  usePlacarEmDia(eu);
 
-  const linhas = partidas ? rankingDe(partidas, categoria) : [];
+  const linhas = rankings[categoria];
   return (
     <section aria-labelledby="t-ranking-inicio" className="ranking-cartao">
       <div className="flex items-center gap-3">
@@ -46,18 +49,7 @@ export function CartaoRanking({ eu, avatares }: { eu: Jogador; avatares: Record<
       />
       {/* A chave troca com o grupo: a lista nova entra linha a linha. */}
       <div key={categoria} role="tabpanel" className="mt-1 lg:min-h-[11rem]">
-        {partidas === null ? (
-          // As partidas ficam no aparelho: até ler, o formato das linhas.
-          <div aria-hidden className="grid">
-            {[0, 1, 2, 3].map((i) => (
-              <div key={i} className="flex items-center gap-3 border-b-2 border-azul-claro px-1 py-1.5 last:border-b-0">
-                <Osso className="size-[30px] flex-none rounded-full" />
-                <Osso className="h-4 flex-1" />
-                <Osso className="h-4 w-10" />
-              </div>
-            ))}
-          </div>
-        ) : linhas.length === 0 ? (
+        {linhas.length === 0 ? (
           <div className="entrar-tela grid justify-items-center gap-1.5 px-4 py-5 text-center">
             <Icone nome="trofeu" className="size-9 text-azul-borda" />
             <p className="font-extrabold text-azul">Ninguém jogou ainda</p>
@@ -66,7 +58,7 @@ export function CartaoRanking({ eu, avatares }: { eu: Jogador; avatares: Record<
             </p>
           </div>
         ) : (
-          <ListaRanking linhas={linhas} avatares={avatares} minha={chaveDoJogador(eu)} limite={NO_CARTAO} compacto className="em-sequencia" />
+          <ListaRanking linhas={linhas} avatares={avatares} minha={chaveDoJogador(eu)} compacto className="em-sequencia" />
         )}
       </div>
     </section>

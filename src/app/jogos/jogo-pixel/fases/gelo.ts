@@ -284,4 +284,10 @@ export const gelo: Fase = {
       },
     };
   },
+  coletaveis: [
+    // Acima do pico do iceberg mais alto, longe da base: o rotor congela no caminho.
+    { x: 1126, altura: 146 },
+    // Rente à água entre dois icebergs: a onda lambe e o vento empurra.
+    { x: 735, altura: 26 },
+  ],
 };

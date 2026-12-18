@@ -5,7 +5,9 @@ import { Icone } from '@/components/icones';
 import { RodapeZenir } from '@/components/marca';
 import { NOME_ETAPA } from '@/domain/jogo';
 import { podeComo } from '@/domain/papeis';
+import { CATEGORIAS, rankingDe, type Categoria, type LinhaRanking } from '@/domain/placar';
 import { listarEventos } from '@/server/eventos';
+import { resumosDoPlacar } from '@/server/placar';
 import { exigirUsuario } from '@/server/sessao';
 import { ajustesDoSite } from '@/server/site';
 import { avataresDeTodos } from '@/server/usuarios';
@@ -17,12 +19,20 @@ export const dynamic = 'force-dynamic';
 const CINQUENTA = Array.from({ length: 50 }, (_, i) => i + 1);
 /** Quantos bingos abertos cabem no cartão; os outros estão na página do bingo. */
 const NO_PAINEL = 2;
+/** Quantas pessoas o cartão do ranking mostra em cada grupo; o resto está na página do ranking. */
+const NO_RANKING = 4;
 
 export default async function Inicio() {
   const usuario = await exigirUsuario();
   const organiza = podeComo(usuario.papel, 'organizador');
-  const [site, eventos, avatares] = await Promise.all([ajustesDoSite(), organiza ? listarEventos() : [], avataresDeTodos()]);
+  const [site, eventos, avatares, resumos] = await Promise.all([
+    ajustesDoSite(),
+    organiza ? listarEventos() : [],
+    avataresDeTodos(),
+    resumosDoPlacar(),
+  ]);
   const abertos = eventos.filter((e) => e.etapa !== 'encerrado' && !e.fechado).slice(0, NO_PAINEL);
+  const rankings = Object.fromEntries(CATEGORIAS.map((c) => [c, rankingDe(resumos, c).slice(0, NO_RANKING)])) as Record<Categoria, LinhaRanking[]>;
 
   const bingo = (
     <article aria-labelledby="t-bingo" className="destaque-cartao no-vermelho">
@@ -77,7 +87,7 @@ export default async function Inicio() {
           mostra={(i) => i === 'bingo' || !site.desligados.includes(i)}
           bingo={bingo}
           linkBingo={organiza ? '/bingo' : null}
-          lado={<CartaoRanking eu={{ id: usuario.id, nome: usuario.nome }} avatares={avatares} />}
+          lado={<CartaoRanking eu={{ id: usuario.id, nome: usuario.nome }} avatares={avatares} rankings={rankings} />}
         />
         <RodapeZenir />
       </main>

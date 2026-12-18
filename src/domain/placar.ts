@@ -3,8 +3,8 @@ import { FORMATOS, NIVEIS, NOME_NIVEL } from './jogos/campo-minado';
 
 /**
  * O placar: cada partida terminada vira uma linha (quem jogou, o jogo, o modo, se ganhou, o tempo ou os pontos), e o placar
- * de cada jogo e modo sai da conta sobre essas linhas. Aqui só as regras; onde as partidas ficam guardadas é com quem chama
- * (por enquanto, o próprio aparelho: ver src/app/jogos/partida.ts).
+ * de cada jogo e modo sai da conta sobre essas linhas. Aqui só as regras. As partidas ficam no banco, que soma o resumo de
+ * cada pessoa (src/server/placar.ts); o aparelho guarda só as que ainda não subiram (src/app/jogos/partida.ts).
  */
 
 /** Quem jogou. `id` nulo: convidado, ou quem entrou numa sala só com um nick. */
@@ -31,7 +31,8 @@ export type Medida = 'tempo' | 'pontos' | 'vitorias';
 
 export function medidaDe(jogo: ChaveJogo, modo: string): Medida {
   if (jogo === 'casa-cheia') return 'pontos';
-  if (jogo === 'jogo-pixel') return modo === 'sem-fim' ? 'pontos' : 'tempo';
+  // No Jogo Pixel, o arcade ("sem-fim") e a campanha contam quem resgatou mais; cada fase, o menor tempo.
+  if (jogo === 'jogo-pixel') return modo === 'sem-fim' || modo === 'campanha' ? 'pontos' : 'tempo';
   if (jogo === 'domino' || jogo === 'pife' || jogo === 'forca') return 'vitorias';
   return 'tempo';
 }
@@ -91,17 +92,104 @@ export function juntarPartida(lista: PartidaJogada[], nova: PartidaJogada, maxim
 /** A mesma pessoa em todas as partidas: pelo usuário; sem usuário, pelo nome. */
 export const chaveDoJogador = (j: Jogador) => (j.id !== null ? `u${j.id}` : `n:${j.nome.trim().toLocaleLowerCase('pt-BR')}`);
 
+/** O máximo que o servidor aceita numa partida. Passando disso, é engano (ou trapaça). */
+export const MAXIMO_PONTOS = 1_000_000_000;
+export const MAXIMO_SEGUNDOS = 1_000_000;
+/** Antes disso o placar não existia. */
+const INICIO_DO_PLACAR = Date.UTC(2024, 0, 1);
+
+/** A partida que o navegador manda para o banco: a mesma, sem o jogador (quem jogou vem da sessão). */
+export type PartidaEnviada = Omit<PartidaJogada, 'jogador'>;
+
+/** Confere uma partida mandada ao servidor. Aceita uma folga de 5 minutos no relógio do aparelho. */
+export function ehPartidaEnviada(x: unknown, agora = Date.now()): x is PartidaEnviada {
+  if (typeof x !== 'object' || x === null) return false;
+  const p = x as Record<string, unknown>;
+  if (!ehPartidaJogada({ ...p, jogador: { id: null, nome: '' } })) return false;
+  const em = Date.parse(p.em as string);
+  return (
+    (p.pontos === null || (p.pontos as number) <= MAXIMO_PONTOS) &&
+    (p.segundos === null || (p.segundos as number) <= MAXIMO_SEGUNDOS) &&
+    em >= INICIO_DO_PLACAR &&
+    em <= agora + 5 * 60_000
+  );
+}
+
+/**
+ * O que o placar precisa de cada pessoa em cada jogo e modo. É o que o banco soma (src/server/placar.ts), para o ranking
+ * não ler partida por partida; `resumir` faz a mesma conta sobre uma lista de partidas.
+ */
+export type Resumo = {
+  jogo: ChaveJogo;
+  modo: string;
+  /** O nome do modo na partida mais nova que tinha um, e quando foi. */
+  nomeModo: string;
+  nomeModoEm: string | null;
+  jogador: Jogador;
+  partidas: number;
+  vitorias: number;
+  /** O menor tempo entre as vitórias, e a primeira vez que foi feito. */
+  melhorTempo: number | null;
+  melhorTempoEm: string | null;
+  /** A maior pontuação, ganhando ou não, e a primeira vez que foi feita. */
+  melhorPontos: number | null;
+  melhorPontosEm: string | null;
+  primeiraEm: string;
+  ultimaEm: string;
+  ultimaVitoriaEm: string | null;
+};
+
+export function resumir(partidas: PartidaJogada[]): Resumo[] {
+  const resumos = new Map<string, Resumo>();
+  // Na ordem em que foram jogadas: "a primeira vez" e "a mais nova" dependem dela.
+  for (const p of [...partidas].sort((a, b) => a.em.localeCompare(b.em))) {
+    const chave = `${chaveDoJogador(p.jogador)}|${p.jogo}|${p.modo}`;
+    const r: Resumo = resumos.get(chave) ?? {
+      jogo: p.jogo,
+      modo: p.modo,
+      nomeModo: '',
+      nomeModoEm: null,
+      jogador: p.jogador,
+      partidas: 0,
+      vitorias: 0,
+      melhorTempo: null,
+      melhorTempoEm: null,
+      melhorPontos: null,
+      melhorPontosEm: null,
+      primeiraEm: p.em,
+      ultimaEm: p.em,
+      ultimaVitoriaEm: null,
+    };
+    const tempo = p.venceu && p.segundos !== null && (r.melhorTempo === null || p.segundos < r.melhorTempo);
+    const pontos = p.pontos !== null && (r.melhorPontos === null || p.pontos > r.melhorPontos);
+    resumos.set(chave, {
+      ...r,
+      jogador: p.jogador,
+      ...(p.nomeModo ? { nomeModo: p.nomeModo, nomeModoEm: p.em } : {}),
+      partidas: r.partidas + 1,
+      vitorias: r.vitorias + (p.venceu ? 1 : 0),
+      ...(tempo ? { melhorTempo: p.segundos, melhorTempoEm: p.em } : {}),
+      ...(pontos ? { melhorPontos: p.pontos, melhorPontosEm: p.em } : {}),
+      ultimaEm: p.em,
+      ultimaVitoriaEm: p.venceu ? p.em : r.ultimaVitoriaEm,
+    });
+  }
+  return [...resumos.values()];
+}
+
 /** Um placar com partidas: o jogo, o modo e quantas partidas tem. Na ordem do catálogo e, dentro do jogo, de quem tem mais. */
 export type Quadro = { jogo: ChaveJogo; modo: string; nomeModo: string; medida: Medida; partidas: number };
 
-export function quadrosDe(partidas: PartidaJogada[]): Quadro[] {
+export function quadrosDe(resumos: Resumo[]): Quadro[] {
   const quadros = new Map<string, Quadro>();
-  for (const p of partidas) {
-    const chave = `${p.jogo}|${p.modo}`;
-    const q = quadros.get(chave);
+  const nomeDe = new Map<string, string>();
+  for (const r of resumos) {
+    const chave = `${r.jogo}|${r.modo}`;
+    const q = quadros.get(chave) ?? { jogo: r.jogo, modo: r.modo, nomeModo: '', medida: medidaDe(r.jogo, r.modo), partidas: 0 };
     // O nome mais novo vale: se o nome de um modo mudar, o placar acompanha.
-    if (q) quadros.set(chave, { ...q, nomeModo: p.nomeModo || q.nomeModo, partidas: q.partidas + 1 });
-    else quadros.set(chave, { jogo: p.jogo, modo: p.modo, nomeModo: p.nomeModo, medida: medidaDe(p.jogo, p.modo), partidas: 1 });
+    const nomeNovo = r.nomeModoEm !== null && r.nomeModoEm >= (nomeDe.get(chave) ?? '');
+    if (nomeNovo) nomeDe.set(chave, r.nomeModoEm ?? '');
+    quadros.set(chave, { ...q, nomeModo: nomeNovo ? r.nomeModo : q.nomeModo, partidas: q.partidas + r.partidas });
   }
   return [...quadros.values()].sort((a, b) => CHAVES_JOGOS.indexOf(a.jogo) - CHAVES_JOGOS.indexOf(b.jogo) || b.partidas - a.partidas);
 }
@@ -118,22 +206,20 @@ export type LinhaPlacar = {
 };
 
 /** O placar de um jogo e modo, do primeiro ao último. Empate: quem chegou lá antes fica na frente. */
-export function placarDe(partidas: PartidaJogada[], jogo: ChaveJogo, modo: string): LinhaPlacar[] {
+export function placarDe(resumos: Resumo[], jogo: ChaveJogo, modo: string): LinhaPlacar[] {
   const medida = medidaDe(jogo, modo);
-  const linhas = new Map<string, LinhaPlacar>();
-  for (const p of partidas) {
-    if (p.jogo !== jogo || p.modo !== modo) continue;
-    const chave = chaveDoJogador(p.jogador);
-    const antes = linhas.get(chave) ?? { chave, jogador: p.jogador, melhor: null, partidas: 0, vitorias: 0, em: p.em };
-    const linha = { ...antes, jogador: p.jogador, partidas: antes.partidas + 1, vitorias: antes.vitorias + (p.venceu ? 1 : 0) };
-    const marca = medida === 'tempo' ? (p.venceu ? p.segundos : null) : medida === 'pontos' ? p.pontos : null;
-    const melhorou =
-      marca !== null && (linha.melhor === null || (medida === 'tempo' ? marca < linha.melhor : marca > linha.melhor));
-    if (melhorou) Object.assign(linha, { melhor: marca, em: p.em });
-    else if (linha.melhor === null && medida !== 'vitorias') linha.em = p.em;
-    if (medida === 'vitorias') Object.assign(linha, { melhor: linha.vitorias, em: p.venceu ? p.em : antes.em });
-    linhas.set(chave, linha);
-  }
+  const linhas = resumos
+    .filter((r) => r.jogo === jogo && r.modo === modo)
+    .map((r): LinhaPlacar => {
+      const [melhor, em] =
+        medida === 'tempo'
+          ? [r.melhorTempo, r.melhorTempoEm ?? r.ultimaEm]
+          : medida === 'pontos'
+            ? [r.melhorPontos, r.melhorPontosEm ?? r.ultimaEm]
+            : // Nas vitórias, quando chegou ao número de agora (sem nenhuma, quando começou).
+              [r.vitorias, r.ultimaVitoriaEm ?? r.primeiraEm];
+      return { chave: chaveDoJogador(r.jogador), jogador: r.jogador, melhor, partidas: r.partidas, vitorias: r.vitorias, em };
+    });
   const ordem = (a: LinhaPlacar, b: LinhaPlacar) => {
     if (a.melhor === null || b.melhor === null) return a.melhor === null ? (b.melhor === null ? 0 : 1) : -1;
     if (a.melhor !== b.melhor) return medida === 'tempo' ? a.melhor - b.melhor : b.melhor - a.melhor;
@@ -141,14 +227,8 @@ export function placarDe(partidas: PartidaJogada[], jogo: ChaveJogo, modo: strin
     if (medida === 'vitorias' && a.partidas !== b.partidas) return a.partidas - b.partidas;
     return a.em.localeCompare(b.em);
   };
-  return [...linhas.values()].sort(ordem);
+  return linhas.sort(ordem);
 }
-
-/** As últimas partidas de alguém, da mais nova para a mais velha. */
-export const partidasDe = (partidas: PartidaJogada[], jogador: Jogador, quantas = 20) => {
-  const chave = chaveDoJogador(jogador);
-  return partidas.filter((p) => chaveDoJogador(p.jogador) === chave).slice(-quantas).reverse();
-};
 
 /**
  * Os recordes que os jogos já guardavam no aparelho (antes do placar) viram uma partida cada, para o placar não começar
@@ -197,20 +277,30 @@ export type LinhaRanking = { chave: string; jogador: Jogador; vitorias: number; 
  * Quem mais ganhou partidas nos jogos da categoria. Empate: quem jogou menos partidas para chegar lá, e depois quem chegou
  * primeiro. Quem jogou e não ganhou nenhuma fica no fim, para aparecer também.
  */
-export function rankingDe(partidas: PartidaJogada[], categoria: Categoria): LinhaRanking[] {
-  const linhas = new Map<string, LinhaRanking>();
-  for (const p of partidas) {
-    if (!daCategoria(categoria, p.jogo)) continue;
-    const chave = chaveDoJogador(p.jogador);
-    const antes = linhas.get(chave) ?? { chave, jogador: p.jogador, vitorias: 0, partidas: 0, em: p.em };
-    linhas.set(chave, {
-      chave,
-      jogador: p.jogador,
-      vitorias: antes.vitorias + (p.venceu ? 1 : 0),
-      partidas: antes.partidas + 1,
-      // Quando chegou ao número de vitórias de agora.
-      em: p.venceu ? p.em : antes.em,
+export function rankingDe(resumos: Resumo[], categoria: Categoria): LinhaRanking[] {
+  type Soma = { jogador: Jogador; vitorias: number; partidas: number; primeira: string; ultimaVitoria: string | null };
+  const somas = new Map<string, Soma>();
+  for (const r of resumos) {
+    if (!daCategoria(categoria, r.jogo)) continue;
+    const chave = chaveDoJogador(r.jogador);
+    const s = somas.get(chave) ?? { jogador: r.jogador, vitorias: 0, partidas: 0, primeira: r.primeiraEm, ultimaVitoria: null };
+    const venceuDepois = r.ultimaVitoriaEm !== null && (s.ultimaVitoria === null || r.ultimaVitoriaEm > s.ultimaVitoria);
+    somas.set(chave, {
+      jogador: r.jogador,
+      vitorias: s.vitorias + r.vitorias,
+      partidas: s.partidas + r.partidas,
+      primeira: r.primeiraEm < s.primeira ? r.primeiraEm : s.primeira,
+      ultimaVitoria: venceuDepois ? r.ultimaVitoriaEm : s.ultimaVitoria,
     });
   }
-  return [...linhas.values()].sort((a, b) => b.vitorias - a.vitorias || a.partidas - b.partidas || a.em.localeCompare(b.em));
+  return [...somas.entries()]
+    .map(([chave, s]) => ({
+      chave,
+      jogador: s.jogador,
+      vitorias: s.vitorias,
+      partidas: s.partidas,
+      // Quando chegou ao número de vitórias de agora (sem nenhuma, quando começou).
+      em: s.ultimaVitoria ?? s.primeira,
+    }))
+    .sort((a, b) => b.vitorias - a.vitorias || a.partidas - b.partidas || a.em.localeCompare(b.em));
 }

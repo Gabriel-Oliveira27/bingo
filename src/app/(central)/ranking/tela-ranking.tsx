@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Avatar } from '@/components/avatar';
 import { Icone } from '@/components/icones';
 import { Segmentado } from '@/components/segmentado';
@@ -16,14 +16,14 @@ import {
   type Categoria,
   medidaDe,
   NOME_MEDIDA,
-  partidasDe,
   placarDe,
   quadrosDe,
   type Jogador,
   type Medida,
   type PartidaJogada,
+  type Resumo,
 } from '@/domain/placar';
-import { definirJogador, lerPartidas, relogio } from '@/app/jogos/partida';
+import { relogio, usePlacarEmDia } from '@/app/jogos/partida';
 import { ListaRanking } from '@/components/lista-ranking';
 
 /** A marca de cada placar: "1:15", "3.400" ou "7". */
@@ -45,34 +45,34 @@ function resumoDa(p: PartidaJogada) {
   return p.pontos !== null ? `${p.pontos} ${p.pontos === 1 ? 'ponto' : 'pontos'}` : '';
 }
 
-/**
- * O ranking lê as partidas guardadas neste aparelho (ver src/app/jogos/partida.ts): um placar para cada jogo e modo, com a
- * melhor marca de cada pessoa, e as últimas partidas de quem está olhando. Quando as partidas forem para o banco, a tela
- * continua a mesma: só muda de onde elas vêm.
- */
-export function TelaRanking({ eu, avatares }: { eu: Jogador; avatares: Record<number, ChaveAvatar> }) {
-  const [partidas, setPartidas] = useState<PartidaJogada[] | null>(null);
+/** De quanto em quanto tempo a tela lê o placar de novo, para mostrar o que os outros jogaram. */
+const RELER_MS = 30_000;
+
+type Props = {
+  eu: Jogador;
+  avatares: Record<number, ChaveAvatar>;
+  /** O placar de todos, somado pelo banco (ver src/server/placar.ts). */
+  resumos: Resumo[];
+  /** As últimas partidas de quem está olhando. */
+  minhas: PartidaJogada[];
+};
+
+/** O ranking de todos: quem mais ganha, um placar para cada jogo e modo com a melhor marca de cada pessoa, e as minhas partidas. */
+export function TelaRanking({ eu, avatares, resumos, minhas }: Props) {
   const [jogo, setJogo] = useState<ChaveJogo | null>(null);
   const [categoria, setCategoria] = useState<Categoria>('geral');
+  usePlacarEmDia(eu, RELER_MS);
 
-  useEffect(() => {
-    // Quem entra pela primeira vez traz os recordes de antes do login para o placar.
-    definirJogador(eu);
-    setPartidas(lerPartidas());
-  }, [eu]);
-
-  if (partidas === null) return <p className="mt-6">Lendo as partidas…</p>;
-
-  const quadros = quadrosDe(partidas);
+  const quadros = quadrosDe(resumos);
   const jogos = [...new Set(quadros.map((q) => q.jogo))];
   const aberto = jogo && jogos.includes(jogo) ? jogo : (jogos[0] ?? null);
-  const minhas = partidasDe(partidas, eu, 12);
   const minhaChave = chaveDoJogador(eu);
-  const todasMinhas = partidas.filter((p) => chaveDoJogador(p.jogador) === minhaChave);
+  const meus = resumos.filter((r) => chaveDoJogador(r.jogador) === minhaChave);
+  const ranking = rankingDe(resumos, categoria);
 
   return (
     <div className="mt-2 grid gap-10">
-      {partidas.length === 0 ? (
+      {resumos.length === 0 ? (
         <div className="rounded-[24px] border-2 border-dashed border-azul-claro p-6">
           <p className="text-lg font-extrabold text-azul">Nenhuma partida ainda</p>
           <p className="mt-1">Jogue uma partida e ela aparece aqui.</p>
@@ -95,10 +95,10 @@ export function TelaRanking({ eu, avatares }: { eu: Jogador; avatares: Record<nu
               onEscolher={(c) => setCategoria(c as Categoria)}
             />
             <div key={categoria} role="tabpanel" className="mt-3 max-w-2xl">
-              {rankingDe(partidas, categoria).length === 0 ? (
+              {ranking.length === 0 ? (
                 <p className="py-4">Ninguém jogou os jogos deste grupo ainda.</p>
               ) : (
-                <ListaRanking linhas={rankingDe(partidas, categoria)} avatares={avatares} minha={minhaChave} className="em-sequencia" />
+                <ListaRanking linhas={ranking} avatares={avatares} minha={minhaChave} className="em-sequencia" />
               )}
             </div>
           </section>
@@ -109,9 +109,9 @@ export function TelaRanking({ eu, avatares }: { eu: Jogador; avatares: Record<nu
             </h2>
             <dl className="mt-3 flex flex-wrap gap-3">
               {[
-                ['Partidas', todasMinhas.length],
-                ['Vitórias', todasMinhas.filter((p) => p.venceu).length],
-                ['Jogos diferentes', new Set(todasMinhas.map((p) => p.jogo)).size],
+                ['Partidas', meus.reduce((s, r) => s + r.partidas, 0)],
+                ['Vitórias', meus.reduce((s, r) => s + r.vitorias, 0)],
+                ['Jogos diferentes', new Set(meus.map((r) => r.jogo)).size],
               ].map(([rotulo, valor]) => (
                 <div key={rotulo} className="min-w-32 rounded-[14px] bg-azul-claro px-4 py-3">
                   <dt className="text-sm font-semibold">{rotulo}</dt>
@@ -120,7 +120,7 @@ export function TelaRanking({ eu, avatares }: { eu: Jogador; avatares: Record<nu
               ))}
             </dl>
             {minhas.length === 0 ? (
-              <p className="mt-3">Você ainda não jogou neste aparelho.</p>
+              <p className="mt-3">Você ainda não jogou.</p>
             ) : (
               <ol className="mt-4 divide-y-2 divide-azul-claro border-y-2 border-azul-claro">
                 {minhas.map((p) => (
@@ -161,7 +161,7 @@ export function TelaRanking({ eu, avatares }: { eu: Jogador; avatares: Record<nu
               {quadros
                 .filter((q) => q.jogo === aberto)
                 .map((q) => {
-                  const linhas = placarDe(partidas, q.jogo, q.modo);
+                  const linhas = placarDe(resumos, q.jogo, q.modo);
                   return (
                     <div key={q.modo} className="min-w-0">
                       <h3 className="text-lg font-extrabold">

@@ -285,31 +285,49 @@ Ficam na página inicial (o ícone "Jogos" do topo leva a ela), com o mesmo logi
 internet. A partida das paciências e a da casa cheia continuam de onde pararam. Para tirar um deles do ar, desligue em
 **Administrar → Tela inicial**.
 
-**Placar (por enquanto, no aparelho).** Cada partida que acaba entra no placar com o usuário de quem jogou: o tempo, os pontos
-e se ganhou. Vale para os jogos de uma pessoa só (cada modo à parte: o tamanho do campo minado, a compra da paciência, os naipes
-do Spider, cada fase do Jogo Pixel) e para as salas ao vivo (quem não tem usuário entra com o nick da mesa). Em `/ranking`,
-"Quem mais ganha" soma as vitórias no geral ou por grupo (Cartas, Ao vivo, Ação), cada jogo tem a tabela com a melhor marca
-de cada pessoa (menor tempo, mais pontos, ou mais vitórias no dominó, Pife e forca) e cada um vê as próprias partidas. O
-início mostra os quatro primeiros de "Quem mais ganha", com o avatar de cada um. Os recordes e as partidas salvas ficam separados por usuário no mesmo aparelho; os de antes
-do login passam para quem entrar primeiro. Tudo fica no `localStorage` (`jogos:placar`, até 1000 partidas, e
-`jogos:u<id>:…`), então o placar ainda é de cada aparelho. As regras são puras, em `src/domain/placar.ts`, para irem ao
-banco sem mudar a tela.
+**Placar de todos.** Cada partida que acaba, de quem entrou com usuário, vai para o banco (`bingo_placar`): o tempo, os
+pontos e se ganhou. Vale para os jogos de uma pessoa só (cada modo à parte: o tamanho do campo minado, a compra da paciência,
+os naipes do Spider, cada fase do Jogo Pixel) e para as salas ao vivo; o convidado e quem entra numa sala só com o nick ficam
+de fora. Em `/ranking`, "Quem mais ganha" soma as vitórias no geral ou por grupo (Cartas, Ao vivo, Ação), cada jogo tem a
+tabela com a melhor marca de cada pessoa (menor tempo, mais pontos, ou mais vitórias no dominó, Pife e forca) e cada um vê as
+próprias partidas; com a aba aberta, a página se atualiza a cada 30 segundos. O início mostra os quatro primeiros de "Quem
+mais ganha", com o avatar de cada um.
+
+O navegador põe cada partida numa fila (`jogos:u<id>:enviar`) e só a tira de lá quando o servidor confirma
+(`POST /api/placar`, até 30 envios a cada 10 minutos por pessoa); sem internet, ela sobe na próxima partida ou página. O
+que cada aparelho guardava antes do placar ir para o banco (`jogos:placar`) sobe uma vez, para o usuário de quem jogou. O
+banco soma o placar por pessoa, jogo e modo (`src/server/placar.ts`), com as regras de `src/domain/placar.ts`. O resultado
+vem do navegador: o servidor confere se ele faz sentido, mas não refaz a partida.
 
 No fim da partida, ganhando ou perdendo, um aviso mostra a pontuação, o recorde e o botão de jogar de novo. Na paciência, perder
 é não ter mais jogada que ajude; dali dá para repetir as mesmas cartas ou voltar para a mesa e desfazer.
 
 - **Jogo Pixel:** de Weslle Lacerda ([original](https://github.com/WeslleeeBR/Jogo-pixel)). Resgate de helicóptero no meio
   da tempestade. O código é o dele, em `src/app/jogos/jogo-pixel/motor.js`; o que mudou para caber aqui e para jogar no
-  computador está marcado com `central:`. Setas ou WASD pilotam, P pausa. O fim de jogo é a tela do próprio jogo.
-  - **Abertura e modos:** a espera da abertura aparece como uma barra de "carregando" em pixel. Depois, três escolhas: **modo
-    história** (as fases em ordem, a partir da primeira ainda não vencida, com "próxima fase" ao ganhar), **modo arcade** (o
-    mar sem fim, com o recorde) e **escolher fase** (a lista, com as estrelas de cada uma).
-  - **Fases:** mar aberto, cidade alagada, fogo na plataforma, mar de gelo, ilha do vulcão e o último navio. Cada uma tem mapa,
-    história e perigo próprios, e até três estrelas: cumprir a meta, chegar com o casco acima de 50% e terminar no tempo.
-    Todas já começam abertas. Foram feitas aqui, em cima do motor do Weslle; o arcade ("Mar sem fim") é o jogo original
-    dele, sem mudança nenhuma.
+  computador está marcado com `central:`. Setas ou WASD pilotam e P pausa; em **Configurar teclas** dá para trocar
+  (duas teclas por ação, guardadas no aparelho). O fim de jogo é a tela do próprio jogo.
+  - **Abertura:** a espera aparece como uma barra de "carregando" em pixel. Depois, **Jogar**, **Configurar teclas** e
+    **Conquistas**. Jogar abre os três modos.
+  - **História:** cada fase é um capítulo, com uma cena de diálogo antes e outra depois (a comandante, quem pilota, a
+    meteorologista e o mecânico). Os capítulos abrem um a um, numa carta; o primeiro vem depois de um prólogo, e o último
+    fecha com um epílogo. O texto fica em `roteiro.ts`.
+  - **Campanha:** uma operação de oito missões seguidas, em mapas da história com condições a mais (noite, neblina, vento,
+    tornado, contra o relógio, casco frágil). São três helicópteros: perder um não zera a operação, perder os três sim.
+    Entre uma missão e outra, a oficina oferece três melhorias e se escolhe uma. Vale no placar pelos resgatados. Regras
+    em `campanha.ts`.
+  - **Arcade:** começa no mar sem fim, o do jogo original do Weslle. A cada oito resgatados abre um corredor no
+    céu; atravessar com a corda vazia fecha a tela, troca de mapa e devolve 40% do casco. Os resgatados somam de um mapa
+    para o outro.
+  - **Em todos os modos:** caixas de suprimento caem de paraquedas (conserto, escudo e turbo, por alguns segundos), e
+    alguns mapas têm estrelas escondidas para achar.
+  - **Conquistas:** cada uma tem bronze, prata e ouro (resgatar, pescar com a corda, voar sem perder ninguém...), e seis
+    troféus fecham a coleção. Tudo fica no aparelho. A lista fica em `conquistas.ts`; a conta, em `progresso.ts`.
+  - **Fases:** mar aberto, cidade alagada, fogo na plataforma, mar de gelo, ilha do vulcão, o último navio, a represa, o
+    pantanal e o olho do furacão. Cada uma tem mapa, história e perigo próprios, e até três estrelas: cumprir a meta,
+    chegar com o casco acima de 50% e terminar no tempo. Foram feitas aqui, em cima do motor do Weslle.
   - **Criar outra fase:** cada uma é um arquivo em `src/app/jogos/jogo-pixel/fases/`. Copie a mais parecida, acrescente em
-    `index.ts` e ela entra na lista. O que dá para usar está explicado em `tipos.ts`.
+    `index.ts` e ela entra na história e no arcade. O capítulo dela vai em `roteiro.ts`. O que dá para usar está
+    explicado em `tipos.ts`.
 - **Campo minado:** a primeira casa nunca explode. Botão direito, F ou segurar o dedo põe a bandeira. No celular em pé os
   campos são mais estreitos e têm recorde próprio.
 - **Paciência:** compra de uma ou de três. Clicar leva a carta para o melhor lugar; também dá para arrastar. C compra, Z
@@ -366,7 +384,8 @@ No fim da partida, ganhando ou perdendo, um aviso mostra a pontuação, o record
   `src/server/sessao.ts`.
 - `src/domain/convites.ts` e `src/server/convites.ts`: os convites (`bingo_convites`). Aceitar reserva o convite e cria o
   usuário na mesma ida; se o usuário já existir, o convite volta a valer.
-- `src/domain/placar.ts`: as partidas, o placar e o ranking. `src/app/jogos/partida.ts` guarda no aparelho e separa por usuário.
+- `src/domain/placar.ts` e `src/server/placar.ts`: as partidas, o placar e o ranking (`bingo_placar`). `src/app/jogos/partida.ts`
+  manda as partidas e guarda no aparelho as que ainda não subiram.
 - `src/domain/auditoria.ts` e `src/server/auditoria.ts`: o registro do que cada um faz (`bingo_auditoria`, guardado por um
   ano) e a presença (on-line, visto hoje). Anotar nunca derruba o que se estava fazendo.
 - `src/domain/avatares.ts` e `src/components/avatar.tsx`: os avatares, desenhados em SVG, e as iniciais de quem não escolheu.
