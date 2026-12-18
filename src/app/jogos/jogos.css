@@ -907,6 +907,13 @@
   .capa .casinha {
     cursor: inherit;
   }
+  .capa-bingo {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3cqw;
+    background: radial-gradient(ellipse at 50% 60%, #4d3aab, #231b63 70%);
+  }
   .capa-cartas {
     display: grid;
     place-items: center;

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { auditar } from '@/server/auditoria';
 import { buscarEvento, estadoDoEvento, excluirEvento, mudarConfig, type MudancaConfig } from '@/server/eventos';
 import { usuarioDaApi } from '@/server/sessao';
 
@@ -33,5 +34,6 @@ export async function DELETE(_req: Request, { params }: Params) {
   const evento = await buscarEvento((await params).slug);
   if (!evento) return NextResponse.json({ erro: 'Evento não encontrado.' }, { status: 404 });
   await excluirEvento(evento, u);
+  await auditar(u, 'evento-excluido', evento.nome);
   return NextResponse.json({ ok: true });
 }

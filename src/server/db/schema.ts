@@ -16,6 +16,9 @@ import type { Partida } from '@/domain/partida';
 import type { Premio, RegrasGravadas } from '@/domain/premios';
 import type { Sala } from '@/domain/sala';
 
+// Todas as tabelas com RLS ligado e nenhuma regra: no Supabase, a API pública dele (chave anon) não lê nem grava nada.
+// O site entra como o dono das tabelas, que não passa pelo RLS.
+
 /* ─────────────── Acessos ─────────────── */
 
 /** Quem entra na central. Para jogar bingo não precisa de usuário: a cartela fica presa ao celular por um cookie. */
@@ -33,8 +36,13 @@ export const usuarios = pgTable('bingo_usuarios', {
   trocarSenha: boolean('trocar_senha').notNull().default(true),
   criadoEm: timestamp('criado_em', { withTimezone: true }).notNull().defaultNow(),
   senhaTrocadaEm: timestamp('senha_trocada_em', { withTimezone: true }),
+  /** O último login. */
   ultimoAcesso: timestamp('ultimo_acesso', { withTimezone: true }),
-});
+  /** A última vez que usou o site, de minuto em minuto: é o "on-line" da administração. */
+  vistoEm: timestamp('visto_em', { withTimezone: true }),
+  /** O desenho escolhido no perfil (ver AVATARES em src/domain/avatares.ts). Sem ele, as iniciais. */
+  avatar: text('avatar'),
+}).enableRLS();
 
 export const sessoes = pgTable('bingo_sessoes', {
   /** SHA-256 do token do cookie (o token em si nunca vai para o banco). */
@@ -44,21 +52,64 @@ export const sessoes = pgTable('bingo_sessoes', {
     .references(() => usuarios.id, { onDelete: 'cascade' }),
   criadaEm: timestamp('criada_em', { withTimezone: true }).notNull().defaultNow(),
   expiraEm: timestamp('expira_em', { withTimezone: true }).notNull(),
-});
+}).enableRLS();
 
 /** Contadores de limite de tentativas (login, marcação). Uma linha por chave, com janela de tempo. */
 export const limites = pgTable('bingo_limites', {
   chave: text('chave').primaryKey(),
   contagem: integer('contagem').notNull(),
   reiniciaEm: timestamp('reinicia_em', { withTimezone: true }).notNull(),
-});
+}).enableRLS();
 
 /** Ajustes do site inteiro, um por linha: 'tema' e 'desligados' (ver src/domain/site.ts). Sem a linha, vale o padrão. */
 export const ajustes = pgTable('bingo_ajustes', {
   chave: text('chave').primaryKey(),
   valor: jsonb('valor').notNull(),
   mudadoEm: timestamp('mudado_em', { withTimezone: true }).notNull().defaultNow(),
-});
+}).enableRLS();
+
+/**
+ * Convites para entrar na central (ver src/domain/convites.ts). Quem administra põe só o nome; quem abre o link
+ * /invite/<código> escolhe o usuário e a senha. O código fica guardado como está, para o link poder ser copiado de novo na
+ * aba Convites: vale uma vez só e vence em alguns dias.
+ */
+export const convites = pgTable(
+  'bingo_convites',
+  {
+    id: serial('id').primaryKey(),
+    codigo: text('codigo').notNull().unique(),
+    /** Para quem é: aparece no convite e vira o nome do usuário. */
+    nome: text('nome').notNull(),
+    /** O que a pessoa vai poder fazer (ver PAPEIS em src/domain/papeis.ts). */
+    papel: text('papel').notNull().default('jogador'),
+    criadoPor: integer('criado_por').references(() => usuarios.id, { onDelete: 'set null' }),
+    criadoEm: timestamp('criado_em', { withTimezone: true }).notNull().defaultNow(),
+    expiraEm: timestamp('expira_em', { withTimezone: true }).notNull(),
+    /** Quando a pessoa aceitou, e o usuário que nasceu dele. */
+    usadoEm: timestamp('usado_em', { withTimezone: true }),
+    usuarioId: integer('usuario_id').references(() => usuarios.id, { onDelete: 'set null' }),
+    canceladoEm: timestamp('cancelado_em', { withTimezone: true }),
+  },
+  (t) => [index('bingo_convites_criado').on(t.criadoEm)],
+).enableRLS();
+
+/**
+ * O que cada um fez no site: entrar, sair, trocar a senha, mexer em usuários, convites e ajustes. Só acrescentada; quem e o
+ * alvo vão com o nome de agora, para a linha continuar legível depois de alguém ser excluído. Ver src/domain/auditoria.ts.
+ */
+export const auditoria = pgTable(
+  'bingo_auditoria',
+  {
+    id: serial('id').primaryKey(),
+    em: timestamp('em', { withTimezone: true }).notNull().defaultNow(),
+    usuarioId: integer('usuario_id').references(() => usuarios.id, { onDelete: 'set null' }),
+    quem: text('quem').notNull(),
+    acao: text('acao').notNull(),
+    alvo: text('alvo'),
+    detalhe: text('detalhe'),
+  },
+  (t) => [index('bingo_auditoria_em').on(t.em), index('bingo_auditoria_usuario').on(t.usuarioId, t.em)],
+).enableRLS();
 
 /* ─────────────── Bingo ─────────────── */
 
@@ -104,7 +155,7 @@ export const eventos = pgTable('bingo_eventos', {
   acessadoEm: timestamp('acessado_em', { withTimezone: true }),
   /** Excluído: some das telas e dos celulares, mas os jogos continuam no arquivo. */
   excluidoEm: timestamp('excluido_em', { withTimezone: true }),
-});
+}).enableRLS();
 
 export const cartelas = pgTable(
   'bingo_cartelas',
@@ -140,7 +191,7 @@ export const cartelas = pgTable(
     uniqueIndex('bingo_cartelas_evento_pedido').on(t.eventoId, t.pedido),
     index('bingo_cartelas_evento').on(t.eventoId),
   ],
-);
+).enableRLS();
 
 export const sorteios = pgTable(
   'bingo_sorteios',
@@ -166,7 +217,7 @@ export const sorteios = pgTable(
     uniqueIndex('bingo_sorteios_evento_numero').on(t.eventoId, t.rodada, t.numero),
     uniqueIndex('bingo_sorteios_evento_ordem').on(t.eventoId, t.rodada, t.ordem),
   ],
-);
+).enableRLS();
 
 /** Cada empate decidido no telão. */
 export const desempates = pgTable(
@@ -193,7 +244,7 @@ export const desempates = pgTable(
     reveladoEm: timestamp('revelado_em', { withTimezone: true }).notNull(),
   },
   (t) => [uniqueIndex('bingo_desempates_empate').on(t.eventoId, t.rodada, t.premio, t.bola, t.grupo)],
-);
+).enableRLS();
 
 /* ─────────────── Arquivo ─────────────── */
 
@@ -212,7 +263,7 @@ export const partidas = pgTable(
     criadaEm: timestamp('criada_em', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex('bingo_partidas_evento_rodada').on(t.eventoId, t.rodada)],
-);
+).enableRLS();
 
 /**
  * O diário: uma linha para cada coisa que acontece num evento, só acrescentada, nunca mudada. Nomes e códigos vão
@@ -244,7 +295,7 @@ export const registros = pgTable(
     index('bingo_registros_evento').on(t.eventoId, t.rodada, t.id),
     uniqueIndex('bingo_registros_chave').on(t.eventoId, t.chave),
   ],
-);
+).enableRLS();
 
 /* ─────────────── Salas ao vivo ─────────────── */
 
@@ -264,9 +315,11 @@ export const salas = pgTable(
     mudadaEm: timestamp('mudada_em', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('bingo_salas_mudada').on(t.mudadaEm)],
-);
+).enableRLS();
 
 export type Usuario = typeof usuarios.$inferSelect;
+export type Convite = typeof convites.$inferSelect;
+export type LinhaAuditoria = typeof auditoria.$inferSelect;
 export type Evento = typeof eventos.$inferSelect;
 export type Cartela = typeof cartelas.$inferSelect;
 export type Sorteio = typeof sorteios.$inferSelect;

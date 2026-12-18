@@ -4,6 +4,7 @@ import { usuarioOuConvidado } from '@/server/sessao';
 import { ajustesDoSite } from '@/server/site';
 import type { ChaveJogo } from '@/domain/catalogo';
 import { jogosDoConvidado } from '@/domain/site';
+import { JogadorDaVez } from './jogador-da-vez';
 
 /**
  * A página de um jogo, com a mesma barra do resto do site. Desligado, volta ao início. Sem usuário, só abrem os jogos
@@ -16,6 +17,7 @@ export async function PaginaJogo({ jogo, rola = false, children }: { jogo: Chave
   return (
     <div className="pagina-jogo no-vermelho" data-rola={rola}>
       <Cabecalho site={site} usuario={usuario} jogo={jogo} />
+      <JogadorDaVez jogador={usuario ? { id: usuario.id, nome: usuario.nome } : null} />
       {children}
     </div>
   );

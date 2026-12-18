@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { ehPapel, USUARIO_VALIDO } from '@/domain/papeis';
+import { ehPapel, NOME_PAPEL, USUARIO_VALIDO } from '@/domain/papeis';
+import { auditar } from '@/server/auditoria';
 import { usuarioDaApi } from '@/server/sessao';
 import { criarUsuario } from '@/server/usuarios';
 import { nomeLimpo } from './nome';
@@ -19,5 +20,6 @@ export async function POST(req: Request) {
   if (!ehPapel(corpo.papel)) return NextResponse.json({ erro: 'Escolha o que a pessoa pode fazer.' }, { status: 400 });
   const novo = await criarUsuario({ nome, usuario, papel: corpo.papel });
   if (!novo) return NextResponse.json({ erro: `O usuário "${usuario}" já existe. Escolha outro.` }, { status: 409 });
+  await auditar(eu, 'usuario-criado', nome, `${usuario}, ${NOME_PAPEL[corpo.papel].toLocaleLowerCase('pt-BR')}`);
   return NextResponse.json({ ...novo, usuario }, { headers: { 'Cache-Control': 'no-store' } });
 }

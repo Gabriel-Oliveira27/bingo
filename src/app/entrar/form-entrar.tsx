@@ -2,8 +2,8 @@
 
 import { useRouter } from 'next/navigation';
 import { useCallback, useRef, useState } from 'react';
-import { CHAVE_ABERTURA } from '@/components/abertura';
 import { CampoSenha } from '@/components/campo-senha';
+import { Icone } from '@/components/icones';
 import { destinoSeguro } from '@/domain/destino';
 import { DesenhoEntrando } from './desenho-entrando';
 
@@ -34,9 +34,6 @@ export function FormEntrar({ destino }: { destino: string }) {
         form.querySelector<HTMLInputElement>('[name="senha"]')?.select();
         return;
       }
-      try {
-        sessionStorage.setItem(CHAVE_ABERTURA, '1');
-      } catch {}
       const seguro = destinoSeguro(destino);
       para.current = corpo.trocarSenha ? `/trocar-senha?volta=${encodeURIComponent(seguro)}` : seguro;
       router.prefetch(para.current);
@@ -47,7 +44,7 @@ export function FormEntrar({ destino }: { destino: string }) {
     }
   }
 
-  // Depois do check, entra.
+  // Depois do check, entra direto na central.
   const entrar = useCallback(() => {
     router.replace(para.current);
     router.refresh();
@@ -55,31 +52,50 @@ export function FormEntrar({ destino }: { destino: string }) {
 
   return (
     <form onSubmit={enviar} className="grid gap-4">
-      <label className="grid gap-1.5 text-sm font-bold text-azul">
-        Usuário
-        <input
-          name="usuario"
-          className="campo"
-          autoComplete="username"
-          autoCapitalize="none"
-          spellCheck={false}
+      <div>
+        <label htmlFor="entrar-usuario" className="entrada-rotulo">
+          Usuário
+        </label>
+        <span className="relative block">
+          <Icone nome="usuario" className="campo-entrada-icone" />
+          <input
+            id="entrar-usuario"
+            name="usuario"
+            className="campo-entrada"
+            placeholder="nome.sobrenome"
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            required
+            autoFocus
+            readOnly={estado !== 'parado'}
+          />
+        </span>
+      </div>
+      <div>
+        <label htmlFor="entrar-senha" className="entrada-rotulo">
+          Senha
+        </label>
+        <CampoSenha
+          entrada
+          id="entrar-senha"
+          name="senha"
+          autoComplete="current-password"
           required
-          autoFocus
           readOnly={estado !== 'parado'}
         />
-      </label>
-      <label className="grid gap-1.5 text-sm font-bold text-azul">
-        Senha
-        <CampoSenha aria-label="Senha" name="senha" autoComplete="current-password" required readOnly={estado !== 'parado'} />
-      </label>
+      </div>
       {erro && (
-        <p role="alert" className="text-sm font-semibold text-vermelho-escuro">
+        <p role="alert" className="rounded-lg bg-rosa px-3 py-2 text-sm font-semibold text-vermelho-escuro">
           {erro}
         </p>
       )}
-      <button type="submit" aria-disabled={estado !== 'parado'} className="botao botao-vermelho mt-2 h-15 py-0 text-lg aria-disabled:cursor-default">
+      <button type="submit" aria-disabled={estado !== 'parado'} className="botao-entrar mt-1 aria-disabled:cursor-default">
         {estado === 'parado' ? (
-          'Entrar'
+          <>
+            Entrar
+            <Icone nome="direita" className="absolute right-4 size-5" />
+          </>
         ) : (
           <>
             <DesenhoEntrando pronto={estado === 'pronto'} aoTerminar={entrar} />
@@ -87,6 +103,7 @@ export function FormEntrar({ destino }: { destino: string }) {
           </>
         )}
       </button>
+      <p className="text-sm text-tinta/75">Esqueceu a senha? Quem administra o ArcadeZ cria uma provisória para você.</p>
     </form>
   );
 }

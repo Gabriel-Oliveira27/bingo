@@ -1,29 +1,45 @@
-# Central de Jogos
+# ArcadeZ
 
-Um site da Zenir com jogos para a turma: um bingo completo, para muita gente ao mesmo tempo, dominó, Pife e forca em
+O ArcadeZ (antes, Central de Jogos) é um site da Zenir com jogos para a turma: um bingo completo, para muita gente ao mesmo tempo, dominó, Pife e forca em
 [salas ao vivo](#salas-ao-vivo-dominó-pife-e-forca), e jogos de uma pessoa só para passar o tempo. No bingo, o sorteio roda no
 telão, cada pessoa marca a própria cartela no celular (ou numa cartela impressa) e o acompanhamento mostra quanto falta para
 o BINGO. Funciona pela internet ou [sem internet](#sem-internet), na rede do
-local. Next.js 15 + Drizzle + Postgres (Neon, ou local no modo off-line).
+local. Next.js 15 + Drizzle + Postgres (Supabase, ou local no modo off-line).
 
 ## Acesso
 
-A central pede login. Quem vai jogar um bingo não precisa: entra pelo QR code e a cartela fica presa ao celular. Quem foi
+O ArcadeZ pede login. Quem vai jogar um bingo não precisa: entra pelo QR code e a cartela fica presa ao celular. Quem foi
 chamado para uma sala de dominó, de Pife ou da forca também não: abre o convite e põe um nick.
 
 | Papel         | O que pode                                                                                         |
 | ------------- | -------------------------------------------------------------------------------------------------- |
 | Convidado     | Sem usuário. Jogar só os jogos que a administração abriu. Não vê os bingos nem o arquivo.          |
-| Jogador       | Jogar todos os jogos da central.                                                                   |
+| Jogador       | Jogar todos os jogos do ArcadeZ.                                                                   |
 | Organizador   | O mesmo, e criar e conduzir os bingos. No [arquivo](#arquivo), só vê os eventos que criou.         |
 | Administrador | Tudo, e cuidar dos usuários, do clima do site e dos jogos que aparecem. Vê o arquivo de todo mundo. |
 
-O convidado entra por **Jogar como convidado**, na tela de login. Quais jogos ele pode jogar se escolhe em **Administrar**
-(no começo, campo minado e paciência); sem nenhum aberto, o botão some. Só um administrador transforma alguém em organizador.
+O convidado entra por **Jogar como convidado**, na tela de login. Quais jogos ele pode jogar se escolhe em **Administrar →
+Tela inicial** (no começo, campo minado e paciência); sem nenhum aberto, o botão some. Só um administrador transforma alguém em organizador.
 
-Usuários são criados em **Administrar** (`/admin`). Cada um recebe uma senha provisória, mostrada uma vez só, e escolhe a
-própria no primeiro acesso. Ali também dá para mudar o papel, gerar outra senha, tirar dos aparelhos conectados, desligar
-o acesso e excluir. Ninguém mexe no próprio papel nem se exclui: assim sempre sobra um administrador.
+O jeito mais simples de dar acesso é o **convite** (**Administrar → Convites**, `/admin/convites`): só o nome da pessoa e o
+papel. Sai um link `/invite/<código>` (na Vercel, `playzenir.vercel.app/invite/…`), pronto para copiar, mandar pelo WhatsApp
+ou compartilhar. A pessoa abre, vê o próprio nome, escolhe o usuário e a senha e já entra. O link vale 7 dias e uma vez só; na
+lista dá para copiar de novo, cancelar, gerar um link novo (o antigo para de valer) e excluir, e o aceito mostra com qual
+usuário a pessoa entrou. O código tem 10 letras e números sem os que se confundem (sem 0, o, 1, l, i). Para os links saírem com
+outro endereço, ponha `ENDERECO_CONVITE=https://…` no ambiente; sem ele vale o endereço de quem criou o convite (no computador,
+o IP da rede, para abrir no celular).
+
+Usuários também são criados direto em **Administrar → Usuários** (`/admin`). Cada um recebe uma senha provisória, mostrada uma
+vez só, e escolhe a própria no primeiro acesso, numa tela com o mesmo visual do login. Ali também dá para mudar o papel, gerar
+outra senha, tirar dos aparelhos conectados, desligar o acesso e excluir. Ninguém mexe no próprio papel nem se exclui: assim
+sempre sobra um administrador.
+
+A lista mostra quem está **on-line agora** (usou o site nos últimos 5 minutos), quando cada um foi visto por último, o último
+login e a última coisa que fez, com filtros (On-line agora, Usaram hoje, Nunca entraram): fica fácil ver quem ainda não entrou
+e mandar um convite. O "visto" (`visto_em`) é gravado no máximo uma vez por minuto por pessoa.
+
+Cada pessoa cuida da própria conta em **Meu perfil** (`/perfil`), pelo avatar no canto da barra: escolhe um dos 12 avatares
+desenhados para o ArcadeZ (ou fica com as iniciais) e troca a senha. A troca tira a conta dos outros aparelhos.
 
 O primeiro administrador, ou um que perdeu a senha, sai pelo terminal:
 
@@ -38,16 +54,20 @@ primeiro login ela não vale mais e a linha pode ser apagada.
 
 ## Clima do site
 
-Em **Administrar**, o site fica no clima **Normal** ou **Natal**. No Natal, a fita do topo vira papel de presente, a
-cartela ganha o "de natal", as aberturas mostram enfeites pendurados e o BINGO toca Jingle Bells. Os jogos de uma pessoa
+Em **Administrar → Tela inicial**, o site fica no clima **Normal** ou **Natal**. No Natal, a fita do topo vira papel de presente, a
+cartela ganha o "de natal", a abertura do telão mostra enfeites pendurados e o BINGO toca Jingle Bells. Os jogos de uma pessoa
 só não mudam. A escolha vale para todo mundo, na próxima tela que cada um abrir.
 
 ## Telas
 
 | Caminho                     | Para quê                                                                                             |
 | --------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `/entrar`                   | Login.                                                                                               |
-| `/`                         | Início: o bingo e os jogos da central. `/jogos` leva para cá.                                        |
+| `/entrar`                   | Login, com o acesso de convidado.                                                                    |
+| `/invite/:codigo`           | O convite: a pessoa escolhe o usuário e a senha e entra. Aberta sem login.                           |
+| `/`                         | Início, direto, sem abertura: o destaque, o ranking, os novos jogos e o resto. `/jogos` leva para cá. |
+| `/ranking`                  | Quem mais ganha, os recordes de cada jogo e as partidas de quem está olhando.                        |
+| `/perfil`                   | O avatar e a troca de senha de quem está usando.                                                     |
+| `/trocar-senha`             | O primeiro acesso de quem recebeu uma senha provisória. Fora disso, leva ao perfil.                  |
 | `/bingo`                    | Eventos do bingo: criar, renomear, excluir e abrir as telas de cada um.                              |
 | `/convidado`                | Os jogos abertos a quem não tem usuário.                                                             |
 | `/arquivo`                  | Os jogos guardados, rodada por rodada, com o diário e planilhas para baixar.                         |
@@ -59,7 +79,23 @@ só não mudam. A escolha vale para todo mundo, na próxima tela que cada um abr
 | `/jogos/:jogo`              | Jogos de uma pessoa só: `jogo-pixel`, `campo-minado`, `paciencia`, `spider` e `casa-cheia`.          |
 | `/jogos/domino`, `/pife`, `/forca` | Abrir uma sala, jogar com o computador ou entrar com um código.                                      |
 | `/sala/:codigo`             | A sala ao vivo: o convite, a mesa e o resultado. Aberta a quem tem o link.                           |
-| `/admin`                    | Usuários, clima do site, quais jogos aparecem e quais são abertos a convidados.                      |
+| `/admin`                    | Usuários: quem está on-line, o último login e a última ação de cada um.                              |
+| `/admin/convites`           | Criar convites só com o nome e cuidar dos enviados.                                                  |
+| `/admin/tela-inicial`       | Em que seção e em que ordem cada jogo aparece, o selo de cada um, quais ficam no ar e quais abrem a convidados; o clima. |
+| `/admin/auditoria`          | O que cada um fez no site, por dia, com filtro por tipo e por pessoa. Ao lado, o Arquivo dos bingos.  |
+
+### Tela inicial
+
+O início abre direto nos jogos e tem quatro seções. **Em destaque** fica no alto, num carrossel baixo com o ranking ao lado:
+passa sozinho a cada 7 segundos (o ponto de agora enche até a troca), segura com o mouse em cima e para de vez no botão de
+pausa, ao deslizar com o dedo ou ao escolher um ponto; quem pediu menos movimento no aparelho vê só os pontos. No começo:
+Bingo 3D, Jogo Pixel ("Novas fases") e Paciência ("Retrô"). Logo abaixo, a fileira dos **Novos jogos** (selo "Novo"; no
+começo, dominó, Pife, forca e Spider) começa pelo **Destaque da semana**, o mesmo cartão com o selo amarelo (só o primeiro
+aparece; no começo, a Casa cheia). Embaixo, os **Jogos adicionados** (o resto).
+Em **Administrar → Tela inicial** cada jogo tem a seção, a posição (↑ ↓), o selo (um recado curto, como "Novas fases", que
+aparece no destaque e no lugar do "Novo"), se fica no ar e se abre a convidados. Seção vazia não aparece. Um jogo que entra
+no catálogo cai sozinho em "Jogos adicionados". A escolha fica em `bingo_ajustes` (chaves `vitrine` e `selos`), sem tabela
+nova. O bingo só abre para quem organiza; para os outros o cartão explica que se entra pelo QR code.
 
 ### Caminho de um evento
 
@@ -169,7 +205,8 @@ seguinte segurando o botão por um segundo e meio. Um clique sem querer não faz
 
 ### Arquivo
 
-Fica em "Arquivo", no topo e na página do bingo. Cada organizador vê os eventos que criou; o administrador, os de todo mundo.
+Quem organiza chega a ele pelo menu do avatar e pela página do bingo, e vê os eventos que criou. O administrador o encontra em
+**Administrar → Arquivo e auditoria**, com os de todo mundo.
 Tem tudo de cada rodada: bolas com a hora, prêmios, empates e como foram decididos, todas as
 cartelas com o que cada pessoa marcou, e o diário. O diário anota cada bola, marcação, desmarcação, engano, pausa, marcação
 automática, cartela entregue ou removida, revisão, prêmio, desempate e mudança de configuração, com a hora e quem fez. Dá para
@@ -245,8 +282,18 @@ As regras mudam de mesa para mesa. As daqui estão em `src/domain/jogos/` (`domi
 ### Jogos de uma pessoa só
 
 Ficam na página inicial (o ícone "Jogos" do topo leva a ela), com o mesmo login. Rodam inteiros no navegador, sem tocar no banco, e funcionam no modo sem
-internet. A partida das paciências e a da casa cheia continuam de onde pararam; os recordes ficam guardados em cada aparelho.
-Para tirar um deles do ar, desligue em **Administrar**.
+internet. A partida das paciências e a da casa cheia continuam de onde pararam. Para tirar um deles do ar, desligue em
+**Administrar → Tela inicial**.
+
+**Placar (por enquanto, no aparelho).** Cada partida que acaba entra no placar com o usuário de quem jogou: o tempo, os pontos
+e se ganhou. Vale para os jogos de uma pessoa só (cada modo à parte: o tamanho do campo minado, a compra da paciência, os naipes
+do Spider, cada fase do Jogo Pixel) e para as salas ao vivo (quem não tem usuário entra com o nick da mesa). Em `/ranking`,
+"Quem mais ganha" soma as vitórias no geral ou por grupo (Cartas, Ao vivo, Ação), cada jogo tem a tabela com a melhor marca
+de cada pessoa (menor tempo, mais pontos, ou mais vitórias no dominó, Pife e forca) e cada um vê as próprias partidas. O
+início mostra os quatro primeiros de "Quem mais ganha", com o avatar de cada um. Os recordes e as partidas salvas ficam separados por usuário no mesmo aparelho; os de antes
+do login passam para quem entrar primeiro. Tudo fica no `localStorage` (`jogos:placar`, até 1000 partidas, e
+`jogos:u<id>:…`), então o placar ainda é de cada aparelho. As regras são puras, em `src/domain/placar.ts`, para irem ao
+banco sem mudar a tela.
 
 No fim da partida, ganhando ou perdendo, um aviso mostra a pontuação, o recorde e o botão de jogar de novo. Na paciência, perder
 é não ter mais jogada que ajude; dali dá para repetir as mesmas cartas ou voltar para a mesa e desfazer.
@@ -254,10 +301,13 @@ No fim da partida, ganhando ou perdendo, um aviso mostra a pontuação, o record
 - **Jogo Pixel:** de Weslle Lacerda ([original](https://github.com/WeslleeeBR/Jogo-pixel)). Resgate de helicóptero no meio
   da tempestade. O código é o dele, em `src/app/jogos/jogo-pixel/motor.js`; o que mudou para caber aqui e para jogar no
   computador está marcado com `central:`. Setas ou WASD pilotam, P pausa. O fim de jogo é a tela do próprio jogo.
+  - **Abertura e modos:** a espera da abertura aparece como uma barra de "carregando" em pixel. Depois, três escolhas: **modo
+    história** (as fases em ordem, a partir da primeira ainda não vencida, com "próxima fase" ao ganhar), **modo arcade** (o
+    mar sem fim, com o recorde) e **escolher fase** (a lista, com as estrelas de cada uma).
   - **Fases:** mar aberto, cidade alagada, fogo na plataforma, mar de gelo, ilha do vulcão e o último navio. Cada uma tem mapa,
     história e perigo próprios, e até três estrelas: cumprir a meta, chegar com o casco acima de 50% e terminar no tempo.
-    Todas já começam abertas. Foram feitas aqui, em cima do motor do Weslle; "Mar sem fim" é o jogo original dele, sem
-    mudança nenhuma.
+    Todas já começam abertas. Foram feitas aqui, em cima do motor do Weslle; o arcade ("Mar sem fim") é o jogo original
+    dele, sem mudança nenhuma.
   - **Criar outra fase:** cada uma é um arquivo em `src/app/jogos/jogo-pixel/fases/`. Copie a mais parecida, acrescente em
     `index.ts` e ela entra na lista. O que dá para usar está explicado em `tipos.ts`.
 - **Campo minado:** a primeira casa nunca explode. Botão direito, F ou segurar o dedo põe a bandeira. No celular em pé os
@@ -312,7 +362,27 @@ No fim da partida, ganhando ou perdendo, um aviso mostra a pontuação, o record
 - `src/app/sala/encenacao.ts`: numa consulta podem chegar vários lances; aqui eles voltam a acontecer um de cada vez na tela, e o último
   quadro é sempre a sala do servidor. `voar.ts` anima cada peça a partir de onde ela estava. Quem pediu menos movimento no aparelho
   vê tudo parado.
-- `src/domain/papeis.ts` e `site.ts`: o que cada papel pode e os ajustes do site. Quem confere é `src/server/sessao.ts`.
+- `src/domain/papeis.ts` e `site.ts`: o que cada papel pode e os ajustes do site (o clima e a tela inicial). Quem confere é
+  `src/server/sessao.ts`.
+- `src/domain/convites.ts` e `src/server/convites.ts`: os convites (`bingo_convites`). Aceitar reserva o convite e cria o
+  usuário na mesma ida; se o usuário já existir, o convite volta a valer.
+- `src/domain/placar.ts`: as partidas, o placar e o ranking. `src/app/jogos/partida.ts` guarda no aparelho e separa por usuário.
+- `src/domain/auditoria.ts` e `src/server/auditoria.ts`: o registro do que cada um faz (`bingo_auditoria`, guardado por um
+  ano) e a presença (on-line, visto hoje). Anotar nunca derruba o que se estava fazendo.
+- `src/domain/avatares.ts` e `src/components/avatar.tsx`: os avatares, desenhados em SVG, e as iniciais de quem não escolheu.
+- `src/components/moldura-entrada.tsx`: a moldura do login, do convite e do primeiro acesso. A imagem são as capas dos
+  próprios jogos (`src/app/capas.tsx`), numa parede inclinada cujas colunas andam devagar (a do meio desce, as outras
+  sobem), com o controle (`src/app/entrar/controle.webp`) boiando na frente.
+- `src/app/(central)/`: as telas do site (início, ranking, perfil, administração, arquivo, convidado). O layout desenha a
+  barra do topo uma vez: na troca de tela ela fica parada e a pílula da tela de agora desliza (`nav-central.tsx`); só o
+  conteúdo passa pelo esqueleto (o `loading.tsx` de cada tela, com `src/components/esqueleto.tsx`) e entra subindo. A
+  administração tem o próprio layout, com as abas. O grupo não muda os endereços.
+- Animações (vindas da Central Z, em `src/app/animacoes.css`): `.entrar-tela` e `.em-sequencia` (a tela e os cartões que
+  chegam), o brilho do esqueleto e a faixa do alto nas trocas demoradas (`barra-navegacao.tsx`). `segmentado.tsx` são as abas
+  com o destaque que desliza (o ranking), com `use-deslize.ts`. Quem pediu menos movimento vê tudo parado.
+- `src/components/cabecalho.tsx`: a barra do topo. Num jogo ela é fina: o jogo de agora abre um menu com os outros, em
+  grupos (Bingo, Com a turma, Sozinho), e o botão de tela cheia (`tela-cheia.tsx`) esconde a barra; um botão pequeno no canto
+  volta.
 - `src/domain/desempate.ts` e `src/components/desempate/`: o desempate. Cada brincadeira é um desenho em canvas que é só uma
   conta sobre o tempo e a semente do servidor; por isso dois telões mostram a mesma cena.
 - `src/domain/registros.ts`: os tipos do diário e a frase de cada um. `src/server/registros.ts` grava e lê.
@@ -343,15 +413,22 @@ No fim da partida, ganhando ou perdendo, um aviso mostra a pontuação, o record
 
 ```powershell
 npm install
-npm run db:push   # cria ou atualiza as tabelas bingo_* no banco do .env (DB / DB_POOLER)
+npm run db:push   # cria ou atualiza as tabelas bingo_* no banco do .env (PLAY_DB)
 npm run dev       # desenvolvimento, http://localhost:3500
 ```
 
-Num banco de antes da central, o `db:push` só acrescenta: as tabelas `bingo_ajustes`, `bingo_desempates`, `bingo_partidas`,
-`bingo_registros` e `bingo_salas`, e as colunas `papel`, `ativo` e `ultimo_acesso` (usuários), `excluido_em` (eventos), `rodada_tocada`
-(cartelas) e `automatico` (sorteios). Sem ele o login não funciona; sem a `bingo_salas`, não funcionam o dominó, o Pife e a forca. Quem já tinha acesso vira organizador, então escolha também o
+O banco fica no `.env`, em `PLAY_DB`: o endereço do Supabase com o pooler, porta 6543 (em **Connect**, "Transaction
+pooler"). Na Vercel, a mesma variável vai nas configurações do projeto. O site entra por TLS e confere o certificado com a
+raiz do Supabase, que está em `src/server/db/conexao.mjs`; o `db:push` usa a porta 5432 do mesmo pooler, que aceita mudar
+tabelas. Todas as tabelas têm RLS ligado e nenhuma regra, então a API pública do Supabase não lê nem grava nada: o site
+entra como dono delas. Um endereço do Neon em `PLAY_DB` também funciona, pelo driver dele.
+
+Num banco de antes do ArcadeZ, o `db:push` só acrescenta: as tabelas `bingo_ajustes`, `bingo_auditoria`, `bingo_convites`,
+`bingo_desempates`, `bingo_partidas`, `bingo_registros` e `bingo_salas`, e as colunas `papel`, `ativo`, `ultimo_acesso`,
+`visto_em` e `avatar` (usuários), `excluido_em` (eventos), `rodada_tocada`
+(cartelas) e `automatico` (sorteios). Sem ele o login não funciona; sem a `bingo_salas`, não funcionam o dominó, o Pife e a forca; sem a `bingo_convites`, os convites. Quem já tinha acesso vira organizador, então escolha também o
 primeiro administrador: `npm run acesso -- sorteador --papel admin`. A senha não muda. O clima começa no de todo dia: o Natal se liga em
-**Administrar**.
+**Administrar → Tela inicial**.
 
 **No dia da festa, use o build de produção**; o de desenvolvimento é bem mais lento. Medido com o servidor e os
 celulares simulados no mesmo computador: 120 celulares pela internet, 95% das consultas em até 0,18 s; 150 celulares no

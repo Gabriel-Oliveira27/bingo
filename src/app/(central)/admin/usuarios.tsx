@@ -3,7 +3,9 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { Avatar } from '@/components/avatar';
 import { Icone } from '@/components/icones';
+import { fraseDa, NOME_PRESENCA, presencaDe, type Presenca } from '@/domain/auditoria';
 import { NOME_PAPEL, PAPEIS, SOBRE_PAPEL, sugerirUsuario, type Papel } from '@/domain/papeis';
 import type { UsuarioLista } from '@/server/usuarios';
 import { pedir, textoDoErro } from './pedir';
@@ -15,23 +17,52 @@ type SenhaNova = { id: number; usuario: string; senha: string };
 
 type Props = { usuarios: UsuarioLista[]; euId: number; /** Hora do servidor, para o "há 5 minutos" sair igual nos dois lados. */ agora: string };
 
-/** Quem entra na central: criar, mudar o que cada um pode fazer, senha provisória, desligar e excluir. */
+/** Os filtros de presença: todo mundo, quem está on-line, quem usou hoje e quem nunca entrou. */
+const FILTROS = [
+  { chave: 'todos', rotulo: 'Todos', serve: () => true },
+  { chave: 'online', rotulo: 'On-line agora', serve: (p: Presenca) => p === 'online' },
+  { chave: 'hoje', rotulo: 'Usaram hoje', serve: (p: Presenca) => p === 'online' || p === 'hoje' },
+  { chave: 'nunca', rotulo: 'Nunca entraram', serve: (p: Presenca) => p === 'nunca' },
+] as const;
+
+/** A última vez que a pessoa usou o site: o "visto" e, de quem ainda não tem, o último login. */
+const vistoDe = (u: UsuarioLista) => u.vistoEm ?? u.ultimoAcesso;
+
+/**
+ * Quem entra na central: quem está on-line agora (usou o site nos últimos 5 minutos), o último login e a última coisa que
+ * fez; criar, mudar o que cada um pode fazer, senha provisória, desligar e excluir.
+ */
 export function Usuarios({ usuarios, euId, agora }: Props) {
   const router = useRouter();
   const [criando, setCriando] = useState(false);
   const [aberto, setAberto] = useState<number | null>(null);
   const [senhaNova, setSenhaNova] = useState<SenhaNova | null>(null);
   const [busca, setBusca] = useState('');
+  const [filtro, setFiltro] = useState<(typeof FILTROS)[number]['chave']>('todos');
 
+  const quando = new Date(agora);
+  const presenca = new Map(usuarios.map((u) => [u.id, u.ativo ? presencaDe(vistoDe(u), quando) : ('antes' as Presenca)]));
+  const quantos = (chave: (typeof FILTROS)[number]['chave']) => usuarios.filter((u) => FILTROS.find((f) => f.chave === chave)!.serve(presenca.get(u.id)!)).length;
   const alvo = busca.trim().toLowerCase();
-  const lista = alvo ? usuarios.filter((u) => `${u.nome} ${u.usuario}`.toLowerCase().includes(alvo)) : usuarios;
+  const serve = FILTROS.find((f) => f.chave === filtro)!.serve;
+  const lista = usuarios
+    .filter((u) => serve(presenca.get(u.id)!))
+    .filter((u) => !alvo || `${u.nome} ${u.usuario}`.toLowerCase().includes(alvo));
+  const online = quantos('online');
 
   return (
     <section aria-labelledby="t-usuarios" className="min-w-0">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="t-usuarios" className="text-xl font-extrabold text-azul">
-          Usuários
-        </h2>
+        <div>
+          <h2 id="t-usuarios" className="text-xl font-extrabold text-azul">
+            Usuários
+          </h2>
+          <p className="mt-0.5 flex items-center gap-2 text-sm font-semibold">
+            <span aria-hidden className={`size-2.5 rounded-full ${online > 0 ? 'bg-[#1f9d55]' : 'bg-azul-borda'}`} />
+            {online === 0 ? 'Ninguém on-line agora' : online === 1 ? '1 pessoa on-line agora' : `${online} pessoas on-line agora`}
+            <span className="text-tinta/70">· {usuarios.length} no total</span>
+          </p>
+        </div>
         {!criando && (
           <button type="button" className="botao botao-vermelho px-4 py-2.5" onClick={() => setCriando(true)}>
             <Icone nome="usuarioNovo" />
@@ -54,6 +85,20 @@ export function Usuarios({ usuarios, euId, agora }: Props) {
 
       {senhaNova && <SenhaProvisoria key={senhaNova.senha} {...senhaNova} aoFechar={() => setSenhaNova(null)} />}
 
+      <div className="mt-4 flex flex-wrap items-center gap-2" role="group" aria-label="Mostrar">
+        {FILTROS.map((f) => (
+          <button
+            key={f.chave}
+            type="button"
+            aria-pressed={filtro === f.chave}
+            onClick={() => setFiltro(f.chave)}
+            className={`rounded-full border-2 px-3.5 py-1.5 text-sm font-bold ${filtro === f.chave ? 'border-azul bg-azul text-white' : 'border-azul-claro text-azul hover:border-azul-borda'}`}
+          >
+            {f.rotulo} <span className="tabular-nums opacity-80">{quantos(f.chave)}</span>
+          </button>
+        ))}
+      </div>
+
       {usuarios.length >= PROCURAR_A_PARTIR_DE && (
         <input type="search" aria-label="Procurar usuário" placeholder="Procurar por nome" className="campo mt-4 py-2.5" value={busca} onChange={(e) => setBusca(e.target.value)} />
       )}
@@ -63,6 +108,7 @@ export function Usuarios({ usuarios, euId, agora }: Props) {
           <Linha
             key={u.id}
             u={u}
+            presenca={presenca.get(u.id)!}
             souEu={u.id === euId}
             agora={agora}
             aberto={aberto === u.id}
@@ -79,7 +125,7 @@ export function Usuarios({ usuarios, euId, agora }: Props) {
             }}
           />
         ))}
-        {lista.length === 0 && <li className="py-5">Ninguém com “{busca.trim()}”.</li>}
+        {lista.length === 0 && <li className="py-5">{alvo ? `Ninguém com “${busca.trim()}”.` : 'Ninguém aqui agora.'}</li>}
       </ul>
     </section>
   );
@@ -94,7 +140,7 @@ function Erro({ texto }: { texto: string | null }) {
   );
 }
 
-function EscolhaPapel({ papel, aoMudar, disabled }: { papel: Papel; aoMudar: (p: Papel) => void; disabled?: boolean }) {
+export function EscolhaPapel({ papel, aoMudar, disabled }: { papel: Papel; aoMudar: (p: Papel) => void; disabled?: boolean }) {
   return (
     <fieldset disabled={disabled}>
       <legend className="text-sm font-bold">O que pode fazer</legend>
@@ -224,14 +270,18 @@ function tempoDesde(quando: string, agora: string) {
   return passo ? haQuanto.format(-Math.floor(s / passo[1]), passo[0]) : 'agora há pouco';
 }
 
-function situacao(u: UsuarioLista, agora: string) {
+/** "On-line agora", "Visto há 2 horas" ou "Nunca entrou". */
+function situacao(u: UsuarioLista, presenca: Presenca, agora: string) {
   if (!u.ativo) return 'Acesso desligado';
-  if (!u.ultimoAcesso) return u.provisoria ? 'Ainda não entrou' : 'Sem registro de acesso';
-  return `Entrou ${tempoDesde(u.ultimoAcesso, agora)}`;
+  const visto = vistoDe(u);
+  if (presenca === 'online') return NOME_PRESENCA.online;
+  if (!visto) return u.provisoria ? 'Ainda não entrou' : 'Sem registro de acesso';
+  return `Visto ${tempoDesde(visto, agora)}`;
 }
 
 type PropsLinha = {
   u: UsuarioLista;
+  presenca: Presenca;
   souEu: boolean;
   agora: string;
   aberto: boolean;
@@ -242,10 +292,15 @@ type PropsLinha = {
 };
 
 function Linha(p: PropsLinha) {
-  const { u, souEu, agora, aberto, aoAbrir } = p;
+  const { u, presenca, souEu, agora, aberto, aoAbrir } = p;
+  const naHora = presenca === 'online' && u.ativo;
   return (
     <li className="py-3.5">
       <div className="flex items-center gap-3">
+        <span className="relative flex-none">
+          <Avatar avatar={u.avatar} nome={u.nome} tamanho={44} className={u.ativo ? '' : 'opacity-50 grayscale'} />
+          {naHora && <span aria-hidden className="absolute -right-0.5 -bottom-0.5 size-3.5 rounded-full border-2 border-white bg-[#1f9d55]" />}
+        </span>
         <div className={`min-w-0 flex-1 ${u.ativo ? '' : 'text-tinta/75'}`}>
           <h3 className="leading-tight font-extrabold break-words">
             {u.nome}
@@ -254,8 +309,15 @@ function Linha(p: PropsLinha) {
           <p className="mt-1 flex flex-wrap gap-x-4 text-sm">
             <span className="break-all">{u.usuario}</span>
             <span className="font-bold text-azul">{NOME_PAPEL[u.papel]}</span>
-            <span className={u.ativo ? '' : 'font-bold text-vermelho-escuro'}>{situacao(u, agora)}</span>
+            <span className={!u.ativo ? 'font-bold text-vermelho-escuro' : naHora ? 'font-bold text-[#17804a]' : ''}>{situacao(u, presenca, agora)}</span>
+            {u.ultimoAcesso && <span className="text-tinta/75">Último login {tempoDesde(u.ultimoAcesso, agora)}</span>}
           </p>
+          {u.ultimaAcao && (
+            <p className="mt-0.5 truncate text-sm text-tinta/75" title={fraseDa(u.ultimaAcao.acao, u.ultimaAcao.alvo, u.ultimaAcao.detalhe)}>
+              <Icone nome="historico" className="mr-1 inline size-3.5 align-[-2px]" />
+              {fraseDa(u.ultimaAcao.acao, u.ultimaAcao.alvo, u.ultimaAcao.detalhe)}, {tempoDesde(u.ultimaAcao.em, agora)}
+            </p>
+          )}
         </div>
         <button
           type="button"
@@ -354,7 +416,7 @@ function Gerenciar({ u, souEu, aoAbrir, aoMudar, aoTrocarSenha, aoExcluir }: Pro
       ) : (
         <div className="flex flex-wrap gap-2">
           {souEu ? (
-            <Link href="/trocar-senha?volta=/admin" className={acao}>
+            <Link href="/perfil#senha" className={acao}>
               <Icone nome="chave" className="size-4" />
               Trocar minha senha
             </Link>

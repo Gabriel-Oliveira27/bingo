@@ -85,100 +85,344 @@ body {
   }
 
   /* ───────────────────────── Início ─────────────────────────
-   * Em cima, o que se joga com a turma: o bingo em destaque e, ao lado, os jogos ao vivo. Embaixo, os de uma pessoa só. Os
-   * cartões se medem pela própria largura, e não pela da janela.
+   * O título com a linha até a borda; em cima, o carrossel do destaque e o ranking ao lado, baixos o bastante para os
+   * novos jogos aparecerem logo abaixo; depois, os novos (abertos pelo destaque da semana) e os adicionados. O que vai em
+   * cada seção é escolhido em Administrar › Tela inicial. Os cartões se medem pela própria largura, e não pela da janela.
    */
-  .inicio-turma {
-    display: grid;
-    gap: clamp(0.65rem, 1.6vw, 1.25rem);
-    margin-top: clamp(0.8rem, 2.5vh, 1.25rem);
-  }
-  @media (min-width: 60rem) {
-    .inicio-turma {
-      grid-template-columns: minmax(0, 11fr) minmax(0, 10fr);
-    }
-  }
-  .bingo-cartao {
-    container-type: inline-size;
-    display: grid;
-    grid-template: 'globo texto' auto 'acoes acoes' auto / minmax(0, 2fr) minmax(0, 3fr);
+  .inicio-titulo {
+    display: flex;
     align-items: center;
-    align-content: center;
-    gap: 0.5rem clamp(0.75rem, 3vw, 1.5rem);
-    border-radius: 24px;
-    background: var(--color-azul);
-    padding: clamp(0.9rem, 2.4vw, 1.5rem);
-    color: #fff;
+    gap: 0.7rem;
+    font-size: clamp(1.35rem, 2.2vw, 1.75rem);
+    font-weight: 900;
+    line-height: 1.1;
+    color: var(--color-azul);
   }
-  .bingo-cartao-globo {
-    grid-area: globo;
+  .inicio-titulo::after {
+    content: '';
+    flex: 1;
+    min-width: 1.5rem;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--color-azul-claro);
   }
-  .bingo-cartao-texto {
-    grid-area: texto;
+  .inicio-topo {
+    display: grid;
+    gap: 1rem clamp(1rem, 2vw, 1.5rem);
+    margin-top: clamp(0.85rem, 2vh, 1.25rem);
   }
-  .bingo-cartao-acoes {
-    grid-area: acoes;
+  @media (min-width: 64rem) {
+    .inicio-topo[data-com-lado='true'] {
+      grid-template-columns: minmax(0, 1fr) minmax(18rem, 22rem);
+    }
+  }
+  .inicio-secao {
+    margin-top: clamp(1.25rem, 3vh, 2rem);
+  }
+
+  /*
+   * O carrossel do destaque: um cartão por vez, deslizando de lado. Os pontos (o de agora enche até a troca) e a pausa
+   * ficam embaixo no celular e, com espaço, por cima do cartão, no canto.
+   */
+  .carrossel {
+    container-type: inline-size;
+    position: relative;
+    display: flex;
     min-width: 0;
+    flex-direction: column;
   }
-  @media (min-width: 40rem) {
-    .bingo-cartao {
-      grid-template: 'globo texto' 1fr 'globo acoes' auto / minmax(0, 10fr) minmax(0, 11fr);
-      align-content: stretch;
+  .carrossel-trilho {
+    display: grid;
+    flex: 1;
+    grid-auto-columns: 100%;
+    grid-auto-flow: column;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    border-radius: 22px;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+  .carrossel-trilho::-webkit-scrollbar {
+    display: none;
+  }
+  .carrossel-item {
+    display: flex;
+    min-width: 0;
+    scroll-snap-align: start;
+  }
+  .carrossel > .destaque-cartao,
+  .carrossel-item > * {
+    flex: 1;
+  }
+  .carrossel-controles {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.55rem;
+    margin-top: 0.7rem;
+  }
+  .carrossel-ponto {
+    position: relative;
+    width: 0.6rem;
+    height: 0.6rem;
+    border-radius: 999px;
+    background: var(--color-azul-borda);
+    transition:
+      width 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 0.3s;
+  }
+  /* O toque pega uma área maior que o ponto. */
+  .carrossel-ponto::before {
+    content: '';
+    position: absolute;
+    inset: -0.65rem -0.35rem;
+  }
+  .carrossel-ponto[aria-current='true'] {
+    width: 1.75rem;
+    background: var(--color-vermelho);
+  }
+  /* Passando sozinho, o ponto de agora é um trilho que enche até a troca. */
+  .carrossel-ponto:has(.carrossel-vez) {
+    background: var(--color-azul-borda);
+  }
+  .carrossel-vez {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--color-vermelho);
+    transform-origin: left;
+    animation: carrossel-encher linear forwards;
+  }
+  .carrossel-vez[data-parado='true'] {
+    animation-play-state: paused;
+  }
+  @keyframes carrossel-encher {
+    from {
+      transform: scaleX(0);
     }
-    .bingo-cartao-texto {
-      align-self: end;
+    to {
+      transform: scaleX(1);
     }
-    .bingo-cartao-acoes {
-      align-self: start;
-      padding-top: 0.5rem;
+  }
+  .carrossel-pausa {
+    display: grid;
+    width: 1.6rem;
+    height: 1.6rem;
+    margin-left: 0.15rem;
+    place-items: center;
+    border-radius: 999px;
+    background: var(--color-azul-claro);
+    color: var(--color-azul);
+  }
+  @container (min-width: 40rem) {
+    .carrossel-controles {
+      position: absolute;
+      top: clamp(0.85rem, 2cqi, 1.25rem);
+      right: clamp(0.85rem, 2cqi, 1.25rem);
+      margin: 0;
+      border-radius: 999px;
+      background: rgb(0 0 0 / 0.2);
+      padding: 0.3rem 0.35rem 0.3rem 0.75rem;
     }
-    .bingo-cartao {
-      grid-template-rows: 1fr 1.2fr;
+    .carrossel-controles .carrossel-ponto,
+    .carrossel-controles .carrossel-ponto:has(.carrossel-vez) {
+      background: rgb(255 255 255 / 0.38);
+    }
+    .carrossel-controles .carrossel-ponto[aria-current='true']:not(:has(.carrossel-vez)),
+    .carrossel-controles .carrossel-vez {
+      background: #fff;
+    }
+    .carrossel-controles .carrossel-pausa {
+      background: rgb(255 255 255 / 0.16);
+      color: #fff;
+    }
+    .carrossel-controles .carrossel-pausa:hover {
+      background: rgb(255 255 255 / 0.3);
     }
   }
 
+  /* O cartão do destaque: a imagem (o globo, ou a capa do jogo) e, ao lado, os selos, o nome e o botão. */
+  .destaque-cartao {
+    display: grid;
+    grid-template: 'imagem texto' auto 'acoes acoes' auto / minmax(0, 2fr) minmax(0, 3fr);
+    align-items: center;
+    gap: 0.75rem clamp(0.85rem, 3vw, 1.5rem);
+    border-radius: 22px;
+    background: var(--color-azul);
+    padding: clamp(0.9rem, 2.2vw, 1.35rem);
+    color: #fff;
+  }
+  .destaque-globo,
+  .destaque-imagem {
+    grid-area: imagem;
+  }
+  .destaque-imagem {
+    border-radius: 14px;
+  }
+  .destaque-texto {
+    grid-area: texto;
+    min-width: 0;
+  }
+  .destaque-acoes {
+    grid-area: acoes;
+    min-width: 0;
+  }
+  .destaque-acoes > .botao {
+    width: 100%;
+  }
+  .destaque-selo {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    border-radius: 999px;
+    background: var(--color-ouro);
+    padding: 0.18rem 0.65rem;
+    font-size: 0.78rem;
+    font-weight: 800;
+    color: var(--color-tinta);
+  }
+  .destaque-recado {
+    background: var(--color-vermelho);
+    color: #fff;
+  }
+  .destaque-nome {
+    margin-top: 0.5rem;
+    font-size: clamp(1.45rem, 4.6cqi, 2.35rem);
+    font-weight: 900;
+    line-height: 1.04;
+    letter-spacing: -0.01em;
+  }
+  .destaque-resumo {
+    display: -webkit-box;
+    max-width: 34rem;
+    margin-top: 0.35rem;
+    overflow: hidden;
+    font-size: 0.95rem;
+    line-height: 1.35;
+    color: rgb(255 255 255 / 0.88);
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  @container (min-width: 40rem) {
+    .destaque-cartao {
+      grid-template: 'imagem texto' 1fr 'imagem acoes' auto / auto minmax(0, 1fr);
+      align-items: stretch;
+      min-height: clamp(14rem, 34vh, 16.5rem);
+      column-gap: clamp(1.25rem, 3cqi, 2rem);
+    }
+    .destaque-globo {
+      width: clamp(9.5rem, 21cqi, 13.5rem);
+      align-self: center;
+    }
+    .destaque-imagem {
+      width: clamp(15rem, 34cqi, 22rem);
+      align-self: center;
+    }
+    /* Embaixo, para não bater nos pontos do canto. */
+    .destaque-texto {
+      align-self: end;
+      padding-top: 2.6rem;
+    }
+    .destaque-acoes {
+      align-self: start;
+      padding-top: 0.25rem;
+    }
+    .destaque-acoes > .botao {
+      width: auto;
+      padding-inline: 1.5rem;
+    }
+  }
+
+  /* O cartão branco ao lado do destaque: o ranking. */
+  .ranking-cartao {
+    min-width: 0;
+    border: 2px solid var(--color-azul-claro);
+    border-radius: 22px;
+    background: #fff;
+    padding: clamp(0.9rem, 2vw, 1.1rem);
+  }
+
+  /* Os jogos: quantos couberem por linha, sem esticar. No celular, dois lado a lado. */
   .cartoes {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(8rem, 100%), 1fr));
-    gap: clamp(0.65rem, 1.6vw, 1.25rem);
+    gap: clamp(0.65rem, 1.4vw, 1rem);
   }
   @media (min-width: 40rem) {
     .cartoes {
-      grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
     }
   }
-  .cartoes-turma {
-    grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
-  }
-  /* Um jogo só, ou dois: a capa não estica até virar um pôster. */
   .cartoes > li {
     container-type: inline-size;
-    max-width: 30rem;
   }
   .cartao {
     display: flex;
     flex-direction: column;
     height: 100%;
     overflow: hidden;
-    border-radius: clamp(16px, 7cqi, 24px);
+    border-radius: clamp(14px, 7cqi, 20px);
     background: var(--color-azul);
     color: #fff;
+    transition:
+      background-color 0.2s,
+      translate 0.2s ease-out;
   }
   .cartao:hover {
     background: #2a2172;
+    translate: 0 -2px;
   }
   .cartao-texto {
-    padding: clamp(0.65rem, 5cqi, 1rem) clamp(0.75rem, 6cqi, 1.25rem) clamp(0.75rem, 6cqi, 1.25rem);
+    padding: clamp(0.6rem, 5cqi, 0.85rem) clamp(0.7rem, 6cqi, 1rem) clamp(0.7rem, 6cqi, 1rem);
   }
   .cartao-texto > svg {
-    max-height: 13cqi;
+    max-height: 12cqi;
   }
   .cartao-resumo {
-    display: block;
-    margin-top: 0.4rem;
-    font-size: clamp(0.875rem, 5.4cqi, 1rem);
+    display: -webkit-box;
+    margin-top: 0.35rem;
+    overflow: hidden;
+    font-size: clamp(0.82rem, 5cqi, 0.9rem);
     line-height: 1.35;
-    color: rgb(255 255 255 / 0.9);
+    color: rgb(255 255 255 / 0.88);
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  .cartao-selo {
+    position: absolute;
+    top: 0.5rem;
+    left: 0.5rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    border-radius: 999px;
+    background: var(--color-vermelho);
+    padding: 0.18rem 0.6rem;
+    font-size: 0.75rem;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    color: #fff;
+    box-shadow: 0 2px 6px rgb(0 0 0 / 0.25);
+  }
+  .cartao-selo[data-tipo='semana'] {
+    background: var(--color-ouro);
+    color: var(--color-tinta);
+  }
+  .cartao-selo {
+    max-width: calc(100% - 1rem);
+    white-space: nowrap;
+  }
+  .cartao-selo-curto {
+    display: none;
+  }
+  /* Capa estreita (dois por linha no celular): o selo da semana encurta para caber numa linha. */
+  @container (max-width: 12.5rem) {
+    .cartao-selo-longo {
+      display: none;
+    }
+    .cartao-selo-curto {
+      display: inline;
+    }
   }
   /* Dois por linha no celular: a capa e o título já dizem o que é. */
   @container (max-width: 10.9rem) {
@@ -211,6 +455,18 @@ body {
     padding: 0.2rem 0.5rem;
     font-weight: 700;
     white-space: nowrap;
+  }
+  /* A barra das telas da central: mais alta, com a marca em bloco e as telas em pílulas; a de agora fica amarela. */
+  .barra-alta {
+    min-height: 4.5rem;
+    padding-block: 0.6rem;
+    font-size: 0.97rem;
+  }
+  .barra-aba {
+    gap: 0.5rem;
+    min-height: 2.6rem;
+    border-radius: 999px;
+    padding: 0.35rem 1rem;
   }
   /* O nome do evento é o primeiro a encolher. */
   .barra:has(.barra-telas) > p {
@@ -861,4 +1117,283 @@ body {
   .bola[data-pequena='true'] .bola-numero {
     font-size: 0.36em;
   }
+}
+
+/*
+ * ───────────────────────── Entrada (login, convite e primeiro acesso) ─────────────────────────
+ * O azul da marca chapado até as bordas, o cartão branco com a sombra chapada do azul escuro e, como imagem, as capas dos
+ * próprios jogos numa parede inclinada que sai da tela (ver src/components/moldura-entrada.tsx). A letra é a do site.
+ */
+@layer components {
+  .entrada {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+    overflow: hidden;
+    background: var(--color-azul);
+    color: #fff;
+    --entrada-margem: clamp(1rem, 4vw, 2.5rem);
+    /* Menor que 1 em tela baixa de computador (ver o fim desta parte). */
+    --entrada-zoom: 1;
+  }
+  /* A faixa da marca cobre a parede de capas: as capas passam por baixo dela. */
+  .entrada-topo {
+    position: relative;
+    z-index: 3;
+    background: var(--color-azul);
+    box-shadow: 0 0 0 100vmax var(--color-azul);
+    clip-path: inset(0 -100vmax);
+  }
+  /* A marca alinha com o conteúdo, que tem no máximo 80rem (menos, com o zoom). */
+  .entrada-topo > :not(.fita) {
+    margin: 1.1rem max(var(--entrada-margem), calc((100vw - 80rem * var(--entrada-zoom)) / 2 + var(--entrada-margem)));
+  }
+  .entrada-meio {
+    position: relative;
+    display: grid;
+    flex: 1;
+    align-content: start;
+    gap: 2.75rem;
+    width: 100%;
+    max-width: calc(80rem * var(--entrada-zoom));
+    margin-inline: auto;
+    padding: 0.75rem var(--entrada-margem) 0;
+  }
+  .entrada-acesso {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    max-width: 27rem;
+    margin-inline: auto;
+  }
+  .entrada-cartao {
+    border-radius: 24px;
+    background: #fff;
+    padding: clamp(1.5rem, 5vw, 2.25rem);
+    color: var(--color-tinta);
+    box-shadow: 0 10px 0 var(--color-tinta);
+  }
+  .entrada-convidado {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    margin-top: 1.75rem;
+    border: 2px solid rgb(255 255 255 / 0.35);
+    border-radius: 20px;
+    padding: 0.85rem 1rem;
+    transition:
+      background-color 0.15s,
+      border-color 0.15s;
+  }
+  .entrada-convidado:hover {
+    border-color: #fff;
+    background: rgb(255 255 255 / 0.08);
+  }
+
+  /* A parede de capas. No celular, uma faixa embaixo do cartão, cortada dos lados. */
+  .entrada-mural {
+    position: relative;
+    height: 20rem;
+    margin-inline: calc(-1 * var(--entrada-margem));
+    overflow: hidden;
+  }
+  /* O alto da parede fica sempre acima do que se vê: as colunas andam e a borda de cima não pode aparecer. */
+  .entrada-parede {
+    position: absolute;
+    top: -8rem;
+    left: 50%;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.1rem;
+    width: 44rem;
+    translate: -50% 0;
+    rotate: -9deg;
+  }
+  .entrada-coluna {
+    min-width: 0;
+  }
+  .entrada-trilho {
+    display: flex;
+    flex-direction: column;
+    will-change: transform;
+  }
+  .entrada-coluna:nth-child(2) {
+    margin-top: -5rem;
+  }
+  .entrada-coluna:nth-child(3) {
+    margin-top: 2.5rem;
+  }
+  /* Margem, e não gap: assim um terço do trilho é exatamente uma volta. */
+  .entrada-capa {
+    margin-bottom: 1.1rem;
+    overflow: hidden;
+    border-radius: 18px;
+    background: var(--color-tinta);
+    box-shadow: 9px 11px 0 #261e72;
+  }
+  /* O controle na frente da parede, boiando (animacoes.css). */
+  .entrada-controle {
+    position: absolute;
+    z-index: 1;
+    top: 50%;
+    left: 50%;
+    width: 13rem;
+    height: auto;
+    translate: -50% -50%;
+    filter: drop-shadow(12px 16px 0 rgb(31 25 96 / 0.55));
+    pointer-events: none;
+  }
+  .entrada-capa-nome {
+    padding: 0.5rem 0.85rem 0.65rem;
+    font-size: 1.05rem;
+    font-weight: 800;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+  /* Da largura de um notebook em diante, a parede ocupa a metade esquerda, de cima a baixo, e o cartão fica à direita. */
+  @media (min-width: 64rem) {
+    .entrada-meio {
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+      align-items: center;
+      padding-block: 1.5rem 3rem;
+    }
+    .entrada-mural {
+      order: -1;
+      align-self: stretch;
+      height: auto;
+      min-height: 32rem;
+      margin: 0;
+      overflow: visible;
+    }
+    /* Um terço para cima: o que se vê fica no meio dos dois primeiros terços do trilho, por onde as colunas passam. */
+    .entrada-parede {
+      top: 50%;
+      right: 1rem;
+      left: auto;
+      width: 50rem;
+      translate: 0 -33.333%;
+    }
+    .entrada-controle {
+      width: clamp(18rem, 28vw, 27rem);
+    }
+  }
+  /*
+   * Tela baixa de computador (notebook): a marca, o cartão e a parede encolhem juntos, para a entrada caber sem rolar e com ar
+   * em volta. `zoom` reduz tudo de uma vez (letras, campos, capas e o controle), como o zoom do navegador. Vai nos filhos, e
+   * não em .entrada-meio, para as margens continuarem do tamanho da janela; a largura do conteúdo encolhe na mesma conta, e
+   * sobra azul dos lados.
+   */
+  @media (min-width: 64rem) {
+    .entrada-marca > *,
+    .entrada-acesso,
+    .entrada-mural {
+      zoom: var(--entrada-zoom);
+    }
+  }
+  @media (min-width: 64rem) and (max-height: 54rem) {
+    .entrada {
+      --entrada-zoom: 0.86;
+    }
+  }
+  @media (min-width: 64rem) and (max-height: 46rem) {
+    .entrada {
+      --entrada-zoom: 0.74;
+    }
+  }
+
+  .entrada-rotulo {
+    display: block;
+    margin-bottom: 0.4rem;
+    font-size: 0.875rem;
+    font-weight: 700;
+  }
+  .campo-entrada {
+    width: 100%;
+    min-height: 3.25rem;
+    border: 1px solid #a9a2c6;
+    border-radius: 12px;
+    background: #f8f7fd;
+    padding: 0 1rem 0 3rem;
+    font-size: 0.95rem;
+    font-weight: 500;
+    color: var(--color-tinta);
+  }
+  .campo-entrada::placeholder {
+    color: #6b6690;
+  }
+  .campo-entrada:hover {
+    border-color: #6f629e;
+  }
+  .campo-entrada:focus {
+    border-color: var(--color-azul);
+    background: #fffbee;
+    outline: 2px solid var(--color-azul);
+    outline-offset: 0;
+  }
+  .campo-entrada-icone {
+    position: absolute;
+    top: 50%;
+    left: 1rem;
+    translate: 0 -50%;
+    width: 1.2rem;
+    height: 1.2rem;
+    color: #5e5578;
+    pointer-events: none;
+  }
+  .botao-entrar {
+    position: relative;
+    display: flex;
+    width: 100%;
+    min-height: 3.4rem;
+    align-items: center;
+    justify-content: center;
+    gap: 0.6rem;
+    border-radius: 12px;
+    background: var(--color-vermelho);
+    padding-inline: 3rem;
+    font-size: 1rem;
+    font-weight: 700;
+    color: #fff;
+    box-shadow: 0 4px 0 #9e0717;
+    transition: background-color 0.15s;
+  }
+  .botao-entrar:hover:not([aria-disabled='true']) {
+    background: #b40d20;
+  }
+  .botao-entrar:active:not([aria-disabled='true']) {
+    translate: 0 2px;
+    box-shadow: 0 2px 0 #9e0717;
+  }
+}
+
+/*
+ * Tela cheia num jogo: a barra do topo some e o jogo ocupa a janela (a página do jogo já tem a altura dela). O botão
+ * pequeno do canto volta; ele fica meio apagado para não brigar com o jogo.
+ */
+html[data-tela-cheia] .cabecalho-jogo {
+  display: none;
+}
+.sair-tela-cheia {
+  position: fixed;
+  top: max(0.55rem, env(safe-area-inset-top));
+  right: max(0.55rem, env(safe-area-inset-right));
+  z-index: 70;
+  display: grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  place-items: center;
+  border-radius: 999px;
+  background: rgb(31 25 96 / 0.6);
+  color: #fff;
+  opacity: 0.6;
+  transition:
+    opacity 0.2s,
+    background-color 0.2s;
+}
+.sair-tela-cheia:hover,
+.sair-tela-cheia:focus-visible {
+  opacity: 1;
+  background: var(--color-tinta);
 }

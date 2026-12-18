@@ -10,18 +10,20 @@
  *     os menus pelo teclado e trocar de janela pausa;
  *   - consertos: segurar Enter na abertura pulava a história; os menus saíam do lugar e o helicóptero podia cair na água
  *     quando a janela mudava de tamanho;
- *   - fases: depois da abertura escolhe-se uma. "Mar sem fim" é o jogo original, sem nenhuma mudança (FASE e MAPA ficam
- *     nulos). As outras têm meta, estrelas e um mapa da pasta fases/, que se encaixa aqui (ver fases/tipos.ts).
+ *   - modos: a espera da abertura aparece como uma barra de carregamento; depois dela escolhe-se o modo. O arcade é o "mar
+ *     sem fim", o jogo original sem nenhuma mudança (FASE e MAPA ficam nulos). O modo história joga as fases em ordem, a
+ *     partir da primeira ainda não vencida, e "escolher fase" abre a lista delas. Cada fase tem meta, estrelas e um mapa
+ *     da pasta fases/, que se encaixa aqui (ver fases/tipos.ts).
  */
 import { FASES } from './fases';
 
 /**
  * Liga o jogo dentro de `palco` (um canvas e cinco botões, ver tela-jogo-pixel.tsx). Devolve como desligar.
  * @param {HTMLElement} palco
- * @param {{ volume: () => number, assinarVolume: (f: () => void) => () => void }} som volume do site, de 0 a 1
+ * @param {{ volume: () => number, assinarVolume: (f: () => void) => () => void, aoTerminar?: (fim: { fase: string, nome: string, venceu: boolean, segundos: number, resgatados: number }) => void }} som volume do site, de 0 a 1; aoTerminar: o fim de cada partida, para o placar
  * @returns {() => void}
  */
-export function iniciarJogoPixel(palco,{volume,assinarVolume}){
+export function iniciarJogoPixel(palco,{volume,assinarVolume,aoTerminar}){
 /* ================= básicos ================= */
 const W0=270; // central: a largura original; deitada, a cena abre para os lados e W cresce (ver resize)
 let W=W0, H=600, SCALE=4, Q=2;
@@ -337,7 +339,7 @@ function floorY(x){
 
 /* ================= estado ================= */
 let state='title';
-let TIT=0; // segundos com a tela inicial aberta ("toque para começar" só aparece após TIT_WAIT)
+let TIT=0; // segundos com a tela inicial aberta ("toque para começar" só aparece após TIT_WAIT; central: até lá, uma barra de carregamento)
 const TIT_WAIT=3;
 /* história: aparece depois do toque na tela inicial; texto digitado, botão PULAR, depois o jogo começa */
 let STT=0, SL=null;
@@ -348,9 +350,11 @@ const BRIEF='Atenção piloto! Algumas embarcações afundaram decorrente de uma
 let G=null;
 /* central: a fase escolhida e o mapa dela, montado a cada partida. Nulos: o jogo original */
 let FASE=null, MAPA=null;
+let MODO=null; // central: 'historia', 'arcade' ou 'fase' (escolhida na lista). Diz aonde leva o fim da partida
 let PROG={}; try{ PROG=JSON.parse(localStorage.getItem('jpv_fases'))||{}; }catch(e){} // por fase: {e: estrelas, t: melhor tempo}
 const INP={left:0,right:0,up:0,down:0}, ZERO={left:0,right:0,up:0,down:0};
 let menu=[];
+const MENUS=['pause','over','win','fases','modos']; // central: os estados parados num menu (setas, Enter, mouse)
 let BEST=0; try{ BEST=+localStorage.getItem('jpv_best')||0; }catch(e){}
 let MUTED=false; try{ MUTED=localStorage.getItem('jpv_mute')==='1'; }catch(e){}
 
@@ -845,18 +849,23 @@ function drawStory(){
 }
 function endGame(){
   state='over'; setUI(); Snd.tor(0);
+  aoTerminar?.({fase:FASE?FASE.chave:'sem-fim',nome:FASE?FASE.nome:'MAR SEM FIM',venceu:false,segundos:G.t,resgatados:G.saved}); // central: o placar
   montarMenu();
 }
 function startGame(){ newGame(); state='play'; setUI(); Snd.init(); }
-/* central: as fases */
-function irParaFases(){ FASE=null; newGame(); state='fases'; setUI(); Snd.tor(0); montarMenu(); SEL=Math.max(0,FASES.findIndex(f=>!PROG[f.chave])); }
-function escolher(f){ FASE=f; startStory(); }
+/* central: os modos e as fases. Saindo de uma partida, o fundo volta a ser o mar da abertura */
+function sairDaPartida(){ Snd.tor(0); if(state==='play'||state==='pause'||state==='over'||state==='win'){ FASE=null; newGame(); } }
+function irParaModos(){ sairDaPartida(); state='modos'; setUI(); montarMenu(); SEL=0; }
+function irParaFases(){ sairDaPartida(); state='fases'; setUI(); montarMenu(); SEL=Math.max(0,FASES.findIndex(f=>!PROG[f.chave])); }
+const proximaDaHistoria=()=>FASES.find(f=>!PROG[f.chave]); // a primeira ainda não vencida
+function escolher(f,m=MODO){ FASE=f; MODO=m; startStory(); }
 function tocarVitoria(){ [523,659,784,1047].forEach((f,i)=>setTimeout(()=>{ if(state==='play') Snd.blip(f,f,0.16,'square',0.09); },i*120)); }
 function vencer(){
   const t=G.t, casco=Math.round(G.heli.hp), antes=PROG[FASE.chave]||{e:0,t:Infinity};
   G.notas=[true,casco>=50,t<=FASE.tempo]; G.tempo=t; G.recorde=t<(antes.t||Infinity);
   PROG[FASE.chave]={e:Math.max(antes.e,G.notas.filter(Boolean).length),t:Math.round(Math.min(antes.t||Infinity,t)*10)/10};
   try{ localStorage.setItem('jpv_fases',JSON.stringify(PROG)); }catch(e){}
+  aoTerminar?.({fase:FASE.chave,nome:FASE.nome,venceu:true,segundos:t,resgatados:G.saved}); // central: o placar
   state='win'; setUI(); Snd.tor(0); montarMenu();
 }
 function relogio(s){ s=Math.floor(s); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); }
@@ -1094,7 +1103,18 @@ function drawMenuBox(it,i){
   const on=i===SEL;
   ctx.fillStyle=on?CREAM:'rgba(8,8,7,.85)'; ctx.fillRect(it.x,it.y,it.w,it.h);
   ctx.strokeStyle=CREAM; ctx.lineWidth=1; ctx.strokeRect(it.x+.5,it.y+.5,it.w-1,it.h-1);
-  drawText(typeof it.label==='function'?it.label():it.label,it.x+it.w/2,it.y+it.h/2-4,on?DARK:CREAM,1,'center');
+  const lb=typeof it.label==='function'?it.label():it.label;
+  if(it.sub){ drawText(lb,it.x+it.w/2,it.y+it.h/2-18,on?DARK:CREAM,2,'center'); drawText(it.sub(),it.x+it.w/2,it.y+it.h/2+6,on?DARK:DIM,1,'center'); } // central: as opções grandes dos modos, com uma linha embaixo
+  else drawText(lb,it.x+it.w/2,it.y+it.h/2-4,on?DARK:CREAM,1,'center');
+}
+/* central: a espera da tela inicial, à vista: blocos que enchem, no lugar onde vai surgir o "toque para começar" */
+function drawCarga(p,al){
+  const n=20, bw=n*6+3, x=Math.round(W/2-bw/2), y=H-30, k=p*n;
+  ctx.globalAlpha=al;
+  drawText('CARREGANDO',x,y-12,DIM); drawText(Math.floor(p*100)+'%',x+bw,y-12,CREAM,1,'right');
+  ctx.fillStyle=CREAM; ctx.fillRect(x+1,y,bw-2,1); ctx.fillRect(x+1,y+8,bw-2,1); ctx.fillRect(x,y+1,1,7); ctx.fillRect(x+bw-1,y+1,1,7);
+  for(let i=0;i<n;i++){ ctx.fillStyle=i<(k|0)?CREAM:i<k?DIM:'rgba(237,230,207,.12)'; ctx.fillRect(x+2+i*6,y+2,5,5); }
+  ctx.globalAlpha=1;
 }
 function drawOverlay(){
   if(state==='title'){
@@ -1107,6 +1127,7 @@ function drawOverlay(){
     l.forEach((s,i)=>drawText(s,W/2,py+c.height+12+i*13,DIM,1,'center'));
     // "toque para começar" só depois de TIT_WAIT segundos de tela inicial (surge suave, sem piscar)
     const a=clamp((TIT-TIT_WAIT)/0.5,0,1);
+    if(a<0.5) drawCarga(clamp(TIT/TIT_WAIT,0,1),1-a*2); // central: até lá, a barra; some enquanto ele surge
     if(a>0){ ctx.globalAlpha=a; drawText(TOQUE?'TOQUE PARA COMEÇAR':'CLIQUE OU APERTE ENTER',W/2,H-36,CREAM,2,'center'); ctx.globalAlpha=1; }
   } else if(state==='pause'){
     ctx.fillStyle='rgba(0,0,0,.65)'; ctx.fillRect(0,0,W,H);
@@ -1121,6 +1142,7 @@ function drawOverlay(){
     menu.forEach(drawMenuBox);
   } else if(state==='fases') drawFases();
   else if(state==='win') drawVitoria();
+  else if(state==='modos'){ ctx.fillStyle='rgba(0,0,0,.5)'; ctx.fillRect(0,0,W,H); menu.forEach(drawMenuBox); } // central
 }
 /* central: a lista de fases e o fim de cada uma */
 const ESTRELA=['...#...','...#...','#######','.#####.','..###..','.##.##.','.#...#.'];
@@ -1129,25 +1151,22 @@ const MINIS=new Map();
 function mini(f){
   let c=MINIS.get(f); if(c) return c;
   c=mk(46,30); const g=c.getContext('2d'); g.fillStyle='#0b0b0a'; g.fillRect(0,0,46,30);
-  if(f) f.mini(g,KIT); else { // "mar sem fim": só a onda, e mais onda atrás
-    for(const [y,a,cor] of [[12,3,.3],[17,4,.55],[23,3,.9]]){ g.fillStyle='#161615'; for(let x=0;x<46;x++){ const t=Math.round(y-a*Math.sin(x*0.22+y)); g.fillStyle='#141413'; g.fillRect(x,t,1,30-t); g.fillStyle='rgba(237,230,207,'+cor+')'; if(x%3) g.fillRect(x,t,1,1); } }
-  }
+  f.mini(g,KIT);
   MINIS.set(f,c); return c;
 }
 function drawCartaoFase(it,i){
-  const on=i===SEL, f=it.fase, feito=f&&PROG[f.chave];
+  const on=i===SEL, f=it.fase, feito=PROG[f.chave];
   ctx.fillStyle=on?'rgba(58,56,49,.96)':'rgba(8,8,7,.88)'; ctx.fillRect(it.x,it.y,it.w,it.h);
   ctx.strokeStyle=on?CREAM:'rgba(237,230,207,.34)'; ctx.lineWidth=1; ctx.strokeRect(it.x+.5,it.y+.5,it.w-1,it.h-1);
   ctx.drawImage(mini(f),it.x+4,it.y+4);
   ctx.strokeStyle='rgba(237,230,207,.25)'; ctx.strokeRect(it.x+3.5,it.y+3.5,47,31);
-  const x=it.x+59; drawText(f?(FASES.indexOf(f)+1)+'. '+f.nome:'MAR SEM FIM',x,it.y+6,CREAM);
-  if(f){ for(let k=0;k<3;k++) estrela(x+k*10,it.y+22,!!feito&&k<feito.e); drawText(feito?'TEMPO '+relogio(feito.t):'RESGATE '+f.meta,x+36,it.y+20,DIM); }
-  else drawText('RECORDE '+BEST,x,it.y+20,DIM);
+  const x=it.x+59; drawText((FASES.indexOf(f)+1)+'. '+f.nome,x,it.y+6,CREAM);
+  for(let k=0;k<3;k++) estrela(x+k*10,it.y+22,!!feito&&k<feito.e); drawText(feito?'TEMPO '+relogio(feito.t):'RESGATE '+f.meta,x+36,it.y+20,DIM);
 }
 function drawFases(){
   ctx.fillStyle='rgba(0,0,0,.62)'; ctx.fillRect(0,0,W,H);
   drawText('ESCOLHA A FASE',W/2,menu[0].y-32,CREAM,2,'center');
-  menu.forEach(drawCartaoFase);
+  menu.forEach((it,i)=>it.fase?drawCartaoFase(it,i):drawMenuBox(it,i)); // o "mar sem fim" é o arcade, nos modos; no lugar dele, VOLTAR
 }
 function drawVitoria(){
   ctx.fillStyle='rgba(0,0,0,.66)'; ctx.fillRect(0,0,W,H);
@@ -1182,7 +1201,7 @@ function render(){
   if(MAPA&&MAPA.frente) MAPA.frente();
   if(!MAPA||!MAPA.semChuva) drawRain();
   drawBubbles();
-  if(state!=='title'&&state!=='fases'&&state!=='win') drawHUD();
+  if(state!=='title'&&state!=='fases'&&state!=='win'&&state!=='modos') drawHUD();
   drawOverlay();
 }
 
@@ -1213,25 +1232,35 @@ function pauseGame(){
 /* central: os menus ficam numa função só, para voltarem ao centro quando a janela muda de tamanho */
 function montarMenu(){
   SEL=-1;
-  const voltar=y=>({label:'FASES',x:W/2-70,y,w:140,h:26,act:irParaFases});
+  const daLista=MODO==='fase', voltar=y=>({label:daLista?'FASES':'MENU',x:W/2-70,y,w:140,h:26,act:daLista?irParaFases:irParaModos}); // volta para onde a partida foi escolhida
   if(state==='over') menu=[{label:'TENTAR DE NOVO',x:W/2-70,y:H*0.62,w:140,h:26,act:()=>{ startGame(); }},voltar(H*0.62+36)];
   else if(state==='win'){
     const prox=FASES[FASES.indexOf(FASE)+1], y=H*0.62;
-    menu=[...(prox?[{label:'PRÓXIMA FASE',x:W/2-70,y,w:140,h:26,act:()=>escolher(prox)}]:[]),
+    if(!prox&&MODO==='historia') menu=[voltar(y),{label:'JOGAR DE NOVO',x:W/2-70,y:y+36,w:140,h:26,act:startGame}]; // o fim da história: Enter volta aos modos
+    else menu=[...(prox?[{label:'PRÓXIMA FASE',x:W/2-70,y,w:140,h:26,act:()=>escolher(prox)}]:[]),
       {label:'JOGAR DE NOVO',x:W/2-70,y:y+(prox?36:0),w:140,h:26,act:startGame},voltar(y+(prox?72:36))];
   }
-  else if(state==='fases'){ // uma coluna em pé, duas deitada; o "mar sem fim" fecha a lista, de ponta a ponta
-    const col=W>=540?2:1, w=col===2?250:246, h=38, vao=6, lin=Math.ceil(FASES.length/col)+1;
-    const alto=lin*(h+vao)-vao, x0=Math.round((W-(col*w+(col-1)*vao))/2), y0=Math.round(Math.max(46,(H-alto)/2+14));
-    menu=[...FASES,null].map((f,i)=>({fase:f,x:f?x0+(i%col)*(w+vao):x0,y:y0+(f?Math.floor(i/col):lin-1)*(h+vao),w:f?w:col*w+(col-1)*vao,h,act:()=>escolher(f)}));
+  else if(state==='modos'){ // história e arcade, grandes; a lista de fases, menor, embaixo
+    const w=200, h=50, x=Math.round(W/2-w/2), y=Math.round(H/2-76);
+    menu=[
+      {label:'MODO HISTÓRIA',sub:()=>{ const f=proximaDaHistoria(); return f?'FASE '+(FASES.indexOf(f)+1)+' DE '+FASES.length:'TUDO CONCLUÍDO'; },x,y,w,h,act:()=>escolher(proximaDaHistoria()||FASES[0],'historia')},
+      {label:'MODO ARCADE',sub:()=>'MAR SEM FIM - RECORDE '+BEST,x,y:y+h+10,w,h,act:()=>escolher(null,'arcade')},
+      {label:'ESCOLHER FASE',x:W/2-70,y:y+2*h+26,w:140,h:26,act:irParaFases}
+    ];
+  }
+  else if(state==='fases'){ // uma coluna em pé, duas deitada; o VOLTAR fecha a lista
+    const col=W>=540?2:1, w=col===2?250:246, h=38, vao=6, lin=Math.ceil(FASES.length/col);
+    const alto=lin*(h+vao)+30, x0=Math.round((W-(col*w+(col-1)*vao))/2), y0=Math.round(Math.max(46,(H-alto)/2+14));
+    menu=FASES.map((f,i)=>({fase:f,x:x0+(i%col)*(w+vao),y:y0+Math.floor(i/col)*(h+vao),w,h,act:()=>escolher(f,'fase')}));
+    menu.push({label:'VOLTAR',x:W/2-70,y:y0+lin*(h+vao)+4,w:140,h:26,act:irParaModos});
     menu.colunas=col;
   }
-  else if(state==='pause') menu=[
+  else if(state==='pause'){ const v=voltar(H*0.40+108); menu=[
     {label:'CONTINUAR',x:W/2-70,y:H*0.40,w:140,h:26,act:()=>{ state='play'; setUI(); Snd.resume(); }},
     {label:()=>MUTED?'SOM: DESLIGADO':'SOM: LIGADO',x:W/2-70,y:H*0.40+36,w:140,h:26,act:()=>{ Snd.setMute(!MUTED); }},
     {label:'REINICIAR',x:W/2-70,y:H*0.40+72,w:140,h:26,act:()=>{ startGame(); Snd.resume(); }},
-    {...voltar(H*0.40+108),act:()=>{ Snd.resume(); irParaFases(); }}
-  ];
+    {...v,act:()=>{ Snd.resume(); v.act(); }}
+  ]; }
 }
 ouvir(el.bp,'pointerdown',e=>{ e.preventDefault(); pauseGame(); });
 ouvir(el.bp,'click',e=>{ if(e.detail===0) pauseGame(); }); // central: o botão também responde ao teclado
@@ -1243,13 +1272,14 @@ ouvir(palco,'pointerdown',e=>{
 ouvir(cv,'pointerdown',e=>{
   e.preventDefault();
   const r=cv.getBoundingClientRect(), x=(e.clientX-r.left)/r.width*W, y=(e.clientY-r.top)/r.height*H;
-  if(state==='title'){ if(TIT>=TIT_WAIT){ Snd.init(); irParaFases(); if(TOQUE) SEL=-1; } return; }
+  if(state==='title'){ if(TIT>=TIT_WAIT){ Snd.init(); irParaModos(); if(TOQUE) SEL=-1; } return; }
   if(state==='story'){ if(x>=SKIP.x-8&&x<=SKIP.x+SKIP.w+8&&y>=SKIP.y-8&&y<=SKIP.y+SKIP.h+8) startGame(); return; }
+  if(!MENUS.includes(state)) return; // central: o último menu continuava valendo durante a partida (um toque no meio da tela recomeçava)
   for(const it of menu){ if(x>=it.x&&x<=it.x+it.w&&y>=it.y&&y<=it.y+it.h){ it.act(); return; } }
 });
 /* central: com mouse, a opção embaixo dele acende */
 ouvir(cv,'pointermove',e=>{
-  if(e.pointerType!=='mouse'||!['pause','over','win','fases'].includes(state)) return;
+  if(e.pointerType!=='mouse'||!MENUS.includes(state)) return;
   const r=cv.getBoundingClientRect(), x=(e.clientX-r.left)/r.width*W, y=(e.clientY-r.top)/r.height*H;
   const i=menu.findIndex(it=>x>=it.x&&x<=it.x+it.w&&y>=it.y&&y<=it.y+it.h);
   if(i>=0) SEL=i; cv.style.cursor=i>=0?'pointer':'';
@@ -1259,7 +1289,7 @@ const KEYS={ArrowLeft:'left',a:'left',A:'left',ArrowRight:'right',d:'right',D:'r
 const deFora=e=>e.ctrlKey||e.metaKey||e.altKey||(e.target.closest&&e.target.closest('a,button,input')&&!palco.contains(e.target));
 ouvir(window,'keydown',e=>{
   if(deFora(e)) return;
-  const dir=KEYS[e.key], parado=state==='pause'||state==='over'||state==='win'||state==='fases';
+  const dir=KEYS[e.key], parado=MENUS.includes(state);
   if(dir&&parado){ // central: setas escolhem nos menus
     e.preventDefault(); const n=menu.length;
     if(state==='fases'&&menu.colunas===2){
@@ -1275,8 +1305,8 @@ ouvir(window,'keydown',e=>{
   }
   if(dir){ INP[dir]=1; e.preventDefault(); }
   else if(e.repeat) return; // central: segurar Enter na abertura pulava a história junto
-  else if(e.key==='p'||e.key==='P'||e.key==='Escape'){ if(state==='play') pauseGame(); else if(state==='pause') menu[0].act(); }
-  else if((e.key==='Enter'||e.key===' ')&&!(e.target.closest&&e.target.closest('button'))){ e.preventDefault(); if(state==='title'){ if(TIT>=TIT_WAIT){ Snd.init(); irParaFases(); } } else if(state==='story') startGame(); else if(parado) menu[Math.max(SEL,0)].act(); }
+  else if(e.key==='p'||e.key==='P'||e.key==='Escape'){ if(state==='play') pauseGame(); else if(state==='pause') menu[0].act(); else if(state==='fases'&&e.key==='Escape') irParaModos(); } // central: na lista de fases, Esc volta aos modos
+  else if((e.key==='Enter'||e.key===' ')&&!(e.target.closest&&e.target.closest('button'))){ e.preventDefault(); if(state==='title'){ if(TIT>=TIT_WAIT){ Snd.init(); irParaModos(); } } else if(state==='story') startGame(); else if(parado) menu[Math.max(SEL,0)].act(); }
 });
 ouvir(window,'keyup',e=>{ if(KEYS[e.key]) INP[KEYS[e.key]]=0; });
 ouvir(window,'blur',()=>{ for(const k in INP) INP[k]=0; if(!TOQUE) pauseGame(); }); // central: no computador, trocar de janela pausa
@@ -1309,7 +1339,7 @@ function resize(){
     G.camX+=(w0-W)/2; G.deckY=convesY(G.t);
     for(const s of G.swim) s.y+=dy;
   }
-  if(state==='pause'||state==='over'||state==='win'||state==='fases'){ const sel=SEL; montarMenu(); SEL=sel; }
+  if(MENUS.includes(state)){ const sel=SEL; montarMenu(); SEL=sel; }
 }
 const vigia=new ResizeObserver(resize); vigia.observe(palco);
 

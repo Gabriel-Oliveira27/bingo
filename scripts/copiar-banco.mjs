@@ -1,12 +1,13 @@
-// Copia o banco inteiro da internet (Neon) para o PostgreSQL deste computador. É chamado pelo offline/preparar.sh.
+// Copia o banco inteiro da internet (PLAY_DB) para o PostgreSQL deste computador. É chamado pelo offline/preparar.sh.
 //
-// Lê pela mesma via do aplicativo (HTTPS), numa transação só de leitura: nada muda no banco de origem. Tudo é montado num
+// Lê pela mesma via do aplicativo, numa transação só de leitura: nada muda no banco de origem. Tudo é montado num
 // banco novo e conferido tabela por tabela; só então ele toma o lugar do "bingo". O que estava aqui antes não é apagado:
 // fica guardado com a data no nome (bingo_antes_AAAAMMDD_HHMMSS), porque pode ter uma festa que rodou off-line.
 import 'dotenv/config';
 import { neon } from '@neondatabase/serverless';
 import pg from 'pg';
-import { conexaoLocal } from './banco.mjs';
+import { ehNeon, opcoesPg } from '../src/server/db/conexao.mjs';
+import { conexaoInternet, conexaoLocal } from './banco.mjs';
 
 const destino = new URL(conexaoLocal());
 const BANCO = destino.pathname.slice(1);
@@ -27,25 +28,50 @@ if (process.argv.includes('--so-conferir')) {
   process.exit(0);
 }
 
-const origem = process.env.DB_POOLER || process.env.DB;
-if (!origem) {
-  console.error('Falta o endereço do banco da internet: defina DB_POOLER ou DB no arquivo .env.');
+let origem;
+try {
+  origem = conexaoInternet();
+} catch {
+  console.error('Falta o endereço do banco da internet: defina PLAY_DB no arquivo .env.');
   process.exit(1);
 }
 const q = (nome) => `"${String(nome).replaceAll('"', '""')}"`;
 const texto = (v) => `'${String(v).replaceAll("'", "''")}'`;
 const nomeDe = (o) => `${q(o.esquema)}.${q(o.nome)}`;
 
-// Esquemas do sistema e os de extensões ficam de fora.
-const DO_USUARIO = `n.nspname !~ '^pg_' and n.nspname <> 'information_schema'
+// Só o esquema public e os do bingo (bingo_v1, a primeira versão). Os do sistema, os de extensões e os do Supabase
+// (auth, storage…) ficam de fora.
+const DO_USUARIO = `(n.nspname = 'public' or n.nspname like 'bingo%')
   and not exists (select 1 from pg_depend x where x.classid = 'pg_namespace'::regclass and x.objid = n.oid and x.deptype = 'e')`;
 
-const sql = neon(origem);
-const ler = (consultas) =>
-  sql.transaction(
-    consultas.map((c) => sql.query(c)),
-    { isolationLevel: 'RepeatableRead', readOnly: true },
-  );
+/** Roda as consultas numa transação só de leitura e devolve as linhas de cada uma. */
+async function abrirOrigem(url) {
+  if (ehNeon(url)) {
+    const sql = neon(url);
+    const ler = (consultas) =>
+      sql.transaction(
+        consultas.map((c) => sql.query(c)),
+        { isolationLevel: 'RepeatableRead', readOnly: true },
+      );
+    return { ler, fechar: async () => {} };
+  }
+  const cliente = new pg.Client(opcoesPg(url));
+  await cliente.connect();
+  const ler = async (consultas) => {
+    await cliente.query('begin isolation level repeatable read read only');
+    try {
+      const resultados = [];
+      for (const c of consultas) resultados.push((await cliente.query(c)).rows);
+      await cliente.query('commit');
+      return resultados;
+    } catch (e) {
+      await cliente.query('rollback').catch(() => {});
+      throw e;
+    }
+  };
+  return { ler, fechar: () => cliente.end() };
+}
+const { ler, fechar: fecharOrigem } = await abrirOrigem(origem);
 
 /* ───────────── 1. Estrutura ───────────── */
 
@@ -78,7 +104,8 @@ const [esquemas, enums, tabelas, colunas, sequencias, restricoes, indices, outro
     where c.relkind = 'r' and not exists (select 1 from pg_constraint r where r.conindid = i.indexrelid and r.contype in ('p', 'u', 'x'))
       and ${DO_USUARIO}`,
   `select (select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace where c.relkind in ('v', 'm', 'p', 'f') and ${DO_USUARIO})
-        + (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where ${DO_USUARIO})
+        + (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where ${DO_USUARIO}
+            and not exists (select 1 from pg_event_trigger e where e.evtfoid = p.oid))
         + (select count(*) from pg_trigger t join pg_class c on c.oid = t.tgrelid join pg_namespace n on n.oid = c.relnamespace
             where not t.tgisinternal and ${DO_USUARIO}) as quantos`,
 ]);
@@ -93,6 +120,7 @@ const RESUMO = `count(*)::int as linhas, md5(coalesce(string_agg(t::text, E'\\n'
 const linhas = tabelas.length
   ? await ler(tabelas.map((t) => `select coalesce(json_agg(t), '[]')::text as dados, ${RESUMO} from ${nomeDe(t)} t`))
   : [];
+await fecharOrigem();
 
 /* ───────────── 3. Banco novo ───────────── */
 

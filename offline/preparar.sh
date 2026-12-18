@@ -52,7 +52,7 @@ if [ ! -f node_modules/.package-lock.json ] || [ package-lock.json -nt node_modu
 else
   echo "Já estão instaladas."
 fi
-[ -f .env ] || [ -n "${DB_POOLER:-}${DB:-}" ] || erro "Falta o arquivo .env com o endereço do banco da internet (DB_POOLER ou DB). Copie o do computador onde o bingo já roda."
+[ -f .env ] || [ -n "${PLAY_DB:-}" ] || erro "Falta o arquivo .env com o endereço do banco da internet (PLAY_DB). Copie o do computador onde o bingo já roda."
 
 titulo "2/5  PostgreSQL"
 if ! achar_postgres; then

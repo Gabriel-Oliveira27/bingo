@@ -4,7 +4,7 @@ export type Papel = (typeof PAPEIS)[number];
 
 export const NOME_PAPEL: Record<Papel, string> = { jogador: 'Jogador', organizador: 'Organizador', admin: 'Administrador' };
 export const SOBRE_PAPEL: Record<Papel, string> = {
-  jogador: 'Joga os jogos da central.',
+  jogador: 'Joga todos os jogos do ArcadeZ.',
   organizador: 'Joga, cria e conduz os bingos.',
   admin: 'Faz tudo, e cuida dos usuários e do site.',
 };

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Icone } from '@/components/icones';
 import { Titulo } from '@/components/titulo';
+import { NOME_SITE } from '@/domain/site';
 import type { EstadoSala } from '@/server/salas';
 import { CampoNick, useNick } from '../nick';
 import { plural, pontos } from './frases';
@@ -173,7 +174,7 @@ function Convite({ codigo, endereco, qrSvg, jogo }: { codigo: string; endereco: 
             <button
               type="button"
               className="botao botao-claro"
-              onClick={() => void navigator.share({ title: 'Central de Jogos', text: `Vem jogar ${NO_CONVITE[jogo]}! Sala ${codigo}`, url: endereco }).catch(() => {})}
+              onClick={() => void navigator.share({ title: NOME_SITE, text: `Vem jogar ${NO_CONVITE[jogo]}! Sala ${codigo}`, url: endereco }).catch(() => {})}
             >
               <Icone nome="convidar" />
               Mandar convite

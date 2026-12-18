@@ -7,7 +7,7 @@ import { Telhado } from '@/components/telhado';
 import { prepararSons, somAcabou, somDeslizar, somJuntar, somVenceu } from '@/components/sons';
 import { casaValida, empurrar, LADO, maiorNivel, NIVEL_CASA, novaCasa, PRODUTOS, temJogada, type Casa, type Direcao, type Peca } from '@/domain/jogos/casa-cheia';
 import { FimDeJogo, Moldura } from '../moldura';
-import { guardar, ler, lerRecorde, tentarRecorde, useAviso } from '../partida';
+import { guardar, ler, lerRecorde, registrarPartida, tentarRecorde, useAviso } from '../partida';
 
 const TECLAS: Record<string, Direcao> = {
   ArrowLeft: 'esquerda',
@@ -86,7 +86,10 @@ export function TelaCasaCheia() {
       setVitoria(true);
     } else if (maior) somJuntar(maior);
     else somDeslizar();
-    if (!temJogada(casa)) setTimeout(somAcabou, 250);
+    if (!temJogada(casa)) {
+      registrarPartida({ jogo: 'casa-cheia', venceu: partida.ganhou || ganhouAgora, pontos: casa.pontos });
+      setTimeout(somAcabou, 250);
+    }
   }
 
   const atual = useRef(jogar);

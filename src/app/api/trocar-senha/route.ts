@@ -1,5 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
+import { auditar } from '@/server/auditoria';
 import { db, schema } from '@/server/db';
 import { contarTentativa } from '@/server/limites';
 import { conferirSenha, gerarHashSenha, problemaNaSenha } from '@/server/senha';
@@ -33,5 +34,6 @@ export async function POST(req: Request) {
   // Derruba as outras sessões e abre uma nova neste aparelho.
   await db.delete(schema.sessoes).where(eq(schema.sessoes.usuarioId, u.id));
   await abrirSessao(u.id);
+  await auditar(u, u.trocarSenha ? 'senha-criada' : 'senha-trocada');
   return NextResponse.json({ ok: true });
 }

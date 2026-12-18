@@ -24,7 +24,7 @@ import {
 } from '@/domain/jogos/paciencia';
 import { CartaDaMesa, MOVER_MS, useMedidas, useMesaDeCartas } from '../mesa-de-cartas';
 import { Escolha, FimDeJogo, Moldura } from '../moldura';
-import { guardar, ler, lerRecorde, relogio, semMovimento, tentarRecorde, useAviso, useCronometro } from '../partida';
+import { guardar, ler, lerRecorde, registrarPartida, relogio, semMovimento, tentarRecorde, useAviso, useCronometro } from '../partida';
 import { Cascata, type Saida } from './cascata';
 import { areaDe, dispor, medir } from './disposicao';
 
@@ -130,6 +130,7 @@ export function TelaPaciencia() {
       const subiu = nova.bases.findIndex((b, n) => b.length > mesa.bases[n].length);
       if (ganhou(nova)) {
         const bateu = tentarRecorde(chaveRecorde(nova.compra), tempo.current, 'menor');
+        registrarPartida({ jogo: 'paciencia', modo: `compra-${nova.compra}`, venceu: true, segundos: tempo.current });
         if (bateu) setRecorde(tempo.current);
         setTerminando(false);
         setVitoria({ recorde: bateu, painel: semMovimento() });

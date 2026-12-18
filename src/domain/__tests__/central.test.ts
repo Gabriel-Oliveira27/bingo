@@ -1,7 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { CHAVES_JOGOS } from '../catalogo';
 import { papelValido, podeAuditar, podeComo, sugerirUsuario, USUARIO_VALIDO } from '../papeis';
-import { jogosDoConvidado, lerSite, SITE_PADRAO } from '../site';
+import {
+  ITENS_VITRINE,
+  jogosDoConvidado,
+  lerSelos,
+  lerSite,
+  lerVitrine,
+  moverNaVitrine,
+  secaoDe,
+  SECOES,
+  SELO_MAX,
+  SELOS_PADRAO,
+  SITE_PADRAO,
+  VITRINE_PADRAO,
+  type Vitrine,
+} from '../site';
 
 describe('papéis', () => {
   it('cada papel pode o que o anterior pode, e nada além', () => {
@@ -56,5 +70,47 @@ describe('ajustes do site', () => {
     expect(jogosDoConvidado(lerSite({ convidados: ['casa-cheia', 'paciencia'], desligados: ['paciencia'] }))).toEqual(['casa-cheia']);
     // Lista vazia é escolha de quem administra, não falta de ajuste.
     expect(jogosDoConvidado(lerSite({ convidados: [] }))).toEqual([]);
+  });
+});
+
+describe('tela inicial', () => {
+  it('começa com o bingo, o Jogo Pixel e a paciência em destaque, os jogos ao vivo como novos e todo jogo numa seção', () => {
+    expect(VITRINE_PADRAO.destaque).toEqual(['bingo', 'jogo-pixel', 'paciencia']);
+    expect(lerSite({}).vitrine).toEqual(VITRINE_PADRAO);
+    expect(ITENS_VITRINE.every((i) => SECOES.some((s) => VITRINE_PADRAO[s].includes(i)))).toBe(true);
+  });
+
+  it('cada item numa seção só, sem o que não existe, e o que faltar vai para os adicionados', () => {
+    const v = lerVitrine({ destaque: ['forca', 'bingo', 'xadrez', 'forca'], novos: ['bingo', 'spider'], adicionados: 'tudo' });
+    expect(v.destaque).toEqual(['forca', 'bingo']);
+    expect(v.novos).toEqual(['spider']);
+    expect(v.adicionados).toEqual(ITENS_VITRINE.filter((i) => !['forca', 'bingo', 'spider'].includes(i)));
+    expect(lerVitrine(null)).toEqual(VITRINE_PADRAO);
+  });
+
+  it('muda o item de seção e de lugar', () => {
+    const inicio: Vitrine = { destaque: ['bingo'], novos: ['domino', 'pife', 'forca'], semana: [], adicionados: [] };
+    const v = moverNaVitrine(inicio, 'pife', 'destaque');
+    expect(v.destaque).toEqual(['bingo', 'pife']);
+    expect(v.novos).toEqual(['domino', 'forca']);
+    expect(secaoDe(v, 'pife')).toBe('destaque');
+    expect(moverNaVitrine(v, 'pife', 'subir').destaque).toEqual(['pife', 'bingo']);
+    expect(moverNaVitrine(v, 'domino', 'subir')).toBe(v);
+    expect(moverNaVitrine(v, 'forca', 'descer')).toBe(v);
+  });
+});
+
+describe('selos da tela inicial', () => {
+  it('começam com o recado das novas fases e do retrô', () => {
+    expect(lerSite({}).selos).toEqual(SELOS_PADRAO);
+    expect(SELOS_PADRAO).toEqual({ 'jogo-pixel': 'Novas fases', paciencia: 'Retrô' });
+  });
+
+  it('só jogos que existem, sem espaço sobrando, curtos, e vazio não é selo', () => {
+    const selos = lerSelos({ bingo: '  Natal   chegou ', xadrez: 'Novo', forca: '   ', pife: 42, domino: 'x'.repeat(40) });
+    expect(selos).toEqual({ bingo: 'Natal chegou', domino: 'x'.repeat(SELO_MAX) });
+    // Tirar todos é uma escolha: fica sem nenhum, e não volta aos do começo.
+    expect(lerSelos({})).toEqual({});
+    expect(lerSelos(null)).toEqual(SELOS_PADRAO);
   });
 });
