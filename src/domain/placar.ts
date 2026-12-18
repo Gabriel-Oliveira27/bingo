@@ -31,7 +31,8 @@ export type Medida = 'tempo' | 'pontos' | 'vitorias';
 
 export function medidaDe(jogo: ChaveJogo, modo: string): Medida {
   if (jogo === 'casa-cheia') return 'pontos';
-  if (jogo === 'jogo-pixel') return modo === 'sem-fim' ? 'pontos' : 'tempo';
+  // No Jogo Pixel, o arcade ("sem-fim") e a campanha contam quem resgatou mais; cada fase, o menor tempo.
+  if (jogo === 'jogo-pixel') return modo === 'sem-fim' || modo === 'campanha' ? 'pontos' : 'tempo';
   if (jogo === 'domino' || jogo === 'pife' || jogo === 'forca') return 'vitorias';
   return 'tempo';
 }

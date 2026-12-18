@@ -93,6 +93,7 @@ describe('placar por pontos e por vitórias', () => {
     expect(medidaDe('paciencia', 'compra-1')).toBe('tempo');
     expect(medidaDe('casa-cheia', '')).toBe('pontos');
     expect(medidaDe('jogo-pixel', 'sem-fim')).toBe('pontos');
+    expect(medidaDe('jogo-pixel', 'campanha')).toBe('pontos');
     expect(medidaDe('jogo-pixel', 'gelo')).toBe('tempo');
     expect(medidaDe('forca', '')).toBe('vitorias');
   });

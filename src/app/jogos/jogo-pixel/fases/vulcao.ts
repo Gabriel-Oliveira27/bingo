@@ -332,4 +332,10 @@ export const vulcao: Fase = {
       },
     };
   },
+  coletaveis: [
+    // Em cima do lago de lava, entre as bordas da cratera, por onde saem as pedras.
+    { x: 760, altura: 146 },
+    // No fim do rio de lava, colada na encosta.
+    { x: 640, altura: 104 },
+  ],
 };

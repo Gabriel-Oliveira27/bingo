@@ -31,7 +31,7 @@ export function TelaJogoPixel() {
     <main ref={palco} className="jogo-pixel">
       <h1 className="sr-only">Jogo Pixel, de Weslle Lacerda</h1>
       <div>
-        <canvas width={270} height={600} role="img" aria-label="Jogo de resgate com helicóptero: modo história, em seis fases, ou modo arcade, sem fim. Setas e Enter escolhem; setas ou WASD pilotam, P pausa." />
+        <canvas width={270} height={600} role="img" aria-label="Jogo de resgate com helicóptero, com modos história, campanha e arcade, e conquistas. Setas e Enter escolhem; setas ou WASD pilotam e P pausa, ou as teclas escolhidas em Configurar teclas." />
         {/* O motor mostra cada botão na hora dele. */}
         <button type="button" data-b="bp" className="btn" aria-label="Pausar" hidden>
           <i />

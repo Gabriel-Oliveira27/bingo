@@ -10,12 +10,21 @@
  *     os menus pelo teclado e trocar de janela pausa;
  *   - consertos: segurar Enter na abertura pulava a história; os menus saíam do lugar e o helicóptero podia cair na água
  *     quando a janela mudava de tamanho;
- *   - modos: a espera da abertura aparece como uma barra de carregamento; depois dela escolhe-se o modo. O arcade é o "mar
- *     sem fim", o jogo original sem nenhuma mudança (FASE e MAPA ficam nulos). O modo história joga as fases em ordem, a
- *     partir da primeira ainda não vencida, e "escolher fase" abre a lista delas. Cada fase tem meta, estrelas e um mapa
- *     da pasta fases/, que se encaixa aqui (ver fases/tipos.ts).
+ *   - a abertura: a espera aparece como uma barra de carregamento e depois vêm JOGAR, CONFIGURAR TECLAS (teclas.ts) e
+ *     CONQUISTAS (conquistas.ts, progresso.ts);
+ *   - três modos. HISTÓRIA: as fases são capítulos, abertos um a um numa carta, com cenas de diálogo antes e depois
+ *     (roteiro.ts). CAMPANHA: uma operação de missões seguidas com três helicópteros, condições (noite, neblina, vento...)
+ *     e uma oficina de melhorias entre elas (campanha.ts). ARCADE: começa no "mar sem fim" do jogo original; a cada COTA resgatados abre um corredor no céu que, atravessado com a corda vazia, fecha a tela, troca o
+ *     mapa e devolve parte do casco;
+ *   - em todos os modos: caixas de suprimento (conserto, escudo, turbo) e estrelas escondidas em alguns mapas. Cada mapa
+ *     vem da pasta fases/ e se encaixa aqui (ver fases/tipos.ts).
  */
 import { FASES } from './fases';
+import { ACOES, acaoDa, lerTeclas, nomeDaTecla, podeUsar, teclasPadrao, trocarTecla } from './teclas';
+import { descrever, NOME_NIVEL, nivel, novidades, trofeus, valores } from './progresso';
+import { efeitos, escolher as escolherMelhoria, lerOperacao, MELHORIAS, novaOperacao, sortearOferta } from './campanha';
+import { CAMPANHA, CAPITULOS, EPILOGO, PERSONAGENS, PROLOGO } from './roteiro';
+import { CONQUISTAS, TROFEUS } from './conquistas';
 
 /**
  * Liga o jogo dentro de `palco` (um canvas e cinco botões, ver tela-jogo-pixel.tsx). Devolve como desligar.
@@ -23,7 +32,7 @@ import { FASES } from './fases';
  * @param {{ volume: () => number, assinarVolume: (f: () => void) => () => void, aoTerminar?: (fim: { fase: string, nome: string, venceu: boolean, segundos: number, resgatados: number }) => void }} som volume do site, de 0 a 1; aoTerminar: o fim de cada partida, para o placar
  * @returns {() => void}
  */
-export function iniciarJogoPixel(palco,{volume,assinarVolume,aoTerminar}){
+export function iniciarJogoPixel(palco,{volume,assinarVolume,aoTerminar,ensaio}){
 /* ================= básicos ================= */
 const W0=270; // central: a largura original; deitada, a cena abre para os lados e W cresce (ver resize)
 let W=W0, H=600, SCALE=4, Q=2;
@@ -346,15 +355,27 @@ let STT=0, SL=null;
 const STORY_TXT='Comandante, temos uma emergência! Uma tempestade gigantesca atingiu o mar e afundou várias embarcações. Há náufragos à deriva em jangadas, espalhados a milhas daqui. Seu helicóptero está no convés do porta-aviões, pronto para decolar. Desça a corda, segure-os com firmeza e traga todos em segurança. Mas cuidado: quanto mais longe você for, mais fechado fica o céu... e a tempestade está voltando. Boa sorte, piloto!';
 const STORY_LEAD=0.6, STORY_DUR=17, STORY_HOLD=1.5; // atraso antes de digitar, tempo digitando, pausa no fim
 const SKIP={x:W0-78,y:10,w:70,h:24};
-const BRIEF='Atenção piloto! Algumas embarcações afundaram decorrente de uma tempestade. Vá para seu helicóptero agora e salve o máximo que poder. A terrível tempestade está voltando...';
 let G=null;
 /* central: a fase escolhida e o mapa dela, montado a cada partida. Nulos: o jogo original */
 let FASE=null, MAPA=null;
-let MODO=null; // central: 'historia', 'arcade' ou 'fase' (escolhida na lista). Diz aonde leva o fim da partida
+let MODO=null; // central: 'historia', 'campanha' ou 'arcade'. Diz aonde leva o fim da partida
 let PROG={}; try{ PROG=JSON.parse(localStorage.getItem('jpv_fases'))||{}; }catch(e){} // por fase: {e: estrelas, t: melhor tempo}
+let ACHADAS={}; try{ ACHADAS=JSON.parse(localStorage.getItem('jpv_achadas'))||{}; }catch(e){} // central: por fase, as estrelas escondidas já pegas (um bit cada)
+/* central: o que fica guardado além das fases. Teclas, as somas das conquistas, o que já foi avisado e a campanha em andamento */
+const lerGuardado=(k,v)=>{ try{ const x=JSON.parse(localStorage.getItem(k)); return x===null?v:x; }catch(e){ return v; } };
+const guardar=(k,v)=>{ try{ if(v===null) localStorage.removeItem(k); else localStorage.setItem(k,JSON.stringify(v)); }catch(e){} };
+let TECLAS=lerTeclas(lerGuardado('jpv_teclas',null));
+let STATS=lerGuardado('jpv_stats',{}); if(!STATS||typeof STATS!=='object') STATS={};
+let VISTOS=lerGuardado('jpv_vistos',null); if(!VISTOS||typeof VISTOS!=='object'||!VISTOS.niveis||!Array.isArray(VISTOS.trofeus)) VISTOS={niveis:{},trofeus:[]};
+let OP=lerOperacao(lerGuardado('jpv_operacao',null),CAMPANHA.missoes.length); // a operação da campanha, para continuar depois
+let MISSAO=null, MOD=null; // central: a missão da campanha em jogo e o que as melhorias mudam no voo
+const ARC={mapa:0,total:0,trocas:0,volta:0,tempo:0}; // central: a partida do arcade, que atravessa mapas
+const COTA=8, CURA=40; // a cada COTA resgatados abre o corredor; atravessá-lo conserta CURA% do casco
+const somar=(m,n=1)=>{ if(state!=='play'&&state!=='troca') return; STATS[m]=(STATS[m]||0)+n; }; // só o voo de quem joga: o helicóptero da abertura e das cenas voa sozinho
+const melhor=(m,v)=>{ if(v>(STATS[m]||0)) STATS[m]=v; };
 const INP={left:0,right:0,up:0,down:0}, ZERO={left:0,right:0,up:0,down:0};
 let menu=[];
-const MENUS=['pause','over','win','fases','modos']; // central: os estados parados num menu (setas, Enter, mouse)
+const MENUS=['title','pause','over','win','modos','carta','operacao','oficina','teclas','conquistas']; // central: os estados parados num menu (setas, Enter, mouse)
 let BEST=0; try{ BEST=+localStorage.getItem('jpv_best')||0; }catch(e){}
 let MUTED=false; try{ MUTED=localStorage.getItem('jpv_mute')==='1'; }catch(e){}
 
@@ -393,7 +414,43 @@ function newGame(){
   const xs=MAPA?[]:[320,600,880,1180];
   if(MAPA) MAPA.grupos.forEach(d=>g.groups.push(grupoDaFase(d)));
   xs.forEach((x,i)=>g.groups.push(newGroup(x+rnd(-20,20),i===0?3:2+((Math.random()*2)|0))));
+  g.brilhos=(FASE&&FASE.coletaveis||[]).map((c,i)=>({x:c.x,a:c.altura,i,velha:!!((ACHADAS[FASE.chave]|0)&(1<<i)),pega:false,ph:rnd(TAU)})); // central
+  /* central: caixas de suprimento, os efeitos delas e os da campanha (melhorias e modificadores) */
+  MOD=MODO==='campanha'&&OP?efeitos(OP.melhorias):null;
+  g.mods=MODO==='campanha'&&MISSAO?MISSAO.modificadores:[];
+  g.cap=MOD?MOD.corda:CAP; g.caixas=[]; g.caixaT=rnd(16,24); g.buff={regen:0,escudo:MOD?MOD.escudo:0,turbo:0};
+  g.dano=0; g.caiu=0; g.corredor=null; g.vento={x:0,dir:rnd(1)<0.5?-1:1,t:rnd(3,5)};
+  if(g.mods.includes('tornado')){ g.nextTor=Math.min(g.nextTor,24); g.level=Math.max(g.level,2); }
+  if(MODO==='arcade'&&ARC.volta){ g.level=Math.min(4,g.level+ARC.volta); g.nextTor=Math.min(g.nextTor,60)-8*ARC.volta; } // a cada volta pelos mapas, tornado mais cedo e mais forte
   poseGroups();
+}
+const temMod=m=>G.mods.includes(m);
+/* central: quantas pessoas a partida pede. No arcade não acaba: o que conta é o corredor */
+function metaDaPartida(){ return MODO==='arcade'?Infinity:MISSAO&&MISSAO.meta||(FASE?FASE.meta:Infinity); }
+/* central: as estrelas escondidas. Pegar uma vale na hora, mesmo perdendo a partida */
+const temBrilho=b=>!b.velha&&!b.pega;
+function pegarBrilhos(){
+  const h=G.heli, tip=G.chain[G.chain.length-1];
+  for(const b of G.brilhos){
+    if(!temBrilho(b)) continue;
+    const y=H*0.64-b.a;
+    if(Math.hypot(b.x-h.x,(y-h.y)*1.5)>20&&Math.hypot(b.x-tip.x,y-tip.y)>11) continue;
+    b.pega=true; G.achou=(G.achou||0)+1;
+    ACHADAS[FASE.chave]=(ACHADAS[FASE.chave]|0)|(1<<b.i); try{ localStorage.setItem('jpv_achadas',JSON.stringify(ACHADAS)); }catch(e){}
+    burst(b.x,y,14,CREAM,70,20,0.8,1); [880,1175,1568].forEach((f,k)=>setTimeout(()=>Snd.blip(f,f*1.01,0.09,'square',0.08),k*70));
+    const n=G.brilhos.filter(x=>x.velha||x.pega).length; G.hint=''; G.hintT=0; hint('brilho'+b.i,'ESTRELA ESCONDIDA '+n+'/'+G.brilhos.length,2.6);
+  }
+}
+function drawBrilhos(){
+  for(const b of G.brilhos){
+    if(b.pega) continue;
+    const sx=Math.round(b.x-G.camX), y=Math.round(H*0.64-b.a+Math.sin(G.t*2+b.ph)*2); if(sx<-12||sx>W+12) continue;
+    if(b.velha){ ctx.globalAlpha=0.3; estrela(sx-3,y-3,false); ctx.globalAlpha=1; continue; } // já é sua: só o contorno, para saber que achou
+    const p=(Math.sin(G.t*5+b.ph)+1)/2, r=3+Math.round(p*2);
+    ctx.fillStyle='rgba(237,230,207,'+(0.1+p*0.12)+')'; ctx.fillRect(sx-7,y-7,15,15);
+    ctx.fillStyle=CREAM; ctx.fillRect(sx,y-3-r,1,r); ctx.fillRect(sx,y+4,1,r); ctx.fillRect(sx-3-r,y,r,1); ctx.fillRect(sx+4,y,r,1); // o brilho em cruz
+    estrela(sx-3,y-3,true);
+  }
 }
 function anchor(){
   const h=G.heli, lx=(HAX-HBW/2)*h.fa, ly=HAY-HBH/2+1, c=Math.cos(h.tilt), s=Math.sin(h.tilt);
@@ -469,6 +526,8 @@ function smokePuff(x,y){ if(G.parts.length<140) G.parts.push({x,y,vx:rnd(-8,8),v
 /* ================= dano / morte ================= */
 function hurt(d){
   const h=G.heli; if(G.dead||state!=='play'||G.fimT>0) return;
+  if(G.buff.escudo>0) return; // central: o escudo da caixa segura tudo
+  d*=(MOD?MOD.dano:1)*(temMod('fragil')?1.5:1); G.dano+=d; // central: melhorias e modificadores da campanha
   h.hp-=d; h.hurtT=0.18; h.dmgAcc+=d; G.shk=Math.max(G.shk,1.2);
   if(h.dmgAcc>=1.2){ h.dmgAcc=0; burst(h.x+rnd(-14,14),h.y+rnd(-6,8),3,RED,50,10,0.7,1); burst(h.x+rnd(-16,16),h.y+rnd(-8,6),2,CREAM,40,20,0.6,1); Snd.burst(0.12,700,0.12); }
   if(h.hp<=0){ h.hp=0; die(); }
@@ -504,8 +563,10 @@ function update(dt){
   /* helicóptero */
   const I=(play&&!G.dead)?INP:ZERO;
   const dx=I.right-I.left, dy=I.down-I.up;
-  const ax=(dx?300:170)*dt, ay=(dy?280:200)*dt;
-  h.vx+=clamp(dx*88-h.vx,-ax,ax); h.vy+=clamp(dy*70-h.vy,-ay,ay);
+  const vel=(MOD?MOD.velocidade:1)*(G.buff.turbo>0?1.4:1); // central: motor novo da campanha e turbo da caixa
+  const ax=(dx?300:170)*dt*vel, ay=(dy?280:200)*dt*vel;
+  h.vx+=clamp(dx*88*vel-h.vx,-ax,ax); h.vy+=clamp(dy*70*vel-h.vy,-ay,ay);
+  if(play&&!G.dead&&temMod('vento')) soprar(dt); // central
   if(!play&&!G.dead){ h.vy+=clamp((G.deckY-66+Math.sin(G.t*0.9)*6-h.y)*1.2-h.vy,-30*dt,30*dt); } // paira na tela inicial
   if(G.dead){ h.vy+=300*dt; h.vx*=0.995; if(!G.over) h.tilt+=dt*2.2; }
   if(dx>0&&h.vx>18) h.face=1; else if(dx<0&&h.vx<-18) h.face=-1;
@@ -535,6 +596,12 @@ function update(dt){
   }
   h.water=Math.max(0,h.water-dt);
   if(h.landed&&play&&!G.dead&&(!MAPA||(h.x>=HULL_L-10&&h.x<=HULL_R+10))){ h.hp=Math.min(100,h.hp+9*dt); }
+  if(play&&!G.dead){ // central: reparos da caixa e da oficina; o tempo de voo das conquistas
+    if(G.buff.regen>0) h.hp=Math.min(100,h.hp+6*dt);
+    if(MOD&&MOD.reparo&&!h.landed) h.hp=Math.min(100,h.hp+MOD.reparo*dt);
+    somar('segundosVoo',dt);
+  }
+  for(const k in G.buff) G.buff[k]=Math.max(0,G.buff[k]-dt);
   const tt=clamp(h.vx/88,-1,1)*0.17+(G.torInner?Math.sin(G.t*9)*0.2:0);
   if(!G.dead) h.tilt+=(tt-h.tilt)*Math.min(1,dt*7);
   if(h.hp<45&&!G.dead){ h.smokeT-=dt; if(h.smokeT<=0){ h.smokeT=0.11; smokePuff(h.x-h.fa*24,h.y-2); } }
@@ -552,7 +619,9 @@ function update(dt){
   if(MAPA&&MAPA.passo) MAPA.passo(dt); // central: os perigos da fase
   stepChain(dt);
   if(MAPA) alagar();
-  if(play&&!G.dead){ updBoard(dt); updWet(dt); updDeliver(dt); }
+  if(play&&!G.dead){ updBoard(dt); updWet(dt); updDeliver(dt); pegarBrilhos(); }
+  updCaixas(dt); // central
+  if(MODO==='arcade'&&play&&!G.dead) updCorredor(dt);
   updSwim(dt);
   updSafeFly(dt);
   updGroups();
@@ -563,7 +632,87 @@ function update(dt){
   G.hintT=Math.max(0,G.hintT-dt);
   if(play&&!G.dead){
     if(G.fn%60===0&&G.t<9) hint('start',FASE?FASE.aviso:'VÁ ATÉ OS NÁUFRAGOS',4.5);
-    if(FASE&&G.saved>=FASE.meta){ if(!G.fimT) tocarVitoria(); G.fimT+=dt; if(G.fimT>1.8) vencer(); }
+    if(G.fn%90===0) conferir(); // central: as conquistas que sobem no meio do voo
+    if(G.saved>=metaDaPartida()){ if(!G.fimT) tocarVitoria(); G.fimT+=dt; if(G.fimT>1.8) vencer(); }
+    else if(temMod('relogio')&&G.t>=FASE.tempo){ G.esgotou=true; endGame(); } // central: na campanha, o tempo vira limite
+  }
+}
+/* central: o vento da campanha. Rajadas de lado, com aviso, que mudam de direção */
+function soprar(dt){
+  const V=G.vento; V.t-=dt;
+  if(V.t<=0){ V.dir=-V.dir; V.t=rnd(7,11); G.hinted.vento=0; hint('vento',V.dir>0?'O VENTO VIROU: AGORA EMPURRA PARA A DIREITA':'O VENTO VIROU: AGORA EMPURRA PARA A ESQUERDA',2.6); Snd.burst(1.4,300,0.12); }
+  V.x+=(V.dir*(V.t>1.2?1:0.25)-V.x)*Math.min(1,dt*1.5);
+  G.heli.vx+=V.x*58*dt;
+  if(Math.random()<dt*8) G.parts.length<140&&G.parts.push({x:G.camX+(V.x>0?-4:W+4),y:rnd(30,H*0.6),vx:V.x*rnd(160,240),vy:rnd(-6,6),t:0,life:rnd(1.4,2.2),col:'rgba(237,230,207,.5)',size:1,g:0});
+}
+
+/* central: caixas de suprimento. Caem de paraquedas na frente do helicóptero, boiam um tempo e dão um efeito curto */
+const CAIXAS={regen:{nome:'REPAROS',seg:8},escudo:{nome:'ESCUDO',seg:8},turbo:{nome:'TURBO',seg:10}};
+function soltarCaixa(){
+  const h=G.heli, fim=MAPA&&MAPA.fim!==Infinity?MAPA.fim-30:Infinity;
+  let x=h.x+(h.face||1)*rnd(70,190); if(x<HULL_R+40) x=HULL_R+40+rnd(60); x=Math.min(x,fim);
+  const r=Math.random(), tipo=h.hp<55&&r<0.6?'regen':r<0.42?'regen':r<0.72?'escudo':'turbo';
+  G.caixas.push({x,y:-12,tipo,pousou:false,vida:22,ph:rnd(TAU)});
+}
+function updCaixas(dt){
+  if(state!=='play'||G.dead) return;
+  G.caixaT-=dt; if(G.caixaT<=0){ G.caixaT=rnd(22,34)*(MODO==='arcade'?0.8:1); if(G.caixas.length<2) soltarCaixa(); }
+  const h=G.heli, tip=G.chain[G.chain.length-1];
+  for(let i=G.caixas.length-1;i>=0;i--){
+    const c=G.caixas[i], chao=floorY(c.x)-5;
+    if(!c.pousou){ c.y+=28*dt; c.x+=Math.sin(G.t*1.3+c.ph)*8*dt; if(c.y>=chao){ c.pousou=true; burst(c.x,chao+4,5,CREAM,30,30,0.5,1); } }
+    else { c.y=chao+Math.sin(G.t*2.4+c.ph)*1.2; c.vida-=dt; if(c.vida<=0){ G.caixas.splice(i,1); continue; } }
+    if(Math.hypot(c.x-h.x,(c.y-h.y)*1.4)<22||Math.hypot(c.x-tip.x,c.y-tip.y)<12){
+      G.caixas.splice(i,1); G.buff[c.tipo]=CAIXAS[c.tipo].seg; somar('caixas');
+      burst(c.x,c.y,12,CREAM,60,30,0.6,1); Snd.blip(600,1200,0.16,'triangle',0.13); setTimeout(()=>Snd.blip(900,1500,0.12,'triangle',0.1),110);
+      G.hint=''; G.hintT=0; G.hinted.caixa=0; hint('caixa',CAIXAS[c.tipo].nome+'!',1.8);
+    }
+  }
+}
+/* central: no arcade, a cada COTA resgatados abre um corredor no céu. Atravessá-lo, com a corda vazia, leva ao próximo mapa */
+function abrirCorredor(){
+  const h=G.heli, fim=MAPA&&MAPA.fim!==Infinity?MAPA.fim-70:Infinity;
+  let x=h.x+(h.x>400?-1:1)*rnd(320,420); x=clamp(x,HULL_R+120,fim);
+  let topo=0; if(MAPA&&MAPA.chao) for(let d=-60;d<=60;d+=5){ const a=MAPA.chao(x+d); if(a>topo) topo=a; }
+  G.corredor={x,a:clamp(topo+70,130,205),dentro:0};
+  G.hint=''; G.hintT=0; hint('corredor','CORREDOR ABERTO! ATRAVESSE COM A CORDA VAZIA',4);
+  [392,523,659].forEach((f,i)=>setTimeout(()=>Snd.blip(f,f*1.5,0.18,'triangle',0.09),i*140));
+}
+function updCorredor(dt){
+  if(!G.corredor){ if(G.saved>=COTA) abrirCorredor(); return; }
+  const C=G.corredor, h=G.heli, y=H*0.64-C.a;
+  if(Math.abs(h.x-C.x)<26&&Math.abs(h.y-y)<22){
+    if(G.riders.length||G.board.length){ C.dentro=0; hint('corda','ENTREGUE QUEM ESTÁ NA CORDA PRIMEIRO',3); return; }
+    C.dentro+=dt; if(C.dentro>=0.7) comecarTroca();
+  } else C.dentro=Math.max(0,C.dentro-dt*2);
+}
+/* a vinheta: fecha no helicóptero, troca o mapa no escuro e abre no novo, com o casco consertado */
+let TROCA=null;
+const T_FECHA=0.7, T_ESPERA=1.15, T_ABRE=0.75;
+function comecarTroca(){
+  const lista=FASES.filter(f=>f.chave!=='mar-aberto'), prox=lista[ARC.mapa%lista.length];
+  TROCA={t:0,fase:prox,hp:G.heli.hp,cx:G.heli.x-G.camX,cy:G.heli.y,feito:false,n:ARC.trocas+2};
+  ARC.trocas++; ARC.tempo+=G.t; melhor('arcadeMapas',ARC.trocas);
+  state='troca'; setUI(); Snd.tor(0); Snd.burst(0.9,600,0.12); conferir();
+}
+function passoTroca(dt){
+  const T=TROCA; T.t+=dt;
+  if(!T.feito&&T.t>=T_FECHA){
+    T.feito=true; ARC.mapa++; if(ARC.mapa%FASES.filter(f=>f.chave!=='mar-aberto').length===0) ARC.volta++;
+    FASE=T.fase; newGame(); G.jogada=true; G.heli.hp=Math.min(100,T.hp+CURA); G.buff.regen=4; T.cx=G.heli.x-G.camX; T.cy=G.heli.y;
+  }
+  if(T.t>=T_FECHA+T_ESPERA+T_ABRE){ TROCA=null; state='play'; setUI(); }
+}
+function drawTroca(){
+  const T=TROCA, R0=Math.hypot(W,H), e=x=>x*x*(3-2*x);
+  let r=0; if(T.t<T_FECHA) r=R0*(1-e(T.t/T_FECHA)); else if(T.t>T_FECHA+T_ESPERA) r=R0*e(clamp((T.t-T_FECHA-T_ESPERA)/T_ABRE,0,1));
+  const cx=Math.round(T.cx), cy=Math.round(T.cy);
+  ctx.fillStyle='#000'; ctx.beginPath(); ctx.rect(0,0,W,H); if(r>1) ctx.arc(cx,cy,r,0,TAU,true); ctx.fill();
+  if(r>1){ ctx.strokeStyle='rgba(237,230,207,.55)'; ctx.lineWidth=2; ctx.setLineDash([6,4]); ctx.beginPath(); ctx.arc(cx,cy,r,0,TAU); ctx.stroke(); ctx.setLineDash([]); }
+  if(T.t>T_FECHA*0.8&&T.t<T_FECHA+T_ESPERA+0.2){
+    const a=clamp(Math.min(T.t-T_FECHA*0.8,T_FECHA+T_ESPERA+0.2-T.t)*5,0,1); ctx.globalAlpha=a;
+    drawText('MAPA '+T.n,W/2,H*0.42,DIM,1,'center'); drawText(T.fase.nome,W/2,H*0.42+14,CREAM,2,'center');
+    drawText('CASCO +'+CURA+'%',W/2,H*0.42+44,CREAM,1,'center'); ctx.globalAlpha=1;
   }
 }
 /* central: encostar de lado num prédio, num iceberg ou na encosta segura o helicóptero; rápido demais, amassa o casco */
@@ -594,7 +743,7 @@ function stepChain(dt){
   const gust=G.torInner?1:0;
   for(let i=1;i<n;i++){
     const p=c[i], vx=(p.x-p.px)*0.985, vy=(p.y-p.py)*0.985;
-    p.px=p.x; p.py=p.y; p.x+=vx+(gust?Math.sin(G.t*13+i)*0.35:0); p.y+=vy+520*dt*dt;
+    p.px=p.x; p.py=p.y; p.x+=vx+(gust?Math.sin(G.t*13+i)*0.35:0)+G.vento.x*0.035*i/n; p.y+=vy+520*dt*dt; // central: o vento da campanha leva a corda
   }
   for(let it=0;it<8;it++){
     for(let i=1;i<n;i++){
@@ -611,7 +760,7 @@ function stepChain(dt){
 
 function updBoard(dt){
   const h=G.heli, tip=G.chain[G.chain.length-1];
-  if(G.riders.length+G.board.length<CAP){
+  if(G.riders.length+G.board.length<G.cap){ // central: o guincho da campanha leva mais
     let go=false;
     outer: for(const g of G.groups){
       if(Math.abs(g.x-h.x)>80) continue;
@@ -631,7 +780,7 @@ function updBoard(dt){
       const ex=s.x-tip.x, ey=(s.y-7)-tip.y, d2=ex*ex+ey*ey;
       if(!s.armed){ if(d2>26*26) s.armed=true; continue; } // recém-caído: a corda precisa se afastar e descer de novo para ele se segurar
       if(d2<15*15){
-        G.swim.splice(i,1);
+        G.swim.splice(i,1); somar('pescados'); // central
         const p={st:'board',bt:0,from:{x:s.x,y:s.y-6},x:s.x,y:s.y-6,ph:s.ph};
         G.board.push({p,g:null});
         Snd.blip(420,760,0.12,'square',0.1);
@@ -646,7 +795,7 @@ function updBoard(dt){
       G.board.splice(i,1); if(b.g){ const ix=b.g.people.indexOf(p); if(ix>=0) b.g.people.splice(ix,1); }
       const last=G.chain[G.chain.length-1];
       G.chain.push({x:last.x,y:last.y+RIDER_SEG,px:last.x,py:last.y+RIDER_SEG});
-      p.st='rider'; p.ph=rnd(TAU); p.wet=0; p.grace=GRACE; G.riders.push(p);
+      p.st='rider'; p.ph=rnd(TAU); p.wet=0; p.grace=GRACE; G.riders.push(p); if(G.riders.length===G.cap) somar('cordaCheia'); // central
       hint('carry','LEVE-OS '+(FASE?FASE.base.ao:'AO PORTA-AVIÕES'),4);
       Snd.blip(620,980,0.14,'square',0.1);
       G.chatT=Math.min(G.chatT,0.8);
@@ -664,14 +813,14 @@ function updWet(dt){
     if(!onShip&&b.y>=wy-2){
       if(p.grace<=0) p.wet+=dt;                         // recém-içado: só respinga, ainda não solta
       if(Math.random()<dt*10) burst(b.x+rnd(-4,4),wy,1,CREAM,24,36,0.5,1);
-      if(p.wet>=WET_MAX){ dropRider(i); continue; }
+      if(p.wet>=WET_MAX*(MOD?MOD.pegada:1)){ dropRider(i); continue; }
     } else p.wet=Math.max(0,p.wet-dt*1.5);
   }
 }
 function dropRider(i,falas=WET_LINES){
   const p=G.riders[i], a=G.chain[ROPE_N-1+i], b=G.chain[ROPE_N+i];
   let x=(a.x+b.x)/2; const y=(a.y+b.y)/2, wy=midY(x,G.t);
-  G.riders.splice(i,1); G.chain.splice(ROPE_N+i,1);
+  G.riders.splice(i,1); G.chain.splice(ROPE_N+i,1); G.caiu++; // central: conta para a conquista de não deixar ninguém cair
   const mid=(HULL_L+HULL_R)/2; x=x<mid?Math.min(x,HULL_L-8):Math.max(x,HULL_R+8); // nunca cai "dentro" do casco
   const s={x,y:Math.min(y,wy-2),vx:rnd(-14,14),vy:-28,rot:0,vr:rnd(-5,5),t:0,ph:p.ph,st:'fall',armed:false,cry:rnd(1.2,2.4)};
   G.swim.push(s); if(G.swim.length>10&&!MAPA) G.swim.shift();
@@ -717,7 +866,8 @@ function updDeliver(dt){
     if(G.drop<=0){
       G.drop=0.55; G.riders.pop(); const n=L.pop();
       { const left=n.x<(ISL0+ISL1)/2; G.safe.push({x:n.x,y:G.deckY,vx:(left?1:-1)*rnd(17,24),tx:left?ISL0:ISL1,t:0,fr:0}); }
-      G.saved++; if(!FASE&&G.saved>BEST){ BEST=G.saved; try{ localStorage.setItem('jpv_best',String(BEST)); }catch(e){} }
+      G.saved++; somar('resgatados');
+      if(MODO==='arcade'){ ARC.total++; melhor('arcadeRecorde',ARC.total); if(ARC.total>BEST){ BEST=ARC.total; try{ localStorage.setItem('jpv_best',String(BEST)); }catch(e){} } } // central: o recorde do arcade soma os mapas
       Snd.blip(500,900,0.1,'triangle',0.14); setTimeout(()=>Snd.blip(900,1300,0.1,'triangle',0.1),90);
       if(Math.random()<0.7){ G.bubCool=0; const s=G.safe[G.safe.length-1]; say(pick(SAFE_LINES),()=>({x:s.x,y:s.y-10}),1.8); }
       hint('saved','MAIS NÁUFRAGOS TE ESPERAM',3.2);
@@ -736,7 +886,7 @@ function updGroups(){
   if(MAPA&&!MAPA.repor){ // central: na fase, as pessoas são contadas. Se não der mais para bater a meta, chega outra jangada
     G.groups=G.groups.filter(g=>g.people.length>0);
     const vivos=G.groups.reduce((n,g)=>n+g.people.length,0)+G.swim.length+G.riders.length+G.board.filter(b=>!b.g).length;
-    if(G.saved+vivos<FASE.meta) G.groups.push(newGroup(200+rnd(50),3));
+    if(G.saved+vivos<(MODO==='arcade'?G.saved+3:metaDaPartida())) G.groups.push(newGroup(200+rnd(50),3));
     return;
   }
   for(let i=G.groups.length-1;i>=0;i--){ const g=G.groups[i]; if(g.people.length===0){ G.groups.splice(i,1); const last=G.groups.length?G.groups[G.groups.length-1].x:300; let nx=last+rnd(240,320); if(W>W0) nx=Math.max(nx,G.camX+W+50); G.groups.push(newGroup(nx,2+((Math.random()*2)|0))); /* central: na cena larga, nasce fora da vista */ } }
@@ -765,7 +915,7 @@ function updTornado(dt){
   const T=G.tor, h=G.heli; G.torInner=0;
   if(!T){ if(G.t>=G.nextTor&&state==='play'&&!G.dead) spawnTornado(); return; }
   T.age+=dt; T.k=clamp(T.age/6,0,1)*clamp((T.life-T.age)/5,0,1);
-  if(T.age>=T.life){ G.tor=null; G.level=Math.min(G.level+1,4); G.nextTor=G.t+rnd(30,44); return; }
+  if(T.age>=T.life){ if(state==='play'&&!G.dead) somar('tornados'); G.tor=null; G.level=Math.min(G.level+1,4); G.nextTor=G.t+rnd(30,44); return; }
   if(T.age>1&&T.age<2) hint('tor','TORNADO! AFASTE-SE!',3.5);
   const dir=Math.sign(h.x-T.x)||1, sp=(15+5*T.lv)*(T.age>6?1:0.4);
   T.vx+=((dir*sp+Math.sin(G.t*0.45+T.ph)*10)-T.vx)*dt*0.8;
@@ -847,27 +997,110 @@ function drawStory(){
   ctx.strokeStyle=CREAM; ctx.lineWidth=1; ctx.strokeRect(SKIP.x+.5,SKIP.y+.5,SKIP.w-1,SKIP.h-1);
   drawText('PULAR',SKIP.x+SKIP.w/2,SKIP.y+1,CREAM,2,'center');
 }
+/* central: o fim de cada partida, por modo. O placar recebe uma linha por capítulo jogado, uma por partida do arcade e uma
+   por operação da campanha (vencida ou com o último helicóptero perdido) */
 function endGame(){
   state='over'; setUI(); Snd.tor(0);
-  aoTerminar?.({fase:FASE?FASE.chave:'sem-fim',nome:FASE?FASE.nome:'MAR SEM FIM',venceu:false,segundos:G.t,resgatados:G.saved}); // central: o placar
-  montarMenu();
+  if(MODO==='arcade'){ ARC.tempo+=G.t; aoTerminar?.({fase:'sem-fim',nome:'MAR SEM FIM',venceu:false,segundos:ARC.tempo,resgatados:ARC.total}); }
+  else if(MODO==='campanha'&&OP){
+    OP.resgatados+=G.saved; OP.vidas--; G.vidas=OP.vidas; G.opMissao=OP.missao;
+    if(OP.vidas<=0){ G.fimOp=true; G.opResgatados=OP.resgatados; aoTerminar?.({fase:'campanha',nome:'CAMPANHA',venceu:false,segundos:NaN,resgatados:OP.resgatados}); OP=null; }
+    guardar('jpv_operacao',OP);
+  }
+  else if(FASE) aoTerminar?.({fase:FASE.chave,nome:FASE.nome,venceu:false,segundos:G.t,resgatados:G.saved}); // central: o placar
+  fecharPartida(); montarMenu();
 }
-function startGame(){ newGame(); state='play'; setUI(); Snd.init(); }
-/* central: os modos e as fases. Saindo de uma partida, o fundo volta a ser o mar da abertura */
-function sairDaPartida(){ Snd.tor(0); if(state==='play'||state==='pause'||state==='over'||state==='win'){ FASE=null; newGame(); } }
-function irParaModos(){ sairDaPartida(); state='modos'; setUI(); montarMenu(); SEL=0; }
-function irParaFases(){ sairDaPartida(); state='fases'; setUI(); montarMenu(); SEL=Math.max(0,FASES.findIndex(f=>!PROG[f.chave])); }
-const proximaDaHistoria=()=>FASES.find(f=>!PROG[f.chave]); // a primeira ainda não vencida
-function escolher(f,m=MODO){ FASE=f; MODO=m; startStory(); }
+function startGame(){ newGame(); G.jogada=true; state='play'; setUI(); Snd.init(); somar('partidas'); }
+function fecharPartida(){ guardar('jpv_stats',STATS); conferir(); }
 function tocarVitoria(){ [523,659,784,1047].forEach((f,i)=>setTimeout(()=>{ if(state==='play') Snd.blip(f,f,0.16,'square',0.09); },i*120)); }
 function vencer(){
-  const t=G.t, casco=Math.round(G.heli.hp), antes=PROG[FASE.chave]||{e:0,t:Infinity};
-  G.notas=[true,casco>=50,t<=FASE.tempo]; G.tempo=t; G.recorde=t<(antes.t||Infinity);
-  PROG[FASE.chave]={e:Math.max(antes.e,G.notas.filter(Boolean).length),t:Math.round(Math.min(antes.t||Infinity,t)*10)/10};
-  try{ localStorage.setItem('jpv_fases',JSON.stringify(PROG)); }catch(e){}
-  aoTerminar?.({fase:FASE.chave,nome:FASE.nome,venceu:true,segundos:t,resgatados:G.saved}); // central: o placar
-  state='win'; setUI(); Snd.tor(0); montarMenu();
+  const t=G.t, casco=Math.round(G.heli.hp);
+  G.tempo=t; somar('vitorias'); if(G.dano<=0) somar('intactas'); if(!G.caiu&&!G.lost) somar('semPerder');
+  if(MODO==='campanha'&&OP){
+    somar('missoes'); OP.resgatados+=G.saved; G.vidas=OP.vidas; G.opMissao=OP.missao;
+    if(OP.missao>=CAMPANHA.missoes.length-1){ somar('campanhas'); G.fimOp=true; G.opResgatados=OP.resgatados; aoTerminar?.({fase:'campanha',nome:'CAMPANHA',venceu:true,segundos:NaN,resgatados:OP.resgatados}); OP=null; }
+    else { OP.missao++; OP.oferta=sortearOferta(OP.melhorias); }
+    guardar('jpv_operacao',OP);
+  } else {
+    const antes=PROG[FASE.chave]||{e:0,t:Infinity};
+    G.notas=[true,casco>=50,t<=FASE.tempo]; G.recorde=t<(antes.t||Infinity);
+    PROG[FASE.chave]={e:Math.max(antes.e,G.notas.filter(Boolean).length),t:Math.round(Math.min(antes.t||Infinity,t)*10)/10};
+    try{ localStorage.setItem('jpv_fases',JSON.stringify(PROG)); }catch(e){}
+    aoTerminar?.({fase:FASE.chave,nome:FASE.nome,venceu:true,segundos:t,resgatados:G.saved}); // central: o placar
+  }
+  state='win'; setUI(); Snd.tor(0); fecharPartida(); montarMenu();
 }
+
+/* central: aonde cada escolha leva. Saindo de uma partida, o fundo volta a ser o mar da abertura */
+function sairDaPartida(){ Snd.tor(0); TROCA=null; CENA=null; if(FASE||MAPA||G.jogada){ FASE=null; MISSAO=null; newGame(); } } // entre um menu e outro, o mar da abertura continua
+function irPara(s){ state=s; setUI(); montarMenu(); SEL=TOQUE?-1:0; }
+function irParaTitulo(){ sairDaPartida(); MODO=null; irPara('title'); }
+function irParaModos(){ sairDaPartida(); MODO=null; irPara('modos'); }
+function irParaCarta(){ sairDaPartida(); MODO='historia'; CAP_SEL=capituloAtual(); irPara('carta'); }
+function irParaOperacao(){ sairDaPartida(); MODO='campanha'; irPara('operacao'); }
+
+/* a história: os capítulos são as fases, em ordem; cada um abre quando o anterior é vencido */
+let CAP_SEL=0;
+const liberado=i=>i===0||!!PROG[FASES[i-1].chave]||!!PROG[FASES[i].chave];
+const capituloAtual=()=>{ const i=FASES.findIndex(f=>!PROG[f.chave]); return i<0?FASES.length-1:i; };
+const capituloDe=f=>CAPITULOS.find(c=>c.fase===f.chave);
+const QUEM_NARRA=Object.keys(PERSONAGENS)[0];
+function abrirCapitulo(i){
+  const f=FASES[i], c=capituloDe(f); FASE=f; MODO='historia'; MISSAO=null; CAP_SEL=i; newGame();
+  const falas=[...(i===0&&!PROG[f.chave]?PROLOGO:[]),...(c?c.abertura:[{quem:QUEM_NARRA,texto:f.historia}])];
+  abrirCena(falas,{cap:'CAPÍTULO '+(i+1),nome:c?c.titulo:f.nome},startGame);
+}
+function continuarHistoria(){ // depois de vencer: o fim do capítulo, e daí a abertura do próximo
+  const i=FASES.indexOf(FASE), c=capituloDe(FASE);
+  abrirCena(c?c.fim:[],null,()=>i+1<FASES.length?abrirCapitulo(i+1):abrirCena(EPILOGO,{cap:'EPÍLOGO',nome:''},irParaCarta));
+}
+
+/* a campanha: uma operação de missões seguidas, com três helicópteros e a oficina entre elas */
+const MODS={noite:'NOITE',neblina:'NEBLINA',vento:'VENTO',tornado:'TORNADO',relogio:'CONTRA O RELÓGIO',fragil:'CASCO FRÁGIL'};
+function comecarMissao(){
+  if(!OP) OP=novaOperacao();
+  const m=CAMPANHA.missoes[OP.missao], primeira=OP.missao===0&&OP.resgatados===0&&OP.vidas===3;
+  MISSAO=m; MODO='campanha'; FASE=FASES.find(f=>f.chave===m.fase)||FASES[0]; newGame(); guardar('jpv_operacao',OP);
+  abrirCena([...(primeira?CAMPANHA.abertura:[]),...m.briefing],{cap:'MISSÃO '+(OP.missao+1)+' DE '+CAMPANHA.missoes.length,nome:m.nome},startGame);
+}
+function continuarCampanha(){ // da vitória: a oficina, ou o fim da operação
+  if(G.fimOp) abrirCena(CAMPANHA.fim,{cap:'OPERAÇÃO CONCLUÍDA',nome:CAMPANHA.nome},irParaOperacao);
+  else irParaOficina();
+}
+function irParaOficina(){ sairDaPartida(); MODO='campanha'; if(!OP||!OP.oferta||!OP.oferta.length){ if(OP) delete OP.oferta; comecarMissao(); return; } irPara('oficina'); }
+function escolherNaOficina(m){ OP=escolherMelhoria(OP,m); guardar('jpv_operacao',OP); comecarMissao(); }
+
+/* o arcade: o mar sem fim do jogo original; a cada COTA resgatados, um corredor leva a outro mapa */
+function comecarArcade(historia){ Object.assign(ARC,{mapa:0,total:0,trocas:0,volta:0,tempo:0}); FASE=null; MISSAO=null; MODO='arcade'; if(historia) startStory(); else startGame(); }
+
+/* as conquistas: depois de cada partida (e de tempos em tempos no voo), o que subiu de nível vira um aviso */
+let AVISOS=[];
+const progresso=()=>({stats:STATS,fases:FASES,notas:PROG,achadas:ACHADAS});
+function conferir(){
+  const {subiram,novos}=novidades(progresso(),CONQUISTAS,VISTOS.niveis,VISTOS.trofeus);
+  if(!subiram.length&&!novos.length) return;
+  for(const {c,n} of subiram){ VISTOS.niveis[c.chave]=n; AVISOS.push({titulo:'CONQUISTA '+NOME_NIVEL[n],nome:c.nome,n,t:0}); }
+  for(const k of novos){ VISTOS.trofeus.push(k); const tr=TROFEUS.find(x=>x.chave===k); AVISOS.push({titulo:'TROFÉU',nome:tr?tr.nome:k,n:4,t:0}); }
+  if(AVISOS.length>4) AVISOS=[...AVISOS.slice(0,3),{titulo:'E MAIS',nome:(AVISOS.length-3)+' CONQUISTAS',n:0,t:0}];
+  guardar('jpv_vistos',VISTOS); Snd.blip(784,1568,0.22,'triangle',0.1);
+}
+
+/* as cenas: falas com retrato, uma por vez, digitadas. Enter ou toque completa e passa; PULAR vai direto ao jogo */
+let CENA=null;
+const VEL_CENA=40, CENA_TITULO=2.6;
+function abrirCena(falas,titulo,depois){
+  falas=(falas||[]).filter(f=>f&&f.texto);
+  if(!falas.length&&!titulo){ depois(); return; }
+  CENA={falas,i:titulo?-1:0,t:0,titulo,depois}; state='cena'; setUI(); Snd.init();
+}
+function fimDaCena(){ const d=CENA.depois; CENA=null; d(); }
+function avancarCena(){
+  const C=CENA; if(!C) return;
+  if(C.i<0){ C.i=0; C.t=0; if(!C.falas.length) fimDaCena(); return; }
+  const f=C.falas[C.i]; if(C.t*VEL_CENA<f.texto.length){ C.t=f.texto.length/VEL_CENA+0.01; return; }
+  C.i++; C.t=0; Snd.blip(660,880,0.05,'square',0.05); if(C.i>=C.falas.length) fimDaCena();
+}
+function passoCena(dt){ CENA.t+=dt; if(CENA.i<0&&CENA.t>CENA_TITULO) avancarCena(); }
 function relogio(s){ s=Math.floor(s); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); }
 
 /* ================= desenho ================= */
@@ -1075,39 +1308,124 @@ function arrow(dirx,y,label,col){
   drawText(label,dirx<0?x+10:x-10,y-4,col||CREAM,1,dirx<0?'left':'right');
 }
 function drawHUD(){
-  const placar='RESGATADOS '+G.saved+(FASE?'/'+FASE.meta:''); drawText(placar,6,6,CREAM);
-  if(FASE) drawText(relogio(G.t),16+placar.length*6,6,DIM); // central: o tempo da fase
+  const arc=MODO==='arcade', meta=metaDaPartida();
+  const placar='RESGATADOS '+(arc?ARC.total:G.saved+(meta<Infinity?'/'+meta:'')); drawText(placar,6,6,CREAM);
+  if(FASE&&!arc){ // central: o tempo da fase; contra o relógio, o que falta
+    const rel=temMod('relogio'), s=rel?Math.max(0,FASE.tempo-G.t):G.t;
+    drawText(relogio(s),16+placar.length*6,6,rel&&s<20&&((G.t*4)|0)%2?RED:DIM);
+  }
   const w=44, hp=G.heli.hp/100;
   ctx.fillStyle='rgba(237,230,207,.18)'; ctx.fillRect(6,19,w,4);
   ctx.fillStyle=hp>0.35?CREAM:RED; ctx.fillRect(6,19,Math.round(w*hp),4);
   drawText('CASCO',6+w+4,17,DIM);
   let ly=28;
+  if(arc){ drawText(G.corredor?'CORREDOR ABERTO':'CORREDOR EM '+Math.max(0,COTA-G.saved),6,ly,G.corredor?CREAM:DIM); ly+=10; } // central
+  if(MODO==='campanha'&&OP){ drawText('MISSÃO '+(OP.missao+1)+'/'+CAMPANHA.missoes.length+'  HELICÓPTEROS '+OP.vidas,6,ly,DIM); ly+=10; }
   if(MAPA&&MAPA.painel) ly=MAPA.painel(ly); // central
-  if(G.riders.length){ drawText('NA CORDA '+G.riders.length+'/'+CAP,6,ly,DIM); ly+=9; }
-  if(G.swim.length) drawText('NA ÁGUA '+G.swim.length,6,ly,DIM);
-  if(G.hintT>0&&G.hint){ const c=bubbleCv(G.hint,22); ctx.globalAlpha=Math.min(1,G.hintT*2); ctx.drawImage(c,Math.round(W/2-c.width/2),48); ctx.globalAlpha=1; }
+  if(G.brilhos.length){ estrela(6,ly+1,true); drawText(G.brilhos.filter(b=>b.velha||b.pega).length+'/'+G.brilhos.length,16,ly,DIM); ly+=10; } // central
+  for(const k in CAIXAS){ const s=G.buff[k]; if(!(s>0)) continue; drawText(CAIXAS[k].nome,6,ly,CREAM); const bw=Math.round(30*Math.min(1,s/CAIXAS[k].seg)); ctx.fillStyle=CREAM; ctx.fillRect(12+CAIXAS[k].nome.length*6,ly+3,bw,2); ly+=10; } // central: as caixas
+  if(G.riders.length){ drawText('NA CORDA '+G.riders.length+'/'+G.cap,6,ly,DIM); ly+=9; }
+  if(G.swim.length){ drawText('NA ÁGUA '+G.swim.length,6,ly,DIM); ly+=9; }
+  const ay=Math.max(86,ly+14); // central: com mais linhas no painel, a dica e as setas descem junto
+  if(G.hintT>0&&G.hint){ const c=bubbleCv(G.hint,22), x=Math.round(W/2-c.width/2); ctx.globalAlpha=Math.min(1,G.hintT*2); ctx.drawImage(c,x,x<150?Math.max(48,ly+4):48); ctx.globalAlpha=1; }
   // setas de orientação
   const h=G.heli;
   if(G.riders.length){
-    const cx=KC-G.camX; if(cx<-60||cx>W+60){ const d=Math.round(Math.abs(KC-h.x)/4); arrow(cx<0?-1:1,86,(FASE?FASE.base.nome:'PORTA-AVIÕES')+' '+d+'M',CREAM); }
+    const cx=KC-G.camX; if(cx<-60||cx>W+60){ const d=Math.round(Math.abs(KC-h.x)/4); arrow(cx<0?-1:1,ay,(FASE?FASE.base.nome:'PORTA-AVIÕES')+' '+d+'M',CREAM); }
   } else {
     let best=null,bd=1e9,inWater=false;
     for(const g of G.groups){ if(!g.people.some(p=>p.st==='raft')) continue; const d=Math.abs(g.x-h.x); if(d<bd){bd=d;best=g;inWater=false;} }
     for(const s of G.swim){ if(s.st!=='swim') continue; const d=Math.abs(s.x-h.x); if(d<bd){bd=d;best=s;inWater=true;} }
-    if(best){ const sx=best.x-G.camX; if(sx<-30||sx>W+30) arrow(sx<0?-1:1,86,(inWater?'NA ÁGUA ':'NÁUFRAGOS ')+Math.round(bd/4)+'M',CREAM); }
+    if(best){ const sx=best.x-G.camX; if(sx<-30||sx>W+30) arrow(sx<0?-1:1,ay,(inWater?'NA ÁGUA ':'NÁUFRAGOS ')+Math.round(bd/4)+'M',CREAM); }
   }
-  if(G.tor&&G.tor.k>0.3){ const sx=G.tor.x-G.camX; if(sx<-40||sx>W+40) arrow(sx<0?-1:1,102,'TORNADO',RED); }
+  if(G.tor&&G.tor.k>0.3){ const sx=G.tor.x-G.camX; if(sx<-40||sx>W+40) arrow(sx<0?-1:1,ay+16,'TORNADO',RED); }
+  if(G.corredor){ const sx=G.corredor.x-G.camX; if(sx<-30||sx>W+30) arrow(sx<0?-1:1,ay+32,'CORREDOR '+Math.round(Math.abs(G.corredor.x-h.x)/4)+'M',CREAM); } // central
 }
+
+/* central: as caixas, o corredor do arcade, o escudo e o escuro da campanha */
+function drawCaixas(){
+  for(const c of G.caixas){
+    const sx=Math.round(c.x-G.camX), y=Math.round(c.y); if(sx<-16||sx>W+16) continue;
+    if(c.vida<4&&((G.t*8)|0)%2) continue; // pisca antes de afundar
+    if(!c.pousou){ // o paraquedas
+      ctx.fillStyle=CREAM; ctx.fillRect(sx-5,y-21,11,1); ctx.fillRect(sx-7,y-20,15,2); ctx.fillRect(sx-8,y-18,3,1); ctx.fillRect(sx-1,y-18,3,1); ctx.fillRect(sx+6,y-18,3,1);
+      ctx.fillStyle='rgba(237,230,207,.55)'; ln(ctx,sx-7,y-17,sx-3,y-6); ln(ctx,sx+7,y-17,sx+3,y-6);
+    }
+    ctx.fillStyle='#161614'; ctx.fillRect(sx-4,y-5,9,9);
+    ctx.fillStyle=CREAM; ctx.fillRect(sx-5,y-6,11,1); ctx.fillRect(sx-5,y+4,11,1); ctx.fillRect(sx-5,y-5,1,9); ctx.fillRect(sx+5,y-5,1,9);
+    if(c.tipo==='regen'){ ctx.fillStyle=RED; ctx.fillRect(sx-1,y-3,3,7); ctx.fillRect(sx-3,y-1,7,3); }
+    else if(c.tipo==='escudo'){ ctx.fillStyle=CREAM; ctx.fillRect(sx-3,y-3,7,3); ctx.fillRect(sx-2,y,5,2); ctx.fillRect(sx-1,y+2,3,1); }
+    else { ctx.fillStyle=CREAM; for(const d of [-3,1]){ ctx.fillRect(sx+d,y-3,1,1); ctx.fillRect(sx+d+1,y-2,1,1); ctx.fillRect(sx+d+2,y-1,1,1); ctx.fillRect(sx+d+1,y,1,1); ctx.fillRect(sx+d,y+1,1,1); } }
+  }
+}
+function drawCorredor(){
+  const C=G.corredor; if(!C) return;
+  const sx=Math.round(C.x-G.camX), y=Math.round(H*0.64-C.a), w=52, h=44, t=G.t; if(sx<-40||sx>W+40) return;
+  ctx.fillStyle='rgba(237,230,207,.05)'; ctx.fillRect(sx-w/2,y-h/2,w,h);
+  ctx.strokeStyle=CREAM; ctx.lineWidth=1; ctx.setLineDash([4,3]); ctx.lineDashOffset=-t*18; ctx.strokeRect(sx-w/2+.5,y-h/2+.5,w-1,h-1); ctx.setLineDash([]); ctx.lineDashOffset=0;
+  ctx.fillStyle=((t*3)|0)&1?RED:'#5a1a1a'; for(const [a,b] of [[-1,-1],[1,-1],[-1,1],[1,1]]) ctx.fillRect(sx+a*(w/2)-1,y+b*(h/2)-1,3,3);
+  for(let k=0;k<3;k++){ // setas que entram
+    const f=(t*1.1+k/3)%1, ax=Math.round(sx-15+f*26);
+    ctx.fillStyle='rgba(237,230,207,'+(0.2+0.7*Math.sin(f*Math.PI)).toFixed(2)+')';
+    for(let j=-3;j<=3;j++) ctx.fillRect(ax+3-Math.abs(j),y+j,2,1);
+  }
+  drawText('CORREDOR',sx,y-h/2-11,CREAM,1,'center');
+  if(C.dentro>0){ ctx.fillStyle=CREAM; ctx.fillRect(sx-w/2,y+h/2+3,Math.round(w*Math.min(1,C.dentro/0.7)),2); }
+}
+function drawEscudo(){
+  const h=G.heli; if(!(G.buff.escudo>0)||G.dead||(G.buff.escudo<2&&((G.t*10)|0)%2)) return;
+  ctx.strokeStyle='rgba(237,230,207,.75)'; ctx.lineWidth=1; ctx.setLineDash([3,3]); ctx.lineDashOffset=G.t*14;
+  ctx.beginPath(); ctx.ellipse(Math.round(h.x-G.camX)+.5,Math.round(h.y)+.5,38,21,0,0,TAU); ctx.stroke(); ctx.setLineDash([]); ctx.lineDashOffset=0;
+}
+const MASCARAS=new Map();
+function mascara(r,cor){ // um furo pontilhado de raio r no escuro: desenhado uma vez, depois é um drawImage
+  const k=r+cor; let c=MASCARAS.get(k); if(c) return c;
+  c=mk(r*2,r*2); const g=c.getContext('2d'); g.fillStyle=cor;
+  for(let y=0;y<r*2;y++) for(let x=0;x<r*2;x++){ const d=sstep(0.42,1,Math.hypot(x-r+.5,y-r+.5)/r); if(d>BAYER[(y&3)*4+(x&3)]/16) g.fillRect(x,y,1,1); }
+  MASCARAS.set(k,c); return c;
+}
+function drawEscuro(){
+  const noite=temMod('noite'); if(!noite&&!temMod('neblina')) return;
+  const r=noite?78:118, cor=noite?'#030303':'#34332e', a=(noite?0.9:0.84)*(1-Math.min(1,lightA()*4));
+  const cx=Math.round(G.heli.x-G.camX), cy=Math.round(G.heli.y+(noite?16:0)), m=mascara(r,cor);
+  ctx.globalAlpha=a; ctx.fillStyle=cor;
+  ctx.fillRect(0,0,W,Math.max(0,cy-r)); ctx.fillRect(0,cy+r,W,Math.max(0,H-cy-r)); ctx.fillRect(0,cy-r,Math.max(0,cx-r),r*2); ctx.fillRect(cx+r,cy-r,Math.max(0,W-cx-r),r*2);
+  ctx.drawImage(m,cx-r,cy-r); ctx.globalAlpha=1;
+}
+
+/* central: os avisos de conquista, um por vez */
+const TOM_NIVEL=['rgba(237,230,207,.2)','#a97b52','#b9b29a',CREAM];
+function medalha(x,y,n,e=1){ // 9 x 10: a fita e o disco; o tom diz o nível
+  const F=(a,b,w,h,c)=>{ ctx.fillStyle=c; ctx.fillRect(Math.round(x)+a*e,Math.round(y)+b*e,w*e,h*e); };
+  const fita=n>0?RED:'rgba(237,230,207,.2)', c=TOM_NIVEL[Math.min(3,n)];
+  F(2,0,2,3,fita); F(5,0,2,3,fita); F(2,3,5,1,c); F(1,4,7,5,c); F(2,9,5,1,c);
+  if(n>0) F(3,5,2,2,n>=3?'#fffbe9':'rgba(10,10,9,.28)');
+}
+const TROFEU=['#########','#.#####.#','.#.###.#.','..#####..','...###...','....#....','....#....','..#####..','..#####..'];
+function trofeuIcone(x,y,ganho,e=2){ ctx.fillStyle=ganho?CREAM:'rgba(237,230,207,.18)'; TROFEU.forEach((l,j)=>{ for(let i=0;i<9;i++) if(l[i]==='#') ctx.fillRect(Math.round(x)+i*e,Math.round(y)+j*e,e,e); }); }
+function drawAvisos(){
+  const A=AVISOS[0]; if(!A) return;
+  const dur=2.8, a=clamp(Math.min(A.t*5,(dur-A.t)*4),0,1); if(a<=0) return;
+  const w=Math.max(A.titulo.length,A.nome.length)*6+34, h=29, x=Math.round(W/2-w/2), y=state==='play'||state==='troca'?Math.round(H*0.66):6; // no voo, embaixo, no mar; nos menus, em cima, longe dos botões
+  ctx.globalAlpha=a;
+  ctx.fillStyle='rgba(8,8,7,.94)'; ctx.fillRect(x,y,w,h); ctx.strokeStyle=CREAM; ctx.lineWidth=1; ctx.strokeRect(x+.5,y+.5,w-1,h-1);
+  if(A.n===4) trofeuIcone(x+6,y+5,true,2); else medalha(x+7,y+5,A.n,2);
+  drawText(A.titulo,x+30,y+4,DIM); drawText(A.nome,x+30,y+15,CREAM);
+  ctx.globalAlpha=1;
+}
+
 let SEL=-1; // central: opção escolhida pelo teclado (-1: ninguém usou o teclado)
 function drawMenuBox(it,i){
-  const on=i===SEL;
-  ctx.fillStyle=on?CREAM:'rgba(8,8,7,.85)'; ctx.fillRect(it.x,it.y,it.w,it.h);
-  ctx.strokeStyle=CREAM; ctx.lineWidth=1; ctx.strokeRect(it.x+.5,it.y+.5,it.w-1,it.h-1);
-  const lb=typeof it.label==='function'?it.label():it.label;
-  if(it.sub){ drawText(lb,it.x+it.w/2,it.y+it.h/2-18,on?DARK:CREAM,2,'center'); drawText(it.sub(),it.x+it.w/2,it.y+it.h/2+6,on?DARK:DIM,1,'center'); } // central: as opções grandes dos modos, com uma linha embaixo
-  else drawText(lb,it.x+it.w/2,it.y+it.h/2-4,on?DARK:CREAM,1,'center');
+  if(it.no!==undefined||it.desenho) return; // os que a própria tela desenha
+  const on=i===SEL, off=it.desligado;
+  ctx.fillStyle=on&&!off?CREAM:'rgba(8,8,7,.85)'; ctx.fillRect(it.x,it.y,it.w,it.h);
+  ctx.strokeStyle=off?'rgba(237,230,207,.3)':CREAM; ctx.lineWidth=1; ctx.strokeRect(it.x+.5,it.y+.5,it.w-1,it.h-1);
+  const lb=typeof it.label==='function'?it.label():it.label, cor=off?'rgba(237,230,207,.35)':on?DARK:CREAM;
+  if(it.sub){ drawText(lb,it.x+it.w/2,it.y+it.h/2-18,cor,2,'center'); drawText(typeof it.sub==='function'?it.sub():it.sub,it.x+it.w/2,it.y+it.h/2+6,off?cor:on?DARK:DIM,1,'center'); } // central: as opções grandes, com uma linha embaixo
+  else if(it.grande) drawText(lb,it.x+it.w/2,it.y+it.h/2-9,cor,2,'center');
+  else drawText(lb,it.x+it.w/2,it.y+it.h/2-4,cor,1,'center');
 }
-/* central: a espera da tela inicial, à vista: blocos que enchem, no lugar onde vai surgir o "toque para começar" */
+/* central: a espera da tela inicial, à vista: blocos que enchem, no lugar onde vai surgir o menu */
 function drawCarga(p,al){
   const n=20, bw=n*6+3, x=Math.round(W/2-bw/2), y=H-30, k=p*n;
   ctx.globalAlpha=al;
@@ -1116,35 +1434,183 @@ function drawCarga(p,al){
   for(let i=0;i<n;i++){ ctx.fillStyle=i<(k|0)?CREAM:i<k?DIM:'rgba(237,230,207,.12)'; ctx.fillRect(x+2+i*6,y+2,5,5); }
   ctx.globalAlpha=1;
 }
-function drawOverlay(){
-  if(state==='title'){
-    ctx.fillStyle='rgba(0,0,0,.3)'; ctx.fillRect(0,0,W,H);
-    // mensagem do comandante: fixa, sem piscar
-    const c=bubbleCv(BRIEF,33), py=Math.round(H*0.085);
-    ctx.drawImage(c,Math.round((W-c.width)/2),py);
-    const l=['SEGURE-OS NA CORDA','LEVE AO PORTA-AVIÕES','FUJA DO TORNADO'];
-    if(!TOQUE) l.push('','SETAS OU WASD: PILOTAR  P: PAUSAR');
-    l.forEach((s,i)=>drawText(s,W/2,py+c.height+12+i*13,DIM,1,'center'));
-    // "toque para começar" só depois de TIT_WAIT segundos de tela inicial (surge suave, sem piscar)
-    const a=clamp((TIT-TIT_WAIT)/0.5,0,1);
-    if(a<0.5) drawCarga(clamp(TIT/TIT_WAIT,0,1),1-a*2); // central: até lá, a barra; some enquanto ele surge
-    if(a>0){ ctx.globalAlpha=a; drawText(TOQUE?'TOQUE PARA COMEÇAR':'CLIQUE OU APERTE ENTER',W/2,H-36,CREAM,2,'center'); ctx.globalAlpha=1; }
-  } else if(state==='pause'){
-    ctx.fillStyle='rgba(0,0,0,.65)'; ctx.fillRect(0,0,W,H);
-    drawText('PAUSADO',W/2,H*0.26,CREAM,3,'center'); menu.forEach(drawMenuBox);
-  } else if(state==='over'){
-    ctx.fillStyle='rgba(0,0,0,.6)'; ctx.fillRect(0,0,W,H);
-    if(FASE) drawText(FASE.nome,W/2,H*0.22-18,DIM,1,'center');
-    drawText('FIM DE JOGO',W/2,H*0.22,RED,3,'center');
-    drawText('RESGATADOS',W/2,H*0.22+46,DIM,1,'center'); drawText(G.saved+(FASE?'/'+FASE.meta:''),W/2,H*0.22+58,CREAM,3,'center');
-    if(!FASE||MAPA.tornado) drawText('PERDIDOS '+G.lost,W/2,H*0.22+92,DIM,1,'center');
-    if(!FASE) drawText('RECORDE '+BEST,W/2,H*0.22+106,DIM,1,'center');
-    menu.forEach(drawMenuBox);
-  } else if(state==='fases') drawFases();
-  else if(state==='win') drawVitoria();
-  else if(state==='modos'){ ctx.fillStyle='rgba(0,0,0,.5)'; ctx.fillRect(0,0,W,H); menu.forEach(drawMenuBox); } // central
+const escurecer=a=>{ ctx.fillStyle='rgba(0,0,0,'+a+')'; ctx.fillRect(0,0,W,H); };
+function legenda(t,y,cor){ const w=t.length*6+12; ctx.fillStyle='rgba(8,8,7,.85)'; ctx.fillRect(Math.round(W/2-w/2),y,w,15); drawText(t,W/2,y+4,cor,1,'center'); } // uma linha com fundo, legível por cima do mar
+function drawTitulo(){
+  escurecer(.3);
+  const y=Math.round(H*0.1);
+  drawText('JOGO PIXEL',W/2+2,y+2,'#000',4,'center'); drawText('JOGO PIXEL',W/2,y,CREAM,4,'center');
+  drawText('RESGATE NA TEMPESTADE',W/2,y+48,DIM,1,'center');
+  const a=clamp((TIT-TIT_WAIT)/0.5,0,1);
+  if(a<0.5) drawCarga(clamp(TIT/TIT_WAIT,0,1),1-a*2); // central: até lá, a barra; some enquanto o menu surge
+  if(a>0){ ctx.globalAlpha=a; menu.forEach((it,i)=>{ ctx.globalAlpha=a; drawMenuBox(it,i); }); ctx.globalAlpha=a; const u=menu[menu.length-1]; if(menu.resumo) legenda(menu.resumo,u.y+u.h+8,DIM); ctx.globalAlpha=1; }
 }
-/* central: a lista de fases e o fim de cada uma */
+/* central: a carta dos capítulos. Uma rota de um a outro, com a nota de cada um e o cartão do escolhido embaixo */
+function posCapitulos(){
+  const n=FASES.length, top=64, bot=H-170, deitada=W>=480;
+  return FASES.map((f,i)=>{
+    const u=n>1?i/(n-1):0.5;
+    if(deitada){ const x0=Math.max(36,W/2-320), x1=Math.min(W-36,W/2+320); return {x:Math.round(x0+u*(x1-x0)),y:Math.round((top+bot)/2-Math.sin(i*1.9+0.6)*(bot-top)*0.32)}; }
+    return {x:Math.round(W/2+Math.sin(i*1.7+0.4)*W*0.3),y:Math.round(bot-u*(bot-top))};
+  });
+}
+function drawCarta(){
+  escurecer(.8);
+  drawText('MODO HISTÓRIA',W/2,12,DIM,1,'center'); drawText('CAPÍTULOS',W/2,25,CREAM,2,'center');
+  const P=posCapitulos(), t=G.t;
+  ctx.fillStyle='rgba(237,230,207,.045)'; // a grade da carta náutica
+  for(let x=Math.round(W/2)%24;x<W;x+=24) ctx.fillRect(x,48,1,H-218); for(let y=48;y<H-170;y+=24) ctx.fillRect(0,y,W,1);
+  ctx.lineWidth=1;
+  for(let i=1;i<P.length;i++){ const a=P[i-1], b=P[i], feita=!!PROG[FASES[i-1].chave];
+    ctx.strokeStyle=feita?'rgba(237,230,207,.65)':'rgba(237,230,207,.22)'; ctx.setLineDash(feita?[]:[3,3]);
+    ctx.beginPath(); ctx.moveTo(a.x+.5,a.y+.5); ctx.lineTo(b.x+.5,b.y+.5); ctx.stroke(); }
+  ctx.setLineDash([]);
+  P.forEach((p,i)=>{
+    const lib=liberado(i), feito=PROG[FASES[i].chave], sel=i===CAP_SEL;
+    ctx.fillStyle=feito?CREAM:'#0b0b0a'; ctx.fillRect(p.x-7,p.y-7,15,15);
+    ctx.strokeStyle=lib?CREAM:'rgba(237,230,207,.28)'; ctx.strokeRect(p.x-7.5,p.y-7.5,16,16);
+    if(lib) drawText(String(i+1),p.x+1,p.y-4,feito?DARK:CREAM,1,'center');
+    else { ctx.fillStyle='rgba(237,230,207,.35)'; ctx.fillRect(p.x-2,p.y-1,5,4); ctx.fillRect(p.x-1,p.y-3,1,2); ctx.fillRect(p.x+1,p.y-3,1,2); ctx.fillRect(p.x,p.y-4,1,1); } // cadeado
+    if(feito) for(let k=0;k<3;k++){ ctx.fillStyle=k<feito.e?CREAM:'rgba(237,230,207,.25)'; ctx.fillRect(p.x-5+k*4,p.y+11,3,2); }
+    if(sel){
+      if(((t*2.5)|0)%2===0){ ctx.strokeStyle=CREAM; ctx.strokeRect(p.x-11.5,p.y-11.5,24,24); }
+      ctx.drawImage(HELI[0],Math.round(p.x-HBW/4),Math.round(p.y-27+Math.sin(t*3)*1.5),HBW>>1,HBH>>1);
+    }
+  });
+  const f=FASES[CAP_SEL], c=capituloDe(f), feito=PROG[f.chave], lib=liberado(CAP_SEL);
+  const cw=Math.min(W-16,380), cx=Math.round(W/2-cw/2), cy=H-152, ch=68;
+  ctx.fillStyle='rgba(8,8,7,.92)'; ctx.fillRect(cx,cy,cw,ch); ctx.strokeStyle='rgba(237,230,207,.4)'; ctx.strokeRect(cx+.5,cy+.5,cw-1,ch-1);
+  ctx.drawImage(mini(f),cx+6,cy+6); ctx.strokeStyle='rgba(237,230,207,.25)'; ctx.strokeRect(cx+5.5,cy+5.5,47,31);
+  const x=cx+60;
+  drawText('CAPÍTULO '+(CAP_SEL+1),x,cy+5,DIM); drawText(c?c.titulo:f.nome,x,cy+16,CREAM); drawText(f.nome,x,cy+27,DIM);
+  if(!lib) drawText('VENÇA O CAPÍTULO ANTERIOR',cx+6,cy+48,DIM);
+  else {
+    for(let k=0;k<3;k++) estrela(cx+6+k*10,cy+49,!!feito&&k<feito.e);
+    let tx=cx+42;
+    const n=(f.coletaveis||[]).length; if(n){ const a=contarBitsFase(f); drawText(a+'/'+n+' ESCONDIDAS',tx,cy+48,a>=n?CREAM:DIM); tx+=(String(a).length+String(n).length+12)*6+8; }
+    drawText(feito?'TEMPO '+relogio(feito.t):'RESGATE '+f.meta,cx+cw-6,cy+48,DIM,1,'right');
+  }
+  menu.forEach(drawMenuBox);
+}
+const contarBitsFase=f=>{ let n=0; for(let i=0;i<(f.coletaveis||[]).length;i++) if((ACHADAS[f.chave]|0)&(1<<i)) n++; return n; };
+/* central: a operação da campanha: as missões, os helicópteros e as melhorias */
+function drawOperacao(){
+  escurecer(.76);
+  const deitada=W>=560, col=deitada?Math.round(W/2-250):12;
+  drawText('CAMPANHA',W/2,12,DIM,1,'center');
+  const tl=wrapText(CAMPANHA.nome,Math.floor((W-20)/12)); tl.slice(0,2).forEach((l,i)=>drawText(l,W/2,24+i*18,CREAM,2,'center'));
+  let y=30+tl.slice(0,2).length*18+8;
+  const atual=OP?OP.missao:0, blink=((G.t*3)|0)%2===0;
+  CAMPANHA.missoes.forEach((m,i)=>{
+    const feita=OP&&i<atual, vez=i===atual;
+    if(feita) estrela(col,y,true); else if(vez&&blink){ ctx.fillStyle=CREAM; for(let j=0;j<4;j++) ctx.fillRect(col+1+j,y+j,1,7-2*j); }
+    drawText((i+1)+'. '+m.nome,col+12,y,vez?CREAM:feita?DIM:'rgba(237,230,207,.4)');
+    y+=13;
+  });
+  let dy=deitada?30+tl.slice(0,2).length*18+8:y+8, dx=deitada?Math.round(W/2+10):col;
+  const m=CAMPANHA.missoes[atual];
+  drawText('CONDIÇÕES',dx,dy,DIM); drawText(m.modificadores.length?m.modificadores.map(k=>MODS[k]).join(' + '):'NORMAIS',dx+66,dy,m.modificadores.length?RED:CREAM); dy+=13;
+  drawText('HELICÓPTEROS',dx,dy,DIM); for(let i=0;i<(OP?OP.vidas:3);i++) ctx.drawImage(HELI[0],dx+80+i*36,dy-2,HBW>>1,HBH>>1); dy+=17;
+  const mel=OP?Object.entries(OP.melhorias):[];
+  if(mel.length){ drawText('MELHORIAS',dx,dy,DIM); dy+=11; mel.forEach(([k,n])=>{ drawText(MELHORIAS[k].nome+' '+n+'/'+MELHORIAS[k].maximo,dx+8,dy,CREAM); dy+=10; }); }
+  if(OP&&OP.resgatados) drawText('RESGATADOS '+OP.resgatados,dx,dy+(mel.length?6:0),DIM);
+  if(menu.confirmar) drawText('APERTE DE NOVO PARA COMEÇAR DO ZERO',W/2,menu[0].y-14,RED,1,'center');
+  menu.forEach(drawMenuBox);
+}
+function drawOficina(){
+  escurecer(.7);
+  drawText('OFICINA',W/2,Math.round(H*0.08),CREAM,2,'center'); drawText('ESCOLHA UMA MELHORIA',W/2,Math.round(H*0.08)+22,DIM,1,'center');
+  menu.forEach((it,i)=>{
+    if(!it.melhoria){ drawMenuBox(it,i); return; }
+    const on=i===SEL, M=MELHORIAS[it.melhoria], tem=(OP.melhorias[it.melhoria]||0);
+    ctx.fillStyle=on?'rgba(58,56,49,.96)':'rgba(8,8,7,.9)'; ctx.fillRect(it.x,it.y,it.w,it.h);
+    ctx.strokeStyle=on?CREAM:'rgba(237,230,207,.4)'; ctx.strokeRect(it.x+.5,it.y+.5,it.w-1,it.h-1);
+    drawText(M.nome,it.x+8,it.y+7,CREAM);
+    wrapText(M.descricao,Math.floor((it.w-16)/6)).slice(0,3).forEach((l,k)=>drawText(l,it.x+8,it.y+21+k*10,DIM));
+    for(let k=0;k<M.maximo;k++){ ctx.fillStyle=k<tem?CREAM:k===tem?(((G.t*4)|0)%2?CREAM:DIM):'rgba(237,230,207,.2)'; ctx.fillRect(it.x+it.w-10-(M.maximo-1-k)*7,it.y+8,5,5); }
+  });
+  const prox=CAMPANHA.missoes[OP.missao]; drawText('A SEGUIR: '+prox.nome,W/2,H-30,DIM,1,'center');
+}
+/* central: a troca de teclas. Enter numa tecla e a próxima que apertar fica no lugar */
+let OUVINDO=null;
+function drawTeclas(){
+  escurecer(.7);
+  drawText('TECLAS',W/2,Math.round(H*0.1),CREAM,2,'center');
+  const it0=menu[0]; ACOES.forEach((a,l)=>drawText(a.nome,menu.x0,it0.y+l*28+6,CREAM));
+  menu.forEach((it,i)=>{
+    if(it.acao===undefined){ drawMenuBox(it,i); return; }
+    const on=i===SEL, ouv=OUVINDO&&OUVINDO.acao===it.acao&&OUVINDO.lugar===it.lugar, cod=TECLAS[it.acao][it.lugar];
+    ctx.fillStyle=on&&!ouv?CREAM:'rgba(8,8,7,.85)'; ctx.fillRect(it.x,it.y,it.w,it.h);
+    ctx.strokeStyle=ouv?RED:CREAM; ctx.strokeRect(it.x+.5,it.y+.5,it.w-1,it.h-1);
+    drawText(ouv?(((G.t*3)|0)%2?'APERTE...':''):nomeDaTecla(cod),it.x+it.w/2,it.y+it.h/2-4,ouv?RED:on?DARK:cod?CREAM:DIM,1,'center');
+  });
+  const ult=menu[menu.length-1];
+  if(OUVINDO||TOQUE) legenda(OUVINDO?'ESC CANCELA  -  BACKSPACE LIMPA':'NO TOQUE, USE OS BOTÕES DA TELA',ult.y+ult.h+10,DIM);
+}
+/* central: as conquistas e os troféus, com a barra até o próximo nível */
+let ROLA=0;
+function drawConquistas(){
+  escurecer(.72);
+  const v=valores(progresso()), ganhos=trofeus(progresso(),CONQUISTAS);
+  drawText('CONQUISTAS',W/2,12,CREAM,2,'center');
+  const ouro=CONQUISTAS.filter(c=>nivel(c,v[c.metrica])===3).length;
+  drawText('TROFÉUS '+ganhos.size+'/'+TROFEUS.length+'  -  OURO '+ouro+'/'+CONQUISTAS.length,W/2,32,DIM,1,'center');
+  const sel=menu[SEL];
+  menu.forEach((it,i)=>{
+    const on=i===SEL;
+    if(it.trofeu){ const g=ganhos.has(it.trofeu.chave); if(on){ ctx.strokeStyle=CREAM; ctx.strokeRect(it.x+.5,it.y+.5,it.w-1,it.h-1); } trofeuIcone(it.x+Math.round((it.w-18)/2),it.y+4,g,2); return; }
+    if(it.conquista){
+      if(it.y<menu.topo-2||it.y+it.h>menu.fundo+2) return;
+      const c=it.conquista, val=v[c.metrica], n=nivel(c,val), alvo=c.niveis[Math.min(2,n)];
+      ctx.fillStyle=on?'rgba(58,56,49,.96)':'rgba(8,8,7,.86)'; ctx.fillRect(it.x,it.y,it.w,it.h);
+      ctx.strokeStyle=on?CREAM:'rgba(237,230,207,.22)'; ctx.strokeRect(it.x+.5,it.y+.5,it.w-1,it.h-1);
+      // o nome e as três medalhas (o tom diz o nível); embaixo, o que falta; e a barra até o próximo
+      drawText(c.nome,it.x+6,it.y+4,n?CREAM:DIM); for(let k=0;k<3;k++) medalha(it.x+it.w-39+k*11,it.y+3,n>k?k+1:0,1);
+      drawText(descrever(c,val),it.x+6,it.y+15,DIM);
+      const cont=n===3?'OURO':Math.min(val,alvo)+'/'+alvo, bw=it.w-18-cont.length*6, p=n===3?1:clamp(val/alvo,0,1);
+      ctx.fillStyle='rgba(237,230,207,.15)'; ctx.fillRect(it.x+6,it.y+28,bw,2); ctx.fillStyle=n===3?CREAM:DIM; ctx.fillRect(it.x+6,it.y+28,Math.round(bw*p),2);
+      drawText(cont,it.x+it.w-6,it.y+25,n===3?CREAM:DIM,1,'right');
+      return;
+    }
+    drawMenuBox(it,i);
+  });
+  const tr=sel&&sel.trofeu?sel.trofeu:null;
+  if(tr){ const g=ganhos.has(tr.chave); drawText(tr.nome,W/2,menu.topo-24,g?CREAM:DIM,1,'center'); drawText(tr.descricao,W/2,menu.topo-13,DIM,1,'center'); }
+  // a barra de rolagem
+  const total=CONQUISTAS.length, cabe=menu.cabe; if(total>cabe){ const x=menu.lista+menu.largura+4, h=menu.fundo-menu.topo, bh=Math.max(10,Math.round(h*cabe/total)); ctx.fillStyle='rgba(237,230,207,.15)'; ctx.fillRect(x,menu.topo,2,h); ctx.fillStyle=CREAM; ctx.fillRect(x,menu.topo+Math.round((h-bh)*ROLA/(total-cabe)),2,bh); }
+}
+function drawOverlay(){
+  if(state==='title') drawTitulo();
+  else if(state==='pause'){ escurecer(.65); drawText('PAUSADO',W/2,H*0.24,CREAM,3,'center'); menu.forEach(drawMenuBox); }
+  else if(state==='over') drawFim();
+  else if(state==='win') drawVitoria();
+  else if(state==='modos'){ escurecer(.5); drawText('JOGAR',W/2,menu[0].y-34,CREAM,2,'center'); menu.forEach(drawMenuBox); }
+  else if(state==='carta') drawCarta();
+  else if(state==='operacao') drawOperacao();
+  else if(state==='oficina') drawOficina();
+  else if(state==='teclas') drawTeclas();
+  else if(state==='conquistas') drawConquistas();
+  else if(state==='cena') drawCena();
+  else if(state==='troca') drawTroca();
+  drawAvisos();
+}
+function drawFim(){
+  escurecer(.6);
+  const y=Math.round(H*0.2), arc=MODO==='arcade', camp=MODO==='campanha';
+  if(camp){
+    drawText(G.fimOp?'OPERAÇÃO ENCERRADA':'HELICÓPTERO PERDIDO',W/2,y,RED,2,'center');
+    if(G.esgotou) drawText('O TEMPO ACABOU',W/2,y+24,CREAM,1,'center');
+    drawText(G.fimOp?'CHEGOU ATÉ A MISSÃO '+(G.opMissao+1):'RESTAM '+G.vidas+(G.vidas===1?' HELICÓPTERO':' HELICÓPTEROS'),W/2,y+40,DIM,1,'center');
+    drawText('RESGATADOS',W/2,y+62,DIM,1,'center'); drawText(String(G.fimOp?G.opResgatados:G.saved),W/2,y+74,CREAM,3,'center');
+  } else {
+    if(FASE&&!arc) drawText(FASE.nome,W/2,y-18,DIM,1,'center');
+    drawText('FIM DE JOGO',W/2,y,RED,3,'center');
+    drawText('RESGATADOS',W/2,y+46,DIM,1,'center'); drawText(arc?String(ARC.total):G.saved+'/'+metaDaPartida(),W/2,y+58,CREAM,3,'center');
+    if(arc){ drawText('MAPAS '+(ARC.trocas+1)+'  -  PERDIDOS '+G.lost,W/2,y+92,DIM,1,'center'); drawText('RECORDE '+BEST,W/2,y+106,DIM,1,'center'); }
+    else if(MAPA&&MAPA.tornado) drawText('PERDIDOS '+G.lost,W/2,y+92,DIM,1,'center');
+  }
+  menu.forEach(drawMenuBox);
+}
 const ESTRELA=['...#...','...#...','#######','.#####.','..###..','.##.##.','.#...#.'];
 function estrela(x,y,cheia,n=1){ ctx.fillStyle=cheia?CREAM:'rgba(237,230,207,.22)'; ESTRELA.forEach((l,j)=>{ for(let i=0;i<7;i++) if(l[i]==='#') ctx.fillRect(Math.round(x)+i*n,Math.round(y)+j*n,n,n); }); }
 const MINIS=new Map();
@@ -1154,34 +1620,59 @@ function mini(f){
   f.mini(g,KIT);
   MINIS.set(f,c); return c;
 }
-function drawCartaoFase(it,i){
-  const on=i===SEL, f=it.fase, feito=PROG[f.chave];
-  ctx.fillStyle=on?'rgba(58,56,49,.96)':'rgba(8,8,7,.88)'; ctx.fillRect(it.x,it.y,it.w,it.h);
-  ctx.strokeStyle=on?CREAM:'rgba(237,230,207,.34)'; ctx.lineWidth=1; ctx.strokeRect(it.x+.5,it.y+.5,it.w-1,it.h-1);
-  ctx.drawImage(mini(f),it.x+4,it.y+4);
-  ctx.strokeStyle='rgba(237,230,207,.25)'; ctx.strokeRect(it.x+3.5,it.y+3.5,47,31);
-  const x=it.x+59; drawText((FASES.indexOf(f)+1)+'. '+f.nome,x,it.y+6,CREAM);
-  for(let k=0;k<3;k++) estrela(x+k*10,it.y+22,!!feito&&k<feito.e); drawText(feito?'TEMPO '+relogio(feito.t):'RESGATE '+f.meta,x+36,it.y+20,DIM);
-}
-function drawFases(){
-  ctx.fillStyle='rgba(0,0,0,.62)'; ctx.fillRect(0,0,W,H);
-  drawText('ESCOLHA A FASE',W/2,menu[0].y-32,CREAM,2,'center');
-  menu.forEach((it,i)=>it.fase?drawCartaoFase(it,i):drawMenuBox(it,i)); // o "mar sem fim" é o arcade, nos modos; no lugar dele, VOLTAR
-}
 function drawVitoria(){
-  ctx.fillStyle='rgba(0,0,0,.66)'; ctx.fillRect(0,0,W,H);
-  const y=Math.round(H*0.16), ultima=FASES.indexOf(FASE)===FASES.length-1;
+  escurecer(.66);
+  const y=Math.round(H*0.16);
+  if(MODO==='campanha'){
+    drawText(MISSAO?MISSAO.nome:'',W/2,y-18,DIM,1,'center');
+    drawText(G.fimOp?'OPERAÇÃO CONCLUÍDA!':'MISSÃO CUMPRIDA!',W/2,y,CREAM,2,'center');
+    ['RESGATADOS '+G.saved,'CASCO '+Math.round(G.heli.hp)+'%','TEMPO '+relogio(G.tempo),G.fimOp?'TOTAL RESGATADO '+G.opResgatados:'HELICÓPTEROS '+G.vidas].forEach((l,k)=>drawText(l,W/2,y+36+k*13,CREAM,1,'center'));
+    menu.forEach(drawMenuBox); return;
+  }
+  const ultima=FASES.indexOf(FASE)===FASES.length-1;
   drawText(FASE.nome,W/2,y-18,DIM,1,'center');
-  drawText(ultima?'MISSÃO CUMPRIDA!':'FASE CUMPRIDA!',W/2,y,CREAM,2,'center');
+  drawText(ultima?'HISTÓRIA CONCLUÍDA!':'CAPÍTULO CUMPRIDO!',W/2,y,CREAM,2,'center');
   G.notas.forEach((n,k)=>estrela(W/2-46+k*34,y+34,n,3));
   ['RESGATADOS '+G.saved,'CASCO '+Math.round(G.heli.hp)+'%','TEMPO '+relogio(G.tempo)+(G.recorde?' - RECORDE!':'')].forEach((l,k)=>drawText(l,W/2,y+72+k*13,CREAM,1,'center'));
   const falta=[null,'ESTRELA: CHEGUE COM O CASCO ACIMA DE 50%','ESTRELA: TERMINE EM ATÉ '+relogio(FASE.tempo)].filter((l,k)=>l&&!G.notas[k]);
-  if(ultima) falta.unshift('TODO MUNDO VOLTOU PARA CASA, PILOTO.');
+  const n=G.brilhos.length; if(n){ const a=G.brilhos.filter(b=>b.velha||b.pega).length; falta.push(a<n?'ESCONDIDAS NESTE MAPA: '+a+'/'+n:'TODAS AS ESCONDIDAS DESTE MAPA!'); }
   falta.forEach((l,k)=>drawText(l,W/2,y+118+k*13,DIM,1,'center'));
   menu.forEach(drawMenuBox);
 }
+/* central: a cena, por cima do mapa escurecido: o título do capítulo e depois cada fala, com o retrato de quem fala */
+const RETRATOS=new Map();
+function retrato(quem){
+  let c=RETRATOS.get(quem); if(c) return c;
+  c=mk(16,16); const g=c.getContext('2d'), p=PERSONAGENS[quem];
+  if(p) p.retrato.forEach((l,y)=>{ for(let x=0;x<16;x++){ const col={'#':CREAM,'+':DIM,'r':RED,'k':DARK}[l[x]]; if(col){ g.fillStyle=col; g.fillRect(x,y,1,1); } } });
+  RETRATOS.set(quem,c); return c;
+}
+function drawCena(){
+  const C=CENA; if(!C) return;
+  escurecer(.5);
+  if(C.i<0){
+    const a=clamp(Math.min(C.t*3,(CENA_TITULO-C.t)*3),0,1); ctx.globalAlpha=a;
+    drawText(C.titulo.cap,W/2,H*0.36,DIM,1,'center');
+    wrapText(C.titulo.nome,Math.floor((W-24)/12)).forEach((l,i)=>drawText(l,W/2,H*0.36+16+i*20,CREAM,2,'center'));
+    ctx.globalAlpha=1;
+  } else {
+    const f=C.falas[C.i], p=PERSONAGENS[f.quem], bw=Math.min(W-16,460), bx=Math.round((W-bw)/2);
+    const L=wrapText(f.texto,Math.floor((bw-56)/6)), bh=Math.max(48,24+L.length*10+6), by=H-bh-18;
+    ctx.fillStyle='rgba(6,6,5,.94)'; ctx.fillRect(bx,by,bw,bh); ctx.strokeStyle=CREAM; ctx.lineWidth=1; ctx.strokeRect(bx+.5,by+.5,bw-1,bh-1);
+    ctx.fillStyle='#0b0b0a'; ctx.fillRect(bx+6,by+6,34,34); ctx.strokeStyle='rgba(237,230,207,.5)'; ctx.strokeRect(bx+6.5,by+6.5,33,33);
+    ctx.drawImage(retrato(f.quem),bx+7,by+7,32,32);
+    drawText(p?p.nome:f.quem,bx+48,by+6,CREAM);
+    let n=Math.floor(C.t*VEL_CENA);
+    L.forEach((l,i)=>{ const k=Math.min(n,l.length); if(k>0){ const c=textCv(l,CREAM), w=Math.min(c.width,k*6); ctx.drawImage(c,0,0,w,c.height,bx+48,by+19+i*10,w,c.height); } n-=l.length+1; });
+    if(C.t*VEL_CENA>=f.texto.length&&((G.t*2.5)|0)%2===0){ ctx.fillStyle=CREAM; const x=bx+bw-12, y=by+bh-9; ctx.fillRect(x,y,5,1); ctx.fillRect(x+1,y+1,3,1); ctx.fillRect(x+2,y+2,1,1); }
+    drawText((C.i+1)+'/'+C.falas.length,bx+bw-6,by+6,'rgba(237,230,207,.35)',1,'right');
+  }
+  ctx.fillStyle='rgba(8,8,7,.85)'; ctx.fillRect(SKIP.x,SKIP.y,SKIP.w,SKIP.h);
+  ctx.strokeStyle=CREAM; ctx.lineWidth=1; ctx.strokeRect(SKIP.x+.5,SKIP.y+.5,SKIP.w-1,SKIP.h-1);
+  drawText('PULAR',SKIP.x+SKIP.w/2,SKIP.y+1,CREAM,2,'center');
+}
 function render(){
-  if(state==='story'){ ctx.setTransform(1,0,0,1,0,0); ctx.fillStyle='#000'; ctx.fillRect(0,0,W,H); drawStory(); return; }
+  if(state==='story'){ ctx.setTransform(1,0,0,1,0,0); ctx.fillStyle='#000'; ctx.fillRect(0,0,W,H); drawStory(); drawAvisos(); return; }
   const sh=G.shk, ox=sh>0.05?(Math.random()*2-1)*sh:0, oy=sh>0.05?(Math.random()*2-1)*sh:0;
   ctx.setTransform(1,0,0,1,Math.round(ox),Math.round(oy));
   drawSky();
@@ -1192,16 +1683,18 @@ function render(){
   drawMid();
   drawRafts(); drawSwim();
   if(MAPA&&MAPA.perigo) MAPA.perigo();
+  drawBrilhos(); drawCaixas(); drawCorredor(); // central
   drawTornado();
   if(state==='title') drawBuoy();
   layer(sx=>frontY(sx,G.camX,G.t),PAT.front,1.25,[4,3],0.8);
   if(state==='title') buoyFoam();
-  drawHeli(); drawRope(); drawParts();
+  drawHeli(); drawEscudo(); drawRope(); drawParts();
   ctx.setTransform(1,0,0,1,0,0);
   if(MAPA&&MAPA.frente) MAPA.frente();
   if(!MAPA||!MAPA.semChuva) drawRain();
+  drawEscuro(); // central: noite e neblina da campanha
   drawBubbles();
-  if(state!=='title'&&state!=='fases'&&state!=='win'&&state!=='modos') drawHUD();
+  if(state==='play'||state==='pause'||state==='over'||state==='troca') drawHUD();
   drawOverlay();
 }
 
@@ -1230,37 +1723,103 @@ function pauseGame(){
   state='pause'; setUI(); Snd.suspend(); montarMenu();
 }
 /* central: os menus ficam numa função só, para voltarem ao centro quando a janela muda de tamanho */
+const B=(label,y,act,extra)=>({label,x:Math.round(W/2-70),y:Math.round(y),w:140,h:26,act,...extra});
 function montarMenu(){
-  SEL=-1;
-  const daLista=MODO==='fase', voltar=y=>({label:daLista?'FASES':'MENU',x:W/2-70,y,w:140,h:26,act:daLista?irParaFases:irParaModos}); // volta para onde a partida foi escolhida
-  if(state==='over') menu=[{label:'TENTAR DE NOVO',x:W/2-70,y:H*0.62,w:140,h:26,act:()=>{ startGame(); }},voltar(H*0.62+36)];
-  else if(state==='win'){
-    const prox=FASES[FASES.indexOf(FASE)+1], y=H*0.62;
-    if(!prox&&MODO==='historia') menu=[voltar(y),{label:'JOGAR DE NOVO',x:W/2-70,y:y+36,w:140,h:26,act:startGame}]; // o fim da história: Enter volta aos modos
-    else menu=[...(prox?[{label:'PRÓXIMA FASE',x:W/2-70,y,w:140,h:26,act:()=>escolher(prox)}]:[]),
-      {label:'JOGAR DE NOVO',x:W/2-70,y:y+(prox?36:0),w:140,h:26,act:startGame},voltar(y+(prox?72:36))];
+  SEL=-1; menu=[];
+  const sair=MODO==='historia'?['CAPÍTULOS',irParaCarta]:MODO==='campanha'?['OPERAÇÃO',irParaOperacao]:['MENU',irParaModos]; // volta para onde a partida foi escolhida
+  if(state==='title'){ // jogar, teclas e conquistas, depois da barra de carregando
+    const w=180, x=Math.round(W/2-w/2), y=Math.round(H*0.38);
+    menu=[{label:'JOGAR',grande:true,x,y,w,h:36,act:irParaModos},{label:'CONFIGURAR TECLAS',x,y:y+46,w,h:26,act:()=>irPara('teclas')},{label:'CONQUISTAS',x,y:y+80,w,h:26,act:()=>{ ROLA=0; irPara('conquistas'); }}];
+    const v=valores(progresso());
+    menu.resumo='TROFÉUS '+trofeus(progresso(),CONQUISTAS).size+'/'+TROFEUS.length+'  -  OURO '+CONQUISTAS.filter(c=>nivel(c,v[c.metrica])===3).length+'/'+CONQUISTAS.length;
   }
-  else if(state==='modos'){ // história e arcade, grandes; a lista de fases, menor, embaixo
-    const w=200, h=50, x=Math.round(W/2-w/2), y=Math.round(H/2-76);
+  else if(state==='modos'){ // os três modos, grandes, com uma linha de onde parou
+    const w=214, h=50, x=Math.round(W/2-w/2), y=Math.round(H/2-112), i=capituloAtual(), tudo=FASES.every(f=>PROG[f.chave]);
     menu=[
-      {label:'MODO HISTÓRIA',sub:()=>{ const f=proximaDaHistoria(); return f?'FASE '+(FASES.indexOf(f)+1)+' DE '+FASES.length:'TUDO CONCLUÍDO'; },x,y,w,h,act:()=>escolher(proximaDaHistoria()||FASES[0],'historia')},
-      {label:'MODO ARCADE',sub:()=>'MAR SEM FIM - RECORDE '+BEST,x,y:y+h+10,w,h,act:()=>escolher(null,'arcade')},
-      {label:'ESCOLHER FASE',x:W/2-70,y:y+2*h+26,w:140,h:26,act:irParaFases}
+      {label:'HISTÓRIA',sub:tudo?'CONCLUÍDA - '+valores(progresso()).estrelas+'/'+3*FASES.length+' ESTRELAS':'CAPÍTULO '+(i+1)+' DE '+FASES.length,x,y,w,h,act:irParaCarta},
+      {label:'CAMPANHA',sub:OP?'MISSÃO '+(OP.missao+1)+' DE '+CAMPANHA.missoes.length+' - '+OP.vidas+(OP.vidas===1?' HELICÓPTERO':' HELICÓPTEROS'):'OPERAÇÃO NOVA',x,y:y+h+10,w,h,act:irParaOperacao},
+      {label:'ARCADE',sub:'MAR SEM FIM - RECORDE '+BEST,x,y:y+2*(h+10),w,h,act:()=>comecarArcade(true)},
+      B('VOLTAR',y+3*(h+10)+6,irParaTitulo)
     ];
   }
-  else if(state==='fases'){ // uma coluna em pé, duas deitada; o VOLTAR fecha a lista
-    const col=W>=540?2:1, w=col===2?250:246, h=38, vao=6, lin=Math.ceil(FASES.length/col);
-    const alto=lin*(h+vao)+30, x0=Math.round((W-(col*w+(col-1)*vao))/2), y0=Math.round(Math.max(46,(H-alto)/2+14));
-    menu=FASES.map((f,i)=>({fase:f,x:x0+(i%col)*(w+vao),y:y0+Math.floor(i/col)*(h+vao),w,h,act:()=>escolher(f,'fase')}));
-    menu.push({label:'VOLTAR',x:W/2-70,y:y0+lin*(h+vao)+4,w:140,h:26,act:irParaModos});
-    menu.colunas=col;
+  else if(state==='carta'){ // os capítulos são clicáveis; o JOGAR e o VOLTAR ficam embaixo do cartão
+    const y=H-44, w=Math.min(120,Math.round((W-30)/2)), lib=liberado(CAP_SEL);
+    menu=[{label:'JOGAR',x:Math.round(W/2-w-5),y,w,h:28,desligado:!lib,act:()=>abrirCapitulo(CAP_SEL)},{label:'VOLTAR',x:Math.round(W/2+5),y,w,h:28,act:irParaModos},
+      ...posCapitulos().map((p,i)=>({no:i,x:p.x-12,y:p.y-12,w:24,h:24,act:()=>{ if(!liberado(i)) return; if(CAP_SEL===i) abrirCapitulo(i); else { CAP_SEL=i; remontar(); } }}))];
   }
-  else if(state==='pause'){ const v=voltar(H*0.40+108); menu=[
-    {label:'CONTINUAR',x:W/2-70,y:H*0.40,w:140,h:26,act:()=>{ state='play'; setUI(); Snd.resume(); }},
-    {label:()=>MUTED?'SOM: DESLIGADO':'SOM: LIGADO',x:W/2-70,y:H*0.40+36,w:140,h:26,act:()=>{ Snd.setMute(!MUTED); }},
-    {label:'REINICIAR',x:W/2-70,y:H*0.40+72,w:140,h:26,act:()=>{ startGame(); Snd.resume(); }},
-    {...v,act:()=>{ Snd.resume(); v.act(); }}
-  ]; }
+  else if(state==='operacao'){
+    const l=[B(OP?'CONTINUAR':'COMEÇAR',0,()=>OP&&OP.oferta&&OP.oferta.length?irParaOficina():comecarMissao())]; // uma melhoria por escolher passa antes pela oficina
+    if(OP) l.push(B('NOVA OPERAÇÃO',0,()=>{ if(!menu.confirmar){ menu.confirmar=true; return; } OP=novaOperacao(); guardar('jpv_operacao',OP); comecarMissao(); }));
+    l.push(B('VOLTAR',0,irParaModos)); l.forEach((it,i)=>{ it.y=Math.round(H-14-(l.length-i)*32); }); menu=l;
+  }
+  else if(state==='oficina'){ // três cartões: em pé, um embaixo do outro; deitada, lado a lado
+    const of=OP&&OP.oferta||[], deitada=W>=560, w=deitada?176:Math.min(W-24,240), h=deitada?66:58, vao=8;
+    menu=of.map((m,i)=>deitada?{melhoria:m,x:Math.round(W/2-(3*w+2*vao)/2)+i*(w+vao),y:Math.round(H*0.3),w,h,act:()=>escolherNaOficina(m)}:{melhoria:m,x:Math.round(W/2-w/2),y:Math.round(H*0.2)+i*(h+vao),w,h,act:()=>escolherNaOficina(m)});
+  }
+  else if(state==='teclas'){ // duas teclas por ação; Enter numa delas e a próxima tecla fica no lugar
+    const bw=78, x0=Math.round(W/2-(70+2*bw+6)/2), xb=x0+70, y0=Math.round(H*0.1)+34;
+    ACOES.forEach((a,l)=>[0,1].forEach(c=>menu.push({acao:a.acao,lugar:c,x:xb+c*(bw+6),y:y0+l*28,w:bw,h:22,lin:l,col:c,act:()=>{ OUVINDO={acao:a.acao,lugar:c}; }})));
+    const yb=y0+ACOES.length*28+10;
+    menu.push(B('PADRÃO',yb,()=>{ TECLAS=teclasPadrao(); guardar('jpv_teclas',TECLAS); },{lin:ACOES.length,col:0}),B('VOLTAR',yb+32,irParaTitulo,{lin:ACOES.length+1,col:0}));
+    menu.x0=x0;
+  }
+  else if(state==='conquistas'){ // os troféus numa fileira; as conquistas numa lista que rola
+    const lw=Math.min(W-20,420), lx=Math.round(W/2-lw/2-3), n=TROFEUS.length, tw=Math.min(40,Math.floor(lw/n)), ty=48;
+    menu=TROFEUS.map((t,i)=>({trofeu:t,x:Math.round(W/2-n*tw/2+i*tw),y:ty,w:tw,h:26,lin:0,col:i,act:()=>{}}));
+    const topo=ty+60, rh=38, cabe=Math.max(1,Math.floor((H-48-topo)/rh));
+    Object.assign(menu,{topo,fundo:topo+cabe*rh,cabe,lista:lx,largura:lw});
+    ROLA=clamp(ROLA,0,Math.max(0,CONQUISTAS.length-cabe));
+    CONQUISTAS.forEach((c,i)=>{ const y=topo+(i-ROLA)*rh; menu.push({conquista:c,x:lx,y,w:lw,h:rh-4,lin:i+1,col:0,oculto:y<topo||y+rh>menu.fundo,act:()=>{}}); });
+    menu.push(B('VOLTAR',H-38,irParaTitulo,{lin:CONQUISTAS.length+1,col:0}));
+  }
+  else if(state==='over'){
+    const y=H*0.64;
+    if(MODO==='arcade') menu=[B('TENTAR DE NOVO',y,()=>comecarArcade(false)),B('MENU',y+36,irParaModos)];
+    else if(MODO==='campanha') menu=G.fimOp?[B('NOVA OPERAÇÃO',y,()=>{ OP=novaOperacao(); comecarMissao(); }),B('MENU',y+36,irParaModos)]:[B('TENTAR DE NOVO',y,startGame),B('OPERAÇÃO',y+36,irParaOperacao)];
+    else menu=[B('TENTAR DE NOVO',y,startGame),B('CAPÍTULOS',y+36,irParaCarta)];
+  }
+  else if(state==='win'){
+    const y=H*0.66;
+    menu=MODO==='campanha'?[B('CONTINUAR',y,continuarCampanha)]:[B('CONTINUAR',y,continuarHistoria),B('JOGAR DE NOVO',y+34,startGame),B('CAPÍTULOS',y+68,irParaCarta)];
+  }
+  else if(state==='pause'){ // na campanha não tem reiniciar: recomeçar a missão seria fugir de perder o helicóptero
+    const l=[B('CONTINUAR',0,()=>{ state='play'; setUI(); Snd.resume(); }),B(()=>MUTED?'SOM: DESLIGADO':'SOM: LIGADO',0,()=>{ Snd.setMute(!MUTED); })];
+    if(MODO!=='campanha') l.push(B('REINICIAR',0,()=>{ Snd.resume(); if(MODO==='arcade') comecarArcade(false); else startGame(); }));
+    l.push(B(sair[0],0,()=>{ Snd.resume(); sair[1](); }));
+    l.forEach((it,i)=>{ it.y=Math.round(H*0.38+i*36); }); menu=l;
+  }
+}
+function remontar(){ const s=SEL; montarMenu(); SEL=s; }
+/* central: setas nos menus. Os de grade (teclas, conquistas) andam por linha e coluna; a carta anda de capítulo em capítulo */
+function navegar(dir){
+  const n=menu.length; if(!n) return;
+  if(state==='carta'){
+    const d=dir==='right'||dir==='up'?1:-1; let i=CAP_SEL+d; while(i>=0&&i<FASES.length&&!liberado(i)) i+=d;
+    if(i>=0&&i<FASES.length&&i!==CAP_SEL){ CAP_SEL=i; Snd.blip(520,520,0.03,'square',0.04); }
+    remontar(); if(SEL<0||SEL>1) SEL=0; return;
+  }
+  if(SEL<0||SEL>=n){ SEL=state==='conquistas'?TROFEUS.length:0; garantirVisivel(); return; }
+  if(!menu.some(it=>it.lin!==undefined)){ SEL=dir==='down'||dir==='right'?(SEL+1)%n:(SEL+n-1)%n; return; }
+  const a=menu[SEL];
+  if(dir==='left'||dir==='right'){
+    const mesma=menu.map((it,i)=>[it,i]).filter(([it])=>it.lin===a.lin).sort((p,q)=>p[0].col-q[0].col), k=mesma.findIndex(([,i])=>i===SEL), j=k+(dir==='right'?1:-1);
+    if(j>=0&&j<mesma.length) SEL=mesma[j][1];
+  } else {
+    const lins=[...new Set(menu.map(it=>it.lin))].sort((p,q)=>p-q), k=lins.indexOf(a.lin), nl=lins[(k+(dir==='down'?1:-1)+lins.length)%lins.length];
+    let best=-1, bd=1e9; menu.forEach((it,i)=>{ if(it.lin!==nl) return; const d=Math.abs((it.col||0)-(a.col||0)); if(d<bd){ bd=d; best=i; } }); SEL=best;
+  }
+  garantirVisivel();
+}
+function garantirVisivel(){
+  const it=menu[SEL]; if(state!=='conquistas'||!it||!it.conquista) return;
+  const i=it.lin-1; if(i<ROLA) ROLA=i; else if(i>=ROLA+menu.cabe) ROLA=i-menu.cabe+1; remontar();
+}
+function voltarDoMenu(){
+  if(state==='modos'||state==='teclas'||state==='conquistas') irParaTitulo();
+  else if(state==='carta'||state==='operacao') irParaModos();
+  else if(state==='oficina') irParaOperacao(); // a escolha fica guardada para depois
+  else if(state==='pause') menu[0].act();
+  else if(state==='over'||state==='win') menu[menu.length-1].act();
 }
 ouvir(el.bp,'pointerdown',e=>{ e.preventDefault(); pauseGame(); });
 ouvir(el.bp,'click',e=>{ if(e.detail===0) pauseGame(); }); // central: o botão também responde ao teclado
@@ -1269,48 +1828,54 @@ ouvir(palco,'pointerdown',e=>{
   const toque=e.pointerType==='touch'; if(toque!==TOQUE){ TOQUE=toque; setUI(); }
   const f=document.activeElement; if(f&&f!==document.body&&!palco.contains(f)) f.blur();
 },{capture:true});
+const noPular=(x,y)=>x>=SKIP.x-8&&x<=SKIP.x+SKIP.w+8&&y>=SKIP.y-8&&y<=SKIP.y+SKIP.h+8;
+const naOpcao=(x,y)=>menu.findIndex(it=>!it.oculto&&x>=it.x&&x<=it.x+it.w&&y>=it.y&&y<=it.y+it.h);
 ouvir(cv,'pointerdown',e=>{
   e.preventDefault();
   const r=cv.getBoundingClientRect(), x=(e.clientX-r.left)/r.width*W, y=(e.clientY-r.top)/r.height*H;
-  if(state==='title'){ if(TIT>=TIT_WAIT){ Snd.init(); irParaModos(); if(TOQUE) SEL=-1; } return; }
-  if(state==='story'){ if(x>=SKIP.x-8&&x<=SKIP.x+SKIP.w+8&&y>=SKIP.y-8&&y<=SKIP.y+SKIP.h+8) startGame(); return; }
-  if(!MENUS.includes(state)) return; // central: o último menu continuava valendo durante a partida (um toque no meio da tela recomeçava)
-  for(const it of menu){ if(x>=it.x&&x<=it.x+it.w&&y>=it.y&&y<=it.y+it.h){ it.act(); return; } }
+  Snd.init();
+  if(state==='cena'){ if(noPular(x,y)) fimDaCena(); else avancarCena(); return; }
+  if(state==='story'){ if(noPular(x,y)) startGame(); return; }
+  if(state==='teclas'&&OUVINDO){ OUVINDO=null; return; } // clicar fora desiste de trocar
+  if(!MENUS.includes(state)||state==='title'&&TIT<TIT_WAIT) return; // central: o último menu continuava valendo durante a partida (um toque no meio da tela recomeçava)
+  const i=naOpcao(x,y); if(i>=0&&!menu[i].desligado){ if(TOQUE) SEL=-1; menu[i].act(); }
 });
 /* central: com mouse, a opção embaixo dele acende */
 ouvir(cv,'pointermove',e=>{
   if(e.pointerType!=='mouse'||!MENUS.includes(state)) return;
-  const r=cv.getBoundingClientRect(), x=(e.clientX-r.left)/r.width*W, y=(e.clientY-r.top)/r.height*H;
-  const i=menu.findIndex(it=>x>=it.x&&x<=it.x+it.w&&y>=it.y&&y<=it.y+it.h);
-  if(i>=0) SEL=i; cv.style.cursor=i>=0?'pointer':'';
+  const r=cv.getBoundingClientRect(), i=naOpcao((e.clientX-r.left)/r.width*W,(e.clientY-r.top)/r.height*H);
+  if(i>=0&&menu[i].no===undefined) SEL=i; cv.style.cursor=i>=0&&!menu[i].desligado?'pointer':'';
 });
-const KEYS={ArrowLeft:'left',a:'left',A:'left',ArrowRight:'right',d:'right',D:'right',ArrowUp:'up',w:'up',W:'up',ArrowDown:'down',s:'down',S:'down'};
+ouvir(cv,'wheel',e=>{ if(state!=='conquistas') return; e.preventDefault(); ROLA=clamp(ROLA+Math.sign(e.deltaY),0,Math.max(0,CONQUISTAS.length-menu.cabe)); remontar(); },{passive:false});
+const SETAS={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right'}, DIR={subir:'up',descer:'down',esquerda:'left',direita:'right'};
 /* central: teclas na barra do site (links, volume) são dela; atalhos do navegador (Ctrl+S…) passam direto */
 const deFora=e=>e.ctrlKey||e.metaKey||e.altKey||(e.target.closest&&e.target.closest('a,button,input')&&!palco.contains(e.target));
 ouvir(window,'keydown',e=>{
   if(deFora(e)) return;
-  const dir=KEYS[e.key], parado=MENUS.includes(state);
-  if(dir&&parado){ // central: setas escolhem nos menus
-    e.preventDefault(); const n=menu.length;
-    if(state==='fases'&&menu.colunas===2){
-      const ult=n-1; // a última ocupa as duas colunas
-      if(SEL<0) SEL=0;
-      else if(dir==='down') SEL=SEL===ult?0:Math.min(SEL+2,ult);
-      else if(dir==='up') SEL=SEL===ult?ult-2:SEL<2?ult:SEL-2;
-      else if(SEL!==ult) SEL^=1;
-      return;
-    }
-    if(dir==='down') SEL=(SEL+1)%n; else if(dir==='up') SEL=(Math.max(SEL,0)+n-1)%n;
-    return;
+  if(state==='teclas'&&OUVINDO){ // central: a próxima tecla vai para o lugar escolhido
+    e.preventDefault(); if(e.repeat) return;
+    const o=OUVINDO;
+    if(e.code==='Escape'){ OUVINDO=null; return; }
+    if(e.code==='Backspace'||e.code==='Delete') TECLAS=trocarTecla(TECLAS,o.acao,o.lugar,null);
+    else if(podeUsar(e.code)) TECLAS=trocarTecla(TECLAS,o.acao,o.lugar,e.code);
+    else return; // Enter, Tab...: continua esperando
+    OUVINDO=null; guardar('jpv_teclas',TECLAS); Snd.blip(700,1000,0.06,'square',0.06); return;
   }
-  if(dir){ INP[dir]=1; e.preventDefault(); }
-  else if(e.repeat) return; // central: segurar Enter na abertura pulava a história junto
-  else if(e.key==='p'||e.key==='P'||e.key==='Escape'){ if(state==='play') pauseGame(); else if(state==='pause') menu[0].act(); else if(state==='fases'&&e.key==='Escape') irParaModos(); } // central: na lista de fases, Esc volta aos modos
-  else if((e.key==='Enter'||e.key===' ')&&!(e.target.closest&&e.target.closest('button'))){ e.preventDefault(); if(state==='title'){ if(TIT>=TIT_WAIT){ Snd.init(); irParaModos(); } } else if(state==='story') startGame(); else if(parado) menu[Math.max(SEL,0)].act(); }
+  const acao=acaoDa(TECLAS,e.code), parado=MENUS.includes(state), dir=parado?SETAS[e.key]||DIR[acao]:DIR[acao]; // central: no voo, só as teclas escolhidas; nos menus, as setas também
+  if(state==='cena'){ if(e.repeat) return; if(e.key==='Enter'||e.key===' '){ e.preventDefault(); avancarCena(); } else if(e.key==='Escape'){ e.preventDefault(); fimDaCena(); } return; }
+  if(dir&&parado){ e.preventDefault(); if(state!=='title'||TIT>=TIT_WAIT) navegar(dir); return; }
+  if(dir){ INP[dir]=1; e.preventDefault(); return; }
+  if(e.repeat) return; // central: segurar Enter na abertura pulava a história junto
+  if(acao==='pausar'||e.key==='Escape'){ if(state==='play') pauseGame(); else if(parado) voltarDoMenu(); return; }
+  if((e.key==='Enter'||e.key===' ')&&!(e.target.closest&&e.target.closest('button'))){
+    e.preventDefault();
+    if(state==='story') startGame();
+    else if(parado&&(state!=='title'||TIT>=TIT_WAIT)){ const it=menu[Math.max(SEL,0)]; if(it&&!it.desligado){ Snd.init(); it.act(); } }
+  }
 });
-ouvir(window,'keyup',e=>{ if(KEYS[e.key]) INP[KEYS[e.key]]=0; });
+ouvir(window,'keyup',e=>{ const a=acaoDa(TECLAS,e.code); if(a&&DIR[a]) INP[DIR[a]]=0; });
 ouvir(window,'blur',()=>{ for(const k in INP) INP[k]=0; if(!TOQUE) pauseGame(); }); // central: no computador, trocar de janela pausa
-ouvir(document,'visibilitychange',()=>{ if(document.hidden){ pauseGame(); Snd.suspend(); } else if(state==='play') Snd.resume(); });
+ouvir(document,'visibilitychange',()=>{ if(document.hidden){ pauseGame(); Snd.suspend(); guardar('jpv_stats',STATS); } else if(state==='play') Snd.resume(); });
 ouvir(palco,'contextmenu',e=>e.preventDefault());
 ['pointerup','touchend','click','keydown'].forEach(ev=>ouvir(window,ev,()=>{ if(state!=='pause') Snd.init(); },{passive:true}));
 const largarVolume=assinarVolume(()=>Snd.ajustar());
@@ -1361,12 +1926,18 @@ function frame(now){
   let dt=(now-last)/1000; last=now; if(dt>0.1) dt=0.1; if(dt<=0) return;
   ema=ema*0.95+dt*0.05;
   if(state==='play'||state==='title'){ if(ema>0.031){ if(++slow>90&&Q>0){ Q--; slow=0; ema=1/60; } } else slow=Math.max(0,slow-1); }
-  if(state!=='pause'){
+  if(state==='troca'){ // central: a vinheta do arcade. O mundo para enquanto fecha e volta a andar quando abre
+    passoTroca(dt);
+    if(state==='troca'&&TROCA.feito&&TROCA.t>T_FECHA+T_ESPERA){ acc+=dt; let n=0; while(acc>=STEP&&n<4){ update(STEP); acc-=STEP; n++; } if(n===4) acc=0; }
+    updRain(dt);
+  } else if(state!=='pause'){
     acc+=dt; let n=0;
     while(acc>=STEP&&n<4){ update(STEP); acc-=STEP; n++; }
     if(n===4) acc=0;
     updRain(dt);
+    if(state==='cena'&&CENA) passoCena(dt); // central
   }
+  if(AVISOS.length&&state!=='pause'){ AVISOS[0].t+=dt; if(AVISOS[0].t>2.8) AVISOS.shift(); } // central: um aviso de conquista por vez
   // áudio dinâmico
   if(Snd.ac&&state==='play'){
     let tv=0; if(G.tor&&!G.dead){ const d=Math.abs(G.tor.x-G.heli.x); tv=clamp(1-d/260,0,1)*G.tor.k*0.28; }
@@ -1375,9 +1946,17 @@ function frame(now){
   render();
 }
 function boot(){
-  resize(); buildSprites(); buildTextures(); initRain(); newGame(); state='title'; setUI();
+  resize(); buildSprites(); buildTextures(); initRain(); newGame(); state='title'; setUI(); montarMenu();
   quadro=requestAnimationFrame(t=>{ last=t; frame(t); });
 }
 boot();
-return ()=>{ fim.abort(); vigia.disconnect(); largarVolume(); cancelAnimationFrame(quadro); Snd.fechar(); };
+/* central: só no ensaio local (fora do site), para ir direto a uma fase e olhar o estado */
+if(ensaio) window.__jogoPixel={
+  jogar:(chave)=>{ FASE=FASES.find(f=>f.chave===chave)||FASES[0]; MODO='historia'; MISSAO=null; startGame(); }, // sem a cena
+  capitulo:i=>abrirCapitulo(i), arcade:()=>comecarArcade(false), corredor:()=>{ G.saved=Math.max(G.saved,COTA); },
+  missao:i=>{ OP={...novaOperacao(),missao:i}; comecarMissao(); }, oficina:()=>{ if(!OP) OP=novaOperacao(); OP.oferta=sortearOferta(OP.melhorias); irParaOficina(); },
+  ir:s=>{ sairDaPartida(); irPara(s); }, caixa:t=>{ soltarCaixa(); if(t) G.caixas[G.caixas.length-1].tipo=t; },
+  matar:()=>{ G.buff.escudo=0; hurt(1e3); }, get H(){ return H; },
+  get G(){ return G; }, get estado(){ return state; }, get mapa(){ return MAPA; }, get menu(){ return menu; }, get ARC(){ return ARC; }, get OP(){ return OP; }, get STATS(){ return STATS; }, KIT };
+return ()=>{ guardar('jpv_stats',STATS); fim.abort(); vigia.disconnect(); largarVolume(); cancelAnimationFrame(quadro); Snd.fechar(); };
 }

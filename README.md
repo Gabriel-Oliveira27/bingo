@@ -300,16 +300,30 @@ No fim da partida, ganhando ou perdendo, um aviso mostra a pontuação, o record
 
 - **Jogo Pixel:** de Weslle Lacerda ([original](https://github.com/WeslleeeBR/Jogo-pixel)). Resgate de helicóptero no meio
   da tempestade. O código é o dele, em `src/app/jogos/jogo-pixel/motor.js`; o que mudou para caber aqui e para jogar no
-  computador está marcado com `central:`. Setas ou WASD pilotam, P pausa. O fim de jogo é a tela do próprio jogo.
-  - **Abertura e modos:** a espera da abertura aparece como uma barra de "carregando" em pixel. Depois, três escolhas: **modo
-    história** (as fases em ordem, a partir da primeira ainda não vencida, com "próxima fase" ao ganhar), **modo arcade** (o
-    mar sem fim, com o recorde) e **escolher fase** (a lista, com as estrelas de cada uma).
-  - **Fases:** mar aberto, cidade alagada, fogo na plataforma, mar de gelo, ilha do vulcão e o último navio. Cada uma tem mapa,
-    história e perigo próprios, e até três estrelas: cumprir a meta, chegar com o casco acima de 50% e terminar no tempo.
-    Todas já começam abertas. Foram feitas aqui, em cima do motor do Weslle; o arcade ("Mar sem fim") é o jogo original
-    dele, sem mudança nenhuma.
+  computador está marcado com `central:`. Setas ou WASD pilotam e P pausa; em **Configurar teclas** dá para trocar
+  (duas teclas por ação, guardadas no aparelho). O fim de jogo é a tela do próprio jogo.
+  - **Abertura:** a espera aparece como uma barra de "carregando" em pixel. Depois, **Jogar**, **Configurar teclas** e
+    **Conquistas**. Jogar abre os três modos.
+  - **História:** cada fase é um capítulo, com uma cena de diálogo antes e outra depois (a comandante, quem pilota, a
+    meteorologista e o mecânico). Os capítulos abrem um a um, numa carta; o primeiro vem depois de um prólogo, e o último
+    fecha com um epílogo. O texto fica em `roteiro.ts`.
+  - **Campanha:** uma operação de oito missões seguidas, em mapas da história com condições a mais (noite, neblina, vento,
+    tornado, contra o relógio, casco frágil). São três helicópteros: perder um não zera a operação, perder os três sim.
+    Entre uma missão e outra, a oficina oferece três melhorias e se escolhe uma. Vale no placar pelos resgatados. Regras
+    em `campanha.ts`.
+  - **Arcade:** começa no mar sem fim, o do jogo original do Weslle. A cada oito resgatados abre um corredor no
+    céu; atravessar com a corda vazia fecha a tela, troca de mapa e devolve 40% do casco. Os resgatados somam de um mapa
+    para o outro.
+  - **Em todos os modos:** caixas de suprimento caem de paraquedas (conserto, escudo e turbo, por alguns segundos), e
+    alguns mapas têm estrelas escondidas para achar.
+  - **Conquistas:** cada uma tem bronze, prata e ouro (resgatar, pescar com a corda, voar sem perder ninguém...), e seis
+    troféus fecham a coleção. Tudo fica no aparelho. A lista fica em `conquistas.ts`; a conta, em `progresso.ts`.
+  - **Fases:** mar aberto, cidade alagada, fogo na plataforma, mar de gelo, ilha do vulcão, o último navio, a represa, o
+    pantanal e o olho do furacão. Cada uma tem mapa, história e perigo próprios, e até três estrelas: cumprir a meta,
+    chegar com o casco acima de 50% e terminar no tempo. Foram feitas aqui, em cima do motor do Weslle.
   - **Criar outra fase:** cada uma é um arquivo em `src/app/jogos/jogo-pixel/fases/`. Copie a mais parecida, acrescente em
-    `index.ts` e ela entra na lista. O que dá para usar está explicado em `tipos.ts`.
+    `index.ts` e ela entra na história e no arcade. O capítulo dela vai em `roteiro.ts`. O que dá para usar está
+    explicado em `tipos.ts`.
 - **Campo minado:** a primeira casa nunca explode. Botão direito, F ou segurar o dedo põe a bandeira. No celular em pé os
   campos são mais estreitos e têm recorde próprio.
 - **Paciência:** compra de uma ou de três. Clicar leva a carta para o melhor lugar; também dá para arrastar. C compra, Z

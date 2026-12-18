@@ -4,14 +4,14 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Avatar } from '@/components/avatar';
 import { Icone } from '@/components/icones';
-import { AVATARES, NOME_AVATAR, type Avatar as ChaveAvatar } from '@/domain/avatares';
+import { GRUPOS_AVATAR, NOME_AVATAR, type Avatar as ChaveAvatar } from '@/domain/avatares';
 import { NOME_PAPEL, SOBRE_PAPEL, type Papel } from '@/domain/papeis';
 
 type Props = { nome: string; usuario: string; papel: Papel; inicial: ChaveAvatar | null };
 
 /**
- * Quem é, em grande, e a escolha do avatar: um clique já salva (e a barra do topo muda junto). "Iniciais" volta para as
- * letras do nome.
+ * Quem é, em grande, e a escolha do avatar, em grupos com título: um clique já salva (e a barra do topo muda junto).
+ * "Iniciais", no fim, volta para as letras do nome.
  */
 export function EscolhaAvatar({ nome, usuario, papel, inicial }: Props) {
   const router = useRouter();
@@ -35,7 +35,28 @@ export function EscolhaAvatar({ nome, usuario, papel, inicial }: Props) {
     }
   }
 
-  const opcoes: (ChaveAvatar | null)[] = [...AVATARES, null];
+  const opcao = (a: ChaveAvatar | null) => {
+    const marcado = a === avatar;
+    const rotulo = a ? NOME_AVATAR[a] : 'Iniciais do nome';
+    return (
+      <button
+        key={a ?? 'iniciais'}
+        type="button"
+        role="radio"
+        aria-checked={marcado}
+        aria-label={rotulo}
+        title={rotulo}
+        onClick={() => !marcado && escolher(a)}
+        className={`grid content-start justify-items-center gap-2 rounded-[18px] border-2 px-2 pt-3 pb-2.5 text-xs font-bold transition-colors ${
+          marcado ? 'border-vermelho bg-rosa text-vermelho-escuro' : 'border-azul-claro text-tinta/80 hover:border-azul-borda'
+        }`}
+      >
+        <Avatar avatar={a} nome={nome} tamanho={56} />
+        <span className="leading-tight">{a ? NOME_AVATAR[a] : 'Iniciais'}</span>
+      </button>
+    );
+  };
+
   return (
     <section aria-labelledby="t-avatar" className="min-w-0">
       <div className="no-vermelho flex flex-wrap items-center gap-5 rounded-[24px] bg-azul p-6 text-white">
@@ -54,28 +75,18 @@ export function EscolhaAvatar({ nome, usuario, papel, inicial }: Props) {
       <h2 id="t-avatar" className="mt-8 text-xl font-extrabold text-azul">
         Avatar
       </h2>
-      <div role="radiogroup" aria-labelledby="t-avatar" className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-3">
-        {opcoes.map((a) => {
-          const marcado = a === avatar;
-          const rotulo = a ? NOME_AVATAR[a] : 'Iniciais do nome';
-          return (
-            <button
-              key={a ?? 'iniciais'}
-              type="button"
-              role="radio"
-              aria-checked={marcado}
-              aria-label={rotulo}
-              title={rotulo}
-              onClick={() => !marcado && escolher(a)}
-              className={`grid justify-items-center gap-2 rounded-[18px] border-2 px-2 pt-3 pb-2.5 text-xs font-bold transition-colors ${
-                marcado ? 'border-vermelho bg-rosa text-vermelho-escuro' : 'border-azul-claro text-tinta/80 hover:border-azul-borda'
-              }`}
-            >
-              <Avatar avatar={a} nome={nome} tamanho={56} />
-              <span className="leading-tight">{a ? NOME_AVATAR[a] : 'Iniciais'}</span>
-            </button>
-          );
-        })}
+      <div role="radiogroup" aria-labelledby="t-avatar">
+        {GRUPOS_AVATAR.map((g, i) => (
+          <div key={g.titulo} role="group" aria-labelledby={`t-avatar-${i}`}>
+            <h3 id={`t-avatar-${i}`} className="mt-5 mb-2.5 text-sm font-extrabold text-tinta/70">
+              {g.titulo}
+            </h3>
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-3">
+              {g.avatares.map(opcao)}
+              {i === GRUPOS_AVATAR.length - 1 && opcao(null)}
+            </div>
+          </div>
+        ))}
       </div>
       <p className="mt-3 min-h-6 text-sm font-semibold" role="status">
         {erro ? <span className="text-vermelho-escuro">{erro}</span> : salvo ? <span className="text-azul">Avatar salvo.</span> : null}

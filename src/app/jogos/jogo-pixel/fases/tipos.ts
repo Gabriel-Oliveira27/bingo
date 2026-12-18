@@ -116,6 +116,12 @@ export type Fase = {
   /** A miniatura da lista de fases, de 46 × 30. */
   mini: (g: CanvasRenderingContext2D, k: Kit) => void;
   criar: (k: Kit) => Mapa;
+  /**
+   * As estrelas escondidas do mapa, para pegar com o helicóptero ou com a ponta da corda: x do mapa e a altura acima da
+   * linha d'água (como em `k.py`). Ficam paradas no ar e valem em todos os modos. Não mude a ordem depois de publicada:
+   * a de cada uma fica guardada pela posição na lista.
+   */
+  coletaveis?: { x: number; altura: number }[];
 };
 
 /** As cores do jogo: o creme em oito tons, do quase preto ao cheio, e o vermelho. */

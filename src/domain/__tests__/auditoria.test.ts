@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ACOES, acoesDo, ehAcao, fraseDa, GRUPOS, gravarVisto, ONLINE_MS, presencaDe } from '../auditoria';
-import { AVATARES, corDasIniciais, ehAvatar, iniciais, NOME_AVATAR } from '../avatares';
+import { AVATARES, corDasIniciais, ehAvatar, GRUPOS_AVATAR, iniciais, NOME_AVATAR } from '../avatares';
 
 describe('auditoria', () => {
   it('cada ação tem frase e grupo, e todo grupo tem ação', () => {
@@ -54,6 +54,18 @@ describe('avatares', () => {
     expect(ehAvatar('bola')).toBe(true);
     expect(ehAvatar('outro')).toBe(false);
     expect(ehAvatar(null)).toBe(false);
+  });
+
+  it('a escolha no perfil mostra cada avatar uma vez, em algum grupo', () => {
+    const nosGrupos = GRUPOS_AVATAR.flatMap((g) => g.avatares);
+    expect([...nosGrupos].sort()).toEqual([...AVATARES].sort());
+    expect(new Set(nosGrupos).size).toBe(nosGrupos.length);
+  });
+
+  it('as chaves gravadas no banco continuam valendo', () => {
+    for (const a of ['bola', 'domino', 'as', 'coroa', 'helicoptero', 'bandeira', 'casa', 'trofeu', 'estrela', 'controle', 'letra', 'mina']) {
+      expect(ehAvatar(a)).toBe(true);
+    }
   });
 
   it('as iniciais pegam o primeiro e o último nome', () => {

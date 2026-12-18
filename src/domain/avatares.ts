@@ -1,8 +1,38 @@
 /**
- * Os avatares do perfil: desenhos das peças dos próprios jogos, cada um sobre uma cor da marca. O desenho fica em
- * src/components/avatar.tsx; aqui, só a lista e o nome de cada um (para o leitor de tela e para a escolha no perfil).
+ * Os avatares do perfil: mascotes, peças de fliperama e peças dos próprios jogos, cada um sobre uma cor da marca. O
+ * desenho fica em src/components/avatar.tsx; aqui, só a lista, o nome de cada um (para o leitor de tela e para a
+ * escolha no perfil) e os grupos da escolha. A chave fica gravada no banco: avatar novo entra no fim, e nenhuma chave muda.
  */
-export const AVATARES = ['bola', 'domino', 'as', 'coroa', 'helicoptero', 'bandeira', 'casa', 'trofeu', 'estrela', 'controle', 'letra', 'mina'] as const;
+export const AVATARES = [
+  'bola',
+  'domino',
+  'as',
+  'coroa',
+  'helicoptero',
+  'bandeira',
+  'casa',
+  'trofeu',
+  'estrela',
+  'controle',
+  'letra',
+  'mina',
+  'robo',
+  'astronauta',
+  'gato',
+  'coruja',
+  'tucano',
+  'onca',
+  'pinguim',
+  'ficha',
+  'fliperama',
+  'joystick',
+  'cartucho',
+  'fita',
+  'vida',
+  'foguete',
+  'capacete',
+  'boia',
+] as const;
 
 export type Avatar = (typeof AVATARES)[number];
 
@@ -19,7 +49,33 @@ export const NOME_AVATAR: Record<Avatar, string> = {
   controle: 'Controle',
   letra: 'Letra da forca',
   mina: 'Mina',
+  robo: 'Robô',
+  astronauta: 'Astronauta',
+  gato: 'Gato de fone',
+  coruja: 'Coruja da madrugada',
+  tucano: 'Tucano',
+  onca: 'Onça',
+  pinguim: 'Pinguim',
+  ficha: 'Ficha do fliperama',
+  fliperama: 'Fliperama',
+  joystick: 'Joystick',
+  cartucho: 'Cartucho',
+  fita: 'Fita cassete',
+  vida: 'Vida extra',
+  foguete: 'Foguete',
+  capacete: 'Capacete do piloto',
+  boia: 'Boia salva-vidas',
 };
+
+/** A escolha no perfil, em grupos. Cada avatar está em um só, e a ordem alterna as cores de fundo. */
+export const GRUPOS_AVATAR: readonly { titulo: string; avatares: readonly Avatar[] }[] = [
+  { titulo: 'Mascotes', avatares: ['robo', 'astronauta', 'gato', 'coruja', 'tucano', 'onca', 'pinguim'] },
+  { titulo: 'Arcade', avatares: ['ficha', 'fliperama', 'joystick', 'cartucho', 'fita', 'vida', 'foguete'] },
+  {
+    titulo: 'Dos jogos',
+    avatares: ['bola', 'domino', 'as', 'coroa', 'helicoptero', 'capacete', 'boia', 'bandeira', 'casa', 'trofeu', 'estrela', 'controle', 'letra', 'mina'],
+  },
+];
 
 export const ehAvatar = (x: unknown): x is Avatar => typeof x === 'string' && (AVATARES as readonly string[]).includes(x);
 
