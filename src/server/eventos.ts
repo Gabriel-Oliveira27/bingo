@@ -515,7 +515,7 @@ export async function estadoDoEvento(evento: schema.Evento) {
   const impressa = evento.modo === 'impressa';
   const [bolas, todas, disputa, noPapel] = await Promise.all([
     bolasDaRodada(evento.id, evento.rodada),
-    db.select().from(cartelas).where(eq(cartelas.eventoId, evento.id)).orderBy(asc(cartelas.criadaEm)),
+    db.select().from(cartelas).where(eq(cartelas.eventoId, evento.id)).orderBy(asc(cartelas.criadaEm), asc(cartelas.codigo)),
     disputaDaRodada(evento),
     impressa ? premiosNoPapel(evento) : [],
   ]);

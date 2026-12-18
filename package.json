@@ -12,7 +12,8 @@
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio",
     "bingo:zerar": "node scripts/limpar-testes.mjs",
-    "acesso": "node scripts/acesso.mjs"
+    "acesso": "node scripts/acesso.mjs",
+    "bingo:ensaio": "tsx scripts/ensaio.mts"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.2",
@@ -37,6 +38,7 @@
     "eslint": "^9",
     "eslint-config-next": "15.5.29",
     "tailwindcss": "^4",
+    "tsx": "^4.23.15",
     "typescript": "^5",
     "vitest": "^5.1.2"
   }

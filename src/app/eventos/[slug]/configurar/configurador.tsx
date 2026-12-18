@@ -7,6 +7,7 @@ import { Cartela, DesenhoDoCentro } from '@/components/cartela';
 import { FormaPremio } from '@/components/forma-premio';
 import { Icone, type NomeIcone } from '@/components/icones';
 import { Interruptor } from '@/components/interruptor';
+import { NovaRodada } from '@/components/nova-rodada';
 import { liberarAudio, narrar } from '@/components/sons';
 import { AVATARES, NOME_AVATAR } from '@/domain/avatares';
 import {
@@ -40,7 +41,7 @@ import {
   type Regras,
   REPETIR,
 } from '@/domain/premios';
-import type { ConfigJogo } from '@/server/eventos';
+import type { ConfigJogo, EstadoEvento } from '@/server/eventos';
 import { CampoTecla } from './campo-tecla';
 import { Demonstracao } from './demonstracao';
 
@@ -79,11 +80,12 @@ type Props = {
   cartelas: number;
   /** Bolas já sorteadas na rodada atual. */
   bolas: number;
+  rodada: number;
   distribuindo: boolean;
   encerrado: boolean;
 };
 
-export function Configurador({ slug, inicial, cartelas, bolas, distribuindo, encerrado }: Props) {
+export function Configurador({ slug, inicial, cartelas, bolas, rodada, distribuindo, encerrado }: Props) {
   const router = useRouter();
   const busca = useSearchParams();
   const passo = Math.min(PASSOS.length, Math.max(1, Number(busca.get('passo')) || 1));
@@ -94,6 +96,32 @@ export function Configurador({ slug, inicial, cartelas, bolas, distribuindo, enc
   const titulo = useRef<HTMLHeadingElement>(null);
   const primeira = useRef(true);
   const impressa = c.modo === 'impressa';
+  // O estado da rodada, para a pergunta da rodada nova. Só é buscado quando ela é pedida.
+  const [rodadaAtual, setRodadaAtual] = useState<EstadoEvento | null>(null);
+
+  async function pedirRodadaNova() {
+    setErro(null);
+    try {
+      const r = await fetch(`/api/eventos/${slug}`);
+      if (!r.ok) throw new Error();
+      setRodadaAtual(await r.json());
+    } catch {
+      setErro('Sem conexão com o servidor. Tente de novo.');
+    }
+  }
+
+  async function comecarRodada(atual: number): Promise<string | null> {
+    try {
+      const r = await fetch(`/api/eventos/${slug}/acao`, { method: 'POST', body: JSON.stringify({ acao: 'nova-rodada', rodada: atual }) });
+      const corpo = await r.json().catch(() => ({}));
+      if (!r.ok) return corpo.erro ?? 'Não deu para começar a rodada. Tente de novo.';
+      // Com a rodada nova sem bolas, os prêmios voltam a poder mudar.
+      router.refresh();
+      return null;
+    } catch {
+      return 'Sem conexão com o servidor. Tente de novo.';
+    }
+  }
 
   function mudar(m: Partial<ConfigJogo>) {
     setErro(null);
@@ -199,7 +227,8 @@ export function Configurador({ slug, inicial, cartelas, bolas, distribuindo, enc
         </p>
       )}
 
-      {passo === 1 && <PassoCartelas {...{ c, mudar, titulo, cartelas, bolas }} />}
+      {passo === 1 && <PassoCartelas {...{ c, mudar, titulo, cartelas, bolas, rodada }} aoRodadaNova={encerrado ? undefined : () => void pedirRodadaNova()} />}
+      {rodadaAtual && <NovaRodada dados={rodadaAtual} aoConfirmar={comecarRodada} aoFechar={() => setRodadaAtual(null)} />}
       {passo === 2 && <PassoGlobo {...{ c, mudar, titulo }} />}
       {passo === 3 && <PassoSorteio {...{ c, mudar, titulo }} />}
       {passo === 4 && <PassoRevisao {...{ c, titulo, irPara }} />}
@@ -269,7 +298,15 @@ const SUGESTAO: Record<Premio, string> = {
   cheia: 'Fogão',
 };
 
-function PassoCartelas({ c, mudar, titulo, cartelas, bolas }: Passo & { cartelas: number; bolas: number }) {
+type PropsCartelas = Passo & {
+  cartelas: number;
+  bolas: number;
+  rodada: number;
+  /** Abre a pergunta da rodada nova. Sem ela (evento encerrado), não há botão. */
+  aoRodadaNova?: () => void;
+};
+
+function PassoCartelas({ c, mudar, titulo, cartelas, bolas, rodada, aoRodadaNova }: PropsCartelas) {
   const travado = cartelas > 0 || bolas > 0;
   const porLetra = porColuna(c.totalBolas);
   const exemplo = cartelaDeExemplo(c.totalBolas, centroLivre(c.centro));
@@ -391,6 +428,20 @@ function PassoCartelas({ c, mudar, titulo, cartelas, bolas }: Passo & { cartelas
               </div>
             )}
           </fieldset>
+        )}
+
+        {/* Fora do bloco travado, para o botão funcionar. O servidor também recusa: mudar no meio reescreveria quem ganhou. */}
+        {bolas > 0 && (
+          <div role="note" className="-mb-5 flex max-w-2xl flex-wrap items-center gap-x-4 gap-y-2 rounded-[14px] bg-azul-claro px-4 py-3">
+            <p className="min-w-0 flex-1 text-sm font-semibold">
+              A rodada {rodada} já começou, então o que dá prêmio só muda numa rodada nova.
+            </p>
+            {aoRodadaNova && (
+              <button type="button" className="botao botao-azul px-4 py-2 text-sm" onClick={aoRodadaNova}>
+                Começar a rodada {rodada + 1}
+              </button>
+            )}
+          </div>
         )}
 
         <fieldset disabled={bolas > 0}>

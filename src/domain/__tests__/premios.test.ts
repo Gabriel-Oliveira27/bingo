@@ -3,6 +3,7 @@ import { calcularEstatisticas, numerosQueFecham } from '../estatisticas';
 import {
   apurarPremios,
   avaliarPremio,
+  cedoDemais,
   compararPlacar,
   type Disputa,
   esperaDesempate,
@@ -13,9 +14,11 @@ import {
   gravarRegras,
   lerRegras,
   mesmaDisputa,
+  minimoDeBolas,
   nomesDosPremios,
   numerosQueCompletam,
   type Premio,
+  PREMIOS,
   premiosEmJogo,
   problemaNasRegras,
   progressoDaCartela,
@@ -453,5 +456,27 @@ describe('estatísticas dos prêmios', () => {
     expect(numerosQueFecham(cartelas, new Set(antes), apurar(antes, ['linha', 'cheia'])).map((n) => n.numero)).toEqual([45, 46]);
     const depois = [...antes, 46];
     expect(numerosQueFecham(cartelas, new Set(depois), apurar(depois, ['linha', 'cheia']))).toEqual([]);
+  });
+});
+
+describe('bolas mínimas para cada prêmio (cartelas de papel)', () => {
+  it('conta o centro livre como já marcado', () => {
+    expect(PREMIOS.map((p) => [p, minimoDeBolas(p)])).toEqual([
+      ['linha', 4],
+      ['coluna', 4],
+      ['cantos', 4],
+      ['diagonal', 4],
+      ['linha-coluna', 8],
+      ['x', 8],
+      ['z', 12],
+      ['cheia', 24],
+    ]);
+  });
+
+  it('recusa um prêmio que ainda não pode ter saído', () => {
+    expect(cedoDemais('cheia', 6)).toBe('Com 6 bolas ninguém fecha a cartela completa: precisa de pelo menos 24.');
+    expect(cedoDemais('linha', 1)).toBe('Com 1 bola ninguém fecha uma linha: precisa de pelo menos 4.');
+    expect(cedoDemais('cheia', 24)).toBeNull();
+    expect(cedoDemais('linha', 4)).toBeNull();
   });
 });
