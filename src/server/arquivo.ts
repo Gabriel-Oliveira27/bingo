@@ -1,5 +1,6 @@
 import 'server-only';
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { lerCentro } from '@/domain/bingo';
 import { etapaDoEvento, modoValido } from '@/domain/jogo';
 import type { Partida, Pessoa, PremioNaPartida } from '@/domain/partida';
 import { podeAuditar } from '@/domain/papeis';
@@ -53,6 +54,7 @@ export async function montarPartida(evento: schema.Evento): Promise<{ partida: P
       evento: evento.nome,
       modo: modoValido(evento.modo),
       totalBolas: evento.totalBolas,
+      centro: lerCentro(evento.centro),
       regras,
       bolas: bolas.map((b) => ({ numero: b.numero, ordem: b.ordem, em: b.criadoEm.toISOString(), automatico: b.automatico })),
       cartelas: lista.map((c) => ({
@@ -129,6 +131,7 @@ export async function rodadaDoArquivo(evento: schema.Evento, rodada: number): Pr
       evento: evento.nome,
       modo: modoValido(evento.modo),
       totalBolas: evento.totalBolas,
+      centro: lerCentro(evento.centro),
       regras: lerRegras(evento.padroes),
       bolas: bolas.map((b) => ({ numero: b.numero, ordem: b.ordem, em: b.criadoEm.toISOString(), automatico: b.automatico })),
       cartelas: [],

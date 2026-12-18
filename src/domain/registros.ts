@@ -1,5 +1,5 @@
 /** O diário dos eventos em português: o que cada tipo de registro quer dizer e como vira planilha. Sem banco. */
-import { letraDo } from './bingo';
+import { lerCentro, letraDo, nomeDoCentro } from './bingo';
 import { COMO_GANHOU, jogoValido } from './desempate';
 import { NOME_VELOCIDADE, nomeDaTecla, velocidadeValida } from './jogo';
 import { lerRegras, listar, NOME_PREMIO, nomesDosPremios, PREMIOS } from './premios';
@@ -70,6 +70,7 @@ const CAMPOS: Record<string, [nome: string, valor: (v: unknown) => string]> = {
   nome: ['nome', String],
   modo: ['cartelas', (v) => (v === 'impressa' ? 'impressas' : 'no celular')],
   totalBolas: ['bolas no globo', String],
+  centro: ['centro da cartela', (v) => nomeDoCentro(lerCentro(v))],
   padroes: [
     'prêmios',
     (v) => {

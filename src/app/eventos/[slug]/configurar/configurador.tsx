@@ -2,12 +2,26 @@
 
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { Cartela } from '@/components/cartela';
+import { Avatar } from '@/components/avatar';
+import { Cartela, DesenhoDoCentro } from '@/components/cartela';
 import { FormaPremio } from '@/components/forma-premio';
 import { Icone, type NomeIcone } from '@/components/icones';
 import { Interruptor } from '@/components/interruptor';
 import { liberarAudio, narrar } from '@/components/sons';
-import { gerarCartela, INDICE_LIVRE, LETRAS, MAX_BOLAS, MIN_BOLAS, porColuna } from '@/domain/bingo';
+import { AVATARES, NOME_AVATAR } from '@/domain/avatares';
+import {
+  AVATAR_DO_CENTRO,
+  avatarDoCentro,
+  type Centro,
+  centroLivre,
+  gerarCartela,
+  INDICE_LIVRE,
+  LETRAS,
+  MAX_BOLAS,
+  MIN_BOLAS,
+  nomeDoCentro,
+  porColuna,
+} from '@/domain/bingo';
 import { nomeDaTecla, NOME_VELOCIDADE, QUEDA_MS, VELOCIDADES } from '@/domain/jogo';
 import {
   ALCANCES,
@@ -31,7 +45,7 @@ import { CampoTecla } from './campo-tecla';
 import { Demonstracao } from './demonstracao';
 
 const PASSOS: { titulo: string; campos: (keyof ConfigJogo)[] }[] = [
-  { titulo: 'Cartelas e prêmios', campos: ['modo', 'totalBolas', 'regras'] },
+  { titulo: 'Cartelas e prêmios', campos: ['modo', 'totalBolas', 'centro', 'regras'] },
   { titulo: 'Globo', campos: ['velocidadeGiro', 'tempoGiroMs', 'tempoHistoricoMs'] },
   {
     titulo: 'Sorteio',
@@ -45,13 +59,19 @@ const falado = (ms: number) => `${(ms / 1000).toLocaleString('pt-BR')} segundos`
 const igual = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /** Cartela de exemplo, sempre a mesma para cada quantidade de bolas (o servidor e o navegador desenham igual). */
-function cartelaDeExemplo(total: number) {
+function cartelaDeExemplo(total: number, livre = true) {
   let semente = 20251224 + total;
-  return gerarCartela(total, (limite) => {
-    semente = (Math.imul(semente, 1103515245) + 12345) & 0x7fffffff;
-    return (semente >> 8) % limite;
-  });
+  return gerarCartela(
+    total,
+    (limite) => {
+      semente = (Math.imul(semente, 1103515245) + 12345) & 0x7fffffff;
+      return (semente >> 8) % limite;
+    },
+    livre,
+  );
 }
+
+const maiuscula = (texto: string) => texto.charAt(0).toUpperCase() + texto.slice(1);
 
 type Props = {
   slug: string;
@@ -229,6 +249,15 @@ const MODOS_NA_TELA: { modo: ConfigJogo['modo']; icone: NomeIcone; titulo: strin
   { modo: 'impressa', icone: 'papel', titulo: 'Impressas', texto: 'Cartelas de papel. O sistema só sorteia; a conferência é feita no olho, pela lista de bolas.' },
 ];
 
+type TipoDeCentro = 'simbolo' | 'avatar' | 'branco' | 'numero';
+const tipoDoCentro = (c: Centro): TipoDeCentro => (avatarDoCentro(c) ? 'avatar' : (c as TipoDeCentro));
+const CENTROS_NA_TELA: { tipo: TipoDeCentro; titulo: string; texto: string }[] = [
+  { tipo: 'simbolo', titulo: 'Símbolo da Zenir', texto: 'Casa livre, já marcada.' },
+  { tipo: 'avatar', titulo: 'Avatar', texto: 'Casa livre, com um desenho à escolha.' },
+  { tipo: 'branco', titulo: 'Em branco', texto: 'Casa livre, sem desenho.' },
+  { tipo: 'numero', titulo: 'Número', texto: 'Mais um número, que precisa sair no globo.' },
+];
+
 const SUGESTAO: Record<Premio, string> = {
   linha: 'Caixa de bombom',
   coluna: 'Panela',
@@ -243,7 +272,14 @@ const SUGESTAO: Record<Premio, string> = {
 function PassoCartelas({ c, mudar, titulo, cartelas, bolas }: Passo & { cartelas: number; bolas: number }) {
   const travado = cartelas > 0 || bolas > 0;
   const porLetra = porColuna(c.totalBolas);
-  const exemplo = cartelaDeExemplo(c.totalBolas);
+  const exemplo = cartelaDeExemplo(c.totalBolas, centroLivre(c.centro));
+  // Voltando para "avatar", reaparece o último escolhido.
+  const [ultimoAvatar, setUltimoAvatar] = useState(avatarDoCentro(c.centro) ?? AVATAR_DO_CENTRO);
+  const avatar = avatarDoCentro(c.centro);
+  const tipo = tipoDoCentro(c.centro);
+  function escolherCentro(t: TipoDeCentro) {
+    mudar({ centro: t === 'avatar' ? `avatar:${ultimoAvatar}` : t });
+  }
 
   const { premios, brindes, repetir, alcance } = c.regras;
   const [opcoes] = useState(() => PREMIOS.filter((p) => premios.includes(p) || !PREMIOS_ANTIGOS.includes(p)));
@@ -271,7 +307,7 @@ function PassoCartelas({ c, mudar, titulo, cartelas, bolas }: Passo & { cartelas
         {travado && (
           <p className="-mt-5 max-w-2xl rounded-[14px] bg-azul-claro px-4 py-3 text-sm font-semibold">
             {cartelas > 0
-              ? `${cartelas === 1 ? 'Já há 1 cartela entregue' : `Já há ${cartelas} cartelas entregues`}, então o tipo de cartela e a quantidade de bolas ficam como estão.`
+              ? `${cartelas === 1 ? 'Já há 1 cartela entregue' : `Já há ${cartelas} cartelas entregues`}, então o tipo de cartela, a quantidade de bolas e o número no centro ficam como estão.`
               : 'O sorteio desta rodada já começou, então estas escolhas ficam como estão.'}
           </p>
         )}
@@ -307,6 +343,55 @@ function PassoCartelas({ c, mudar, titulo, cartelas, bolas }: Passo & { cartelas
             {impressa(c) && ' Confira se é a mesma divisão das cartelas de papel.'}
           </p>
         </fieldset>
+
+        {/* Com cartelas de papel o centro é o que estiver impresso. */}
+        {!impressa(c) && (
+          <fieldset>
+            <legend className="text-lg font-extrabold text-azul">O que vai no centro da cartela?</legend>
+            <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {CENTROS_NA_TELA.map((t) => (
+                <label key={t.tipo} className="escolha flex flex-col items-center gap-2.5 p-4">
+                  <input
+                    type="radio"
+                    name="centro"
+                    className="sr-only"
+                    checked={tipo === t.tipo}
+                    // Com cartelas entregues, número no centro mudaria as próprias cartelas; o desenho pode mudar.
+                    disabled={travado && (t.tipo === 'numero') !== (tipo === 'numero')}
+                    onChange={() => escolherCentro(t.tipo)}
+                  />
+                  <span className="cartela-livre grid size-12 place-items-center rounded-[10px] bg-rosa text-xl font-black text-azul tabular-nums" aria-hidden>
+                    {t.tipo === 'numero' ? cartelaDeExemplo(c.totalBolas, false)[INDICE_LIVRE] : <DesenhoDoCentro centro={t.tipo === 'avatar' ? `avatar:${ultimoAvatar}` : t.tipo} />}
+                  </span>
+                  <span className="text-center leading-tight">
+                    <span className="block text-sm font-extrabold">{t.titulo}</span>
+                    <span className="mt-1 block text-xs font-medium">{t.texto}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+            {avatar && (
+              <div role="radiogroup" aria-label="Avatar do centro" className="mt-4 flex max-w-2xl flex-wrap gap-2">
+                {AVATARES.map((a) => (
+                  <label key={a} className="escolha grid size-14 place-items-center rounded-full" title={NOME_AVATAR[a]}>
+                    <input
+                      type="radio"
+                      name="avatar-centro"
+                      className="sr-only"
+                      aria-label={NOME_AVATAR[a]}
+                      checked={avatar === a}
+                      onChange={() => {
+                        setUltimoAvatar(a);
+                        mudar({ centro: `avatar:${a}` });
+                      }}
+                    />
+                    <Avatar avatar={a} nome="" tamanho={44} />
+                  </label>
+                ))}
+              </div>
+            )}
+          </fieldset>
+        )}
 
         <fieldset disabled={bolas > 0}>
           <legend className="text-lg font-extrabold text-azul">O que dá prêmio?</legend>
@@ -385,7 +470,8 @@ function PassoCartelas({ c, mudar, titulo, cartelas, bolas }: Passo & { cartelas
       <figure className="mx-auto w-full max-w-80 max-lg:order-last lg:sticky lg:top-6">
         <Cartela
           numeros={exemplo}
-          marcados={new Set(casas.filter((i) => i !== INDICE_LIVRE).map((i) => exemplo[i]))}
+          centro={c.centro}
+          marcados={new Set(casas.filter((i) => exemplo[i] !== 0).map((i) => exemplo[i]))}
           destaque={new Set(casas)}
         />
         <figcaption className="mt-4 text-center text-sm font-semibold">
@@ -615,6 +701,7 @@ function PassoRevisao({ c, titulo, irPara }: { c: ConfigJogo; titulo: Passo['tit
       itens: [
         ['Cartelas', impressa(c) ? 'Impressas em papel' : 'No celular, por QR code'],
         ['Bolas no globo', String(c.totalBolas)],
+        ...(impressa(c) ? [] : ([['Centro da cartela', maiuscula(nomeDoCentro(c.centro))]] as [string, string][])),
         ['Dá prêmio', nomesDosPremios(c.regras.premios)],
         ...c.regras.premios.flatMap((p): [string, string][] => (c.regras.brindes[p]?.trim() ? [[`Prêmio: ${NOME_PREMIO[p]}`, c.regras.brindes[p]]] : [])),
         ...(impressa(c)

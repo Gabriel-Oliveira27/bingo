@@ -111,6 +111,7 @@ nova. O bingo só abre para quem organiza; para os outros o cartão explica que 
 | ------------------- | --------------------------------------------------------------------------------------------------------- |
 | Cartelas            | No celular ou impressas. Só muda antes da primeira cartela ou bola.                                       |
 | Bolas               | 50 a 100. Só muda antes da primeira cartela ou bola.                                                      |
+| Centro da cartela   | Símbolo da Zenir, um avatar ou em branco (casa livre); ou um número a sortear, só antes da 1ª cartela.    |
 | Prêmios             | Linha, coluna, linha + coluna, diagonais (X), Z, cartela completa. Só muda antes da 1ª bola da rodada.    |
 | O que se ganha      | Opcional, um texto por prêmio ("Fogão 4 bocas"). Dá para corrigir no meio da rodada.                      |
 | Quem já ganhou      | Pode ganhar de novo, não pode mais, ou só perde o empate. Vale na rodada ou no evento todo.               |
@@ -223,7 +224,7 @@ entendi" abre a cartela. Elas não voltam a aparecer naquele aparelho; dá para 
 **Marcação automática.** Todo número da cartela que sai já conta como marcado, mesmo com o celular bloqueado. Há dois
 jeitos de ligar:
 
-- cinco toques seguidos no símbolo do centro da cartela abrem o menu que liga e desliga;
+- cinco toques seguidos na casa livre do centro da cartela abrem o menu que liga e desliga (com número no centro, não há casa livre: fica só o outro jeito);
 - da segunda revisão da rodada em diante, o aviso de revisão no celular já oferece.
 
 Quem liga continua assim nas rodadas seguintes, até desligar. Ela não muda quem ganha: isso sempre foi pelas bolas.

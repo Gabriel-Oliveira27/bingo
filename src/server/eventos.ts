@@ -1,7 +1,7 @@
 import 'server-only';
 import { randomBytes } from 'node:crypto';
 import { and, asc, count, desc, eq, isNull, sql } from 'drizzle-orm';
-import { semMarcar, sortearNumero, totalValido } from '@/domain/bingo';
+import { type Centro, centroLivre, ehCentro, lerCentro, semMarcar, sortearNumero, totalValido } from '@/domain/bingo';
 import { calcularEstatisticas, numerosQueFecham } from '@/domain/estatisticas';
 import { etapaDoEvento, modoValido, problemaNaTecla, QUEDA_MS, VELOCIDADES, velocidadeValida } from '@/domain/jogo';
 import {
@@ -170,6 +170,7 @@ export type MudancaConfig = Partial<{
   nome: string;
   modo: string;
   totalBolas: number;
+  centro: Centro;
   regras: Regras;
   narrar: boolean;
   velocidadeGiro: string;
@@ -194,7 +195,8 @@ export async function mudarConfig(evento: schema.Evento, m: MudancaConfig, usuar
     if (nome.length < 2 || nome.length > 60) return 'O nome do evento precisa ter de 2 a 60 letras.';
     set.nome = nome;
   }
-  // Bolas e modo só mudam sem cartelas entregues e sem bola na rodada: as letras e as cartelas dependem deles.
+  // Bolas, modo e número no centro só mudam sem cartelas entregues e sem bola na rodada: as letras e as cartelas
+  // dependem deles.
   let precisaVazio = false;
   if (m.modo !== undefined) {
     const modo = modoValido(m.modo);
@@ -209,6 +211,12 @@ export async function mudarConfig(evento: schema.Evento, m: MudancaConfig, usuar
     if (!totalValido(m.totalBolas)) return 'A quantidade de bolas vai de 50 a 100, de 5 em 5.';
     if (m.totalBolas !== evento.totalBolas) precisaVazio = true;
     set.totalBolas = m.totalBolas;
+  }
+  if (m.centro !== undefined) {
+    if (!ehCentro(m.centro)) return 'Escolha o que vai no centro da cartela.';
+    // Só o desenho da casa livre muda com o jogo andando: número no centro muda as próprias cartelas.
+    if (centroLivre(m.centro) !== centroLivre(lerCentro(evento.centro))) precisaVazio = true;
+    set.centro = m.centro;
   }
   if (m.regras !== undefined) {
     const problema = problemaNasRegras(m.regras);
@@ -276,7 +284,8 @@ export async function mudarConfig(evento: schema.Evento, m: MudancaConfig, usuar
     { tipo: 'configuracao', usuario, dados: { mudou } },
   );
   esquecerEvento(evento.slug);
-  if (!r.length) return 'A quantidade de bolas e o tipo de cartela só mudam antes da primeira cartela e da primeira bola.';
+  if (!r.length)
+    return 'A quantidade de bolas, o tipo de cartela e o número no centro só mudam antes da primeira cartela e da primeira bola.';
   return null;
 }
 
@@ -292,6 +301,7 @@ export async function resumoParaConfigurar(evento: schema.Evento) {
   const config = {
     modo: modoValido(evento.modo),
     totalBolas: evento.totalBolas,
+    centro: lerCentro(evento.centro),
     regras: lerRegras(evento.padroes),
     velocidadeGiro: velocidadeValida(evento.velocidadeGiro),
     tempoGiroMs: evento.tempoGiroMs,
@@ -557,6 +567,7 @@ export async function estadoDoEvento(evento: schema.Evento) {
       etapa: etapaDoEvento({ ...evento, bolas: bolas.length, cartelas: todas.length }),
       inscricoesAbertas: evento.inscricoesAbertas,
       totalBolas: evento.totalBolas,
+      centro: lerCentro(evento.centro),
       regras,
       narrar: evento.narrar,
       velocidadeGiro: velocidadeValida(evento.velocidadeGiro),

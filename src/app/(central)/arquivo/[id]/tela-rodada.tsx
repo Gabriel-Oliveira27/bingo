@@ -286,7 +286,7 @@ function Cartelas({ partida, emJogo, aberta, href }: PropsCartelas) {
                 Fechar
               </Link>
             </div>
-            <Cartela numeros={aberta.numeros} marcados={new Set(aberta.marcados)} sorteados={saiu} ordens={ordens} />
+            <Cartela numeros={aberta.numeros} centro={partida.centro} marcados={new Set(aberta.marcados)} sorteados={saiu} ordens={ordens} />
             <p className="mt-2 text-sm text-tinta/80">Carimbo: marcou. Contorno vermelho: saiu e não marcou. O número pequeno é a ordem da bola.</p>
           </div>
         )}

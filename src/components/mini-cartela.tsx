@@ -1,5 +1,3 @@
-import { INDICE_LIVRE } from '@/domain/bingo';
-
 /** Cartela em miniatura para o placar: vermelho = saiu e marcou, contorno = saiu e não marcou. */
 export function MiniCartela({
   numeros,
@@ -15,7 +13,7 @@ export function MiniCartela({
       {numeros.map((n, i) => (
         <i
           key={i}
-          data-s={i === INDICE_LIVRE ? 'livre' : sorteados.has(n) ? (marcados.has(n) ? 'marcado' : 'saiu') : 'nao'}
+          data-s={n === 0 ? 'livre' : sorteados.has(n) ? (marcados.has(n) ? 'marcado' : 'saiu') : 'nao'}
         />
       ))}
     </div>

@@ -313,6 +313,7 @@ export function TelaCentral({ slug, auditar }: { slug: string; /** Se a pessoa p
           nome={nomeDe(selecionado)}
           bolas={bolas}
           total={total}
+          centro={evento.centro}
           posicao={jogadores.indexOf(selecionado) + 1}
           aoFechar={() => setAberto(null)}
           aoMarcar={

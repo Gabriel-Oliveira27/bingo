@@ -2,7 +2,7 @@ import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { and, eq, gt, sql } from 'drizzle-orm';
 import { cookies } from 'next/headers';
-import { assinaturaCartela, gerarCartela } from '@/domain/bingo';
+import { assinaturaCartela, centroLivre, gerarCartela, lerCentro, sorteadorSeguro } from '@/domain/bingo';
 import { modoValido } from '@/domain/jogo';
 import { limparNome } from '@/domain/nome';
 import { foraDaDisputa, lerRegras, progressoDaCartela } from '@/domain/premios';
@@ -106,6 +106,7 @@ export async function estadoDoJogador(slug: string) {
       modo: modoValido(evento.modo),
       rodada: evento.rodada,
       totalBolas: evento.totalBolas,
+      centro: lerCentro(evento.centro),
       regras: lerRegras(evento.padroes),
       pausa: evento.pausa,
       revisoes: evento.revisoes,
@@ -181,11 +182,11 @@ export async function pegarCartela(
     .update(schema.eventos)
     .set({ cartelasEmitidas: sql`${schema.eventos.cartelasEmitidas} + 1` })
     .where(and(eq(schema.eventos.id, evento.id), eq(schema.eventos.inscricoesAbertas, true), eq(schema.eventos.encerrado, false)))
-    .returning({ codigo: schema.eventos.cartelasEmitidas, totalBolas: schema.eventos.totalBolas });
+    .returning({ codigo: schema.eventos.cartelasEmitidas, totalBolas: schema.eventos.totalBolas, centro: schema.eventos.centro });
   if (!vaga) return FECHADA;
 
   for (let tentativa = 0; tentativa < 10; tentativa++) {
-    const numeros = gerarCartela(vaga.totalBolas);
+    const numeros = gerarCartela(vaga.totalBolas, sorteadorSeguro, centroLivre(lerCentro(vaga.centro)));
     try {
       const id = randomUUID();
       await comRegistro(

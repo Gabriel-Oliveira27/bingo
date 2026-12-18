@@ -880,6 +880,12 @@ body {
     width: 80%;
     height: auto;
   }
+  /* O avatar escolhido para o centro: redondo, com um respiro da borda da casa. */
+  .cartela-livre .cartela-avatar {
+    width: 76%;
+    height: auto;
+    aspect-ratio: 1;
+  }
   .cartela-carimbo {
     position: absolute;
     inset: 9%;
