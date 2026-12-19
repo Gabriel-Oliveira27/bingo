@@ -303,6 +303,26 @@ describe('o que cada um vê', () => {
     if (sozinha.partida!.vez !== 0) expect(verSala(sozinha, 'ana', T0).restanteMs).toBeNull();
   });
 
+  it('no Zás, as regras escolhidas valem na rodada, e o 7 que troca leva com quem', () => {
+    expect(lerOpcoes('zas', null).regras).toEqual({ acumula: true, zeroRoda: false, seteTroca: false });
+    expect(lerOpcoes('domino', { regras: { seteTroca: true } })).not.toHaveProperty('regras');
+    const novoId = ids();
+    const s = avancar(certo(entrarNaSala(nova('zas', { vagas: 2, regras: { seteTroca: true, acumula: false } }, novoId), 'Beto', 'beto', T0, novoId)), T0 + LARGADA_MS);
+    type PartidaZas = NonNullable<Extract<Sala, { jogo: 'zas' }>['partida']>;
+    const p = s.partida as PartidaZas;
+    expect(p.regras).toEqual({ acumula: false, zeroRoda: false, seteTroca: true });
+    // Quem está na vez tem o 7 azul (28) e o 1 vermelho (1); a mesa é o 5 azul (26). O outro tem 2, 3 e 4 amarelos.
+    const vez = p.vez;
+    const outro = 1 - vez;
+    const maos = vez === 0 ? [[28, 1], [44, 45, 46]] : [[44, 45, 46], [28, 1]];
+    const montada = { ...s, partida: { ...p, maos, mesa: [26], cor: 'azul' as const, acumulado: 0, comprada: null } } as Sala;
+    const dono = montada.lugares[vez].dono!;
+    expect(pedirNaSala(montada, dono, { tipo: 'jogar', ficha: 28 }, T0 + LARGADA_MS, ids())).toBe('Escolha com quem trocar de mão.');
+    const depois = certo(pedirNaSala(montada, dono, { tipo: 'jogar', ficha: 28, com: outro }, T0 + LARGADA_MS, ids()));
+    expect((depois.partida as PartidaZas).maos[vez]).toEqual([44, 45, 46]);
+    expect((depois.partida as PartidaZas).maos[outro]).toEqual([1]);
+  });
+
   it('no Zás, só quem está na vez vê o que serve', () => {
     const s = emDois('zas');
     const vez = s.partida!.vez;

@@ -8,10 +8,10 @@ import type { EstadoSala } from '@/server/salas';
 import { comecarEncenacao, naTela, receber, seguir, type Encenacao } from '../encenacao';
 
 const DONOS = ['ana', 'beto', 'caio', 'duda'];
-function abrir(jogo: JogoDeSala, pessoas: number, turma = false): Sala {
+function abrir(jogo: JogoDeSala, pessoas: number, turma = false, regras?: zas.RegrasZas): Sala {
   let n = 0;
   const novoId = () => `l${++n}`;
-  let s = criarSala(jogo, lerOpcoes(jogo, { vagas: pessoas, turma }), 'ana', 'ana', novoId);
+  let s = criarSala(jogo, lerOpcoes(jogo, { vagas: pessoas, turma, regras }), 'ana', 'ana', novoId);
   for (const d of DONOS.slice(1, pessoas)) s = entrarNaSala(s, d, d, 0, novoId) as Sala;
   return avancar(s, LARGADA_MS);
 }
@@ -69,6 +69,35 @@ describe('a encenação dos lances', () => {
           }
         }
       }
+  }, 30_000);
+
+  it('no Zás com o 0 e o 7 valendo, as mãos trocadas e o sentido também terminam iguais aos do servidor', () => {
+    let trocas = 0;
+    for (let vez = 0; vez < 16; vez++) {
+      let s = abrir('zas', 2 + (vez % 3), false, { acumula: vez % 2 === 0, zeroRoda: true, seteTroca: true });
+      const dono = vez % 4 === 3 ? null : DONOS[vez % 2];
+      let versao = 1;
+      let e: Encenacao = comecarEncenacao(ver(s, versao, dono));
+      for (let i = 0; i < 80 && s.fase === 'jogando'; i++) {
+        s = jogar(s);
+        const depois = ver(s, ++versao, dono) as Extract<EstadoSala, { jogo: 'zas' }>;
+        e = receber(e, depois);
+        let ultimo = naTela(e) as typeof depois;
+        while (e.quadro) {
+          ultimo = naTela(e) as typeof depois;
+          e = seguir(e);
+        }
+        const l = depois.partida!.lances.at(-1);
+        if (l?.tipo === 'baixou' && (l.trocou !== undefined || l.rodou)) trocas++;
+        if (depois.partida!.lances.length && ultimo !== depois) {
+          expect(ultimo.partida!.quantas).toEqual(depois.partida!.quantas);
+          expect(ultimo.partida!.sentido).toBe(depois.partida!.sentido);
+          expect(semOrdem(ultimo).mao).toEqual(semOrdem(depois).mao);
+        }
+      }
+    }
+    // As rodadas sorteadas precisam ter tido troca ou roda de verdade para o teste valer.
+    expect(trocas).toBeGreaterThan(3);
   }, 30_000);
 
   it('na forca, cada letra aparece no lance dela, e a folha termina igual à do servidor', () => {

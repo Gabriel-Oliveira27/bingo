@@ -1,10 +1,13 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useId, useState } from 'react';
+import { FrenteZas } from '@/components/carta-zas';
+import { Dialogo } from '@/components/dialogo';
 import { Icone } from '@/components/icones';
 import { Interruptor } from '@/components/interruptor';
 import { TituloJogo } from '@/components/nomes-dos-jogos';
+import { lerRegras, resumoDasRegras, type Ficha, type RegrasZas } from '@/domain/jogos/zas';
 import { FORMATOS_DE_SALA, lerCodigo, lerOpcoes, type JogoDeSala } from '@/domain/sala';
 import { Escolha } from '../jogos/moldura';
 import { CampoNick, useNick } from './nick';
@@ -27,7 +30,9 @@ export function SalaNova({ jogo, nickSugerido }: { jogo: JogoDeSala; nickSugerid
   const [codigo, setCodigo] = useState('');
   const [abrindo, setAbrindo] = useState<'convite' | 'computador' | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  const [configurando, setConfigurando] = useState(false);
   const mudar = (mudanca: object) => setOpcoes(lerOpcoes(jogo, { ...opcoes, ...mudanca }));
+  const regras = lerRegras(opcoes.regras);
 
   async function abrir(com: 'convite' | 'computador') {
     if (abrindo) return;
@@ -77,6 +82,14 @@ export function SalaNova({ jogo, nickSugerido }: { jogo: JogoDeSala; nickSugerid
           {jogo === 'forca' && (
             <Opcao rotulo="A turma põe as palavras" sobre="A cada rodada uma pessoa escreve e as outras adivinham.">
               <Interruptor rotulo="A turma põe as palavras" ligado={opcoes.turma} aoMudar={(turma) => mudar({ turma })} />
+            </Opcao>
+          )}
+          {jogo === 'zas' && (
+            <Opcao rotulo="Regras" sobre={`${resumoDasRegras(regras).join('. ')}.`}>
+              <button type="button" className="botao botao-claro px-4 py-2" onClick={() => setConfigurando(true)}>
+                <Icone nome="ajustes" />
+                Configurar regras
+              </button>
             </Opcao>
           )}
         </div>
@@ -130,9 +143,63 @@ export function SalaNova({ jogo, nickSugerido }: { jogo: JogoDeSala; nickSugerid
         <h2 id="t-regras" className="mb-2 text-lg font-extrabold">
           Como se joga
         </h2>
-        <Regras jogo={jogo} />
+        <Regras jogo={jogo} regras={opcoes.regras} />
       </section>
+      {configurando && <ConfigurarRegras regras={regras} aoMudar={(mudanca) => mudar({ regras: { ...regras, ...mudanca } })} aoFechar={() => setConfigurando(false)} />}
     </main>
+  );
+}
+
+/** Cartas de exemplo: o +2 vermelho, o +4, o 0 azul, o 7 verde, o bloqueio amarelo e o inverte vermelho. */
+const EXEMPLO = { mais2: 19, mais4: 88, zero: 21, sete: 70, bloqueio: 96, inverte: 100 } satisfies Record<string, Ficha>;
+
+/** Antes de abrir a sala do Zás: o que vale nela. Cada regra com a carta que ela muda. */
+function ConfigurarRegras({ regras, aoMudar, aoFechar }: { regras: RegrasZas; aoMudar: (mudanca: Partial<RegrasZas>) => void; aoFechar: () => void }) {
+  const id = useId();
+  return (
+    <Dialogo titulo={id} aoFechar={aoFechar} className="max-w-lg">
+      <h2 id={id} className="text-2xl font-extrabold text-azul">
+        Configurar regras
+      </h2>
+      <p className="mt-1 text-tinta/80">Valem para todas as rodadas desta sala.</p>
+      <ul className="zas-regras mt-4">
+        <Regra cartas={[EXEMPLO.mais2, EXEMPLO.mais4]} rotulo="Acumular +2 e +4" sobre="Quem recebe responde com outro e passa a conta adiante. Desligado, só compra." ligado={regras.acumula} aoMudar={(acumula) => aoMudar({ acumula })} />
+        <Regra cartas={[EXEMPLO.zero]} rotulo="O 0 roda as mãos" sobre="Todo mundo passa a mão para o próximo, no sentido do jogo." ligado={regras.zeroRoda} aoMudar={(zeroRoda) => aoMudar({ zeroRoda })} />
+        <Regra cartas={[EXEMPLO.sete]} rotulo="O 7 troca de mão" sobre="Quem joga escolhe com quem trocar." ligado={regras.seteTroca} aoMudar={(seteTroca) => aoMudar({ seteTroca })} />
+      </ul>
+      <p className="zas-regras-fixas mt-4">
+        <CartasDaRegra cartas={[EXEMPLO.bloqueio, EXEMPLO.inverte]} />
+        <span>O bloqueio e o inverte estão sempre no baralho.</span>
+      </p>
+      <button type="button" className="botao botao-vermelho mt-5 w-full" onClick={aoFechar}>
+        Pronto
+      </button>
+    </Dialogo>
+  );
+}
+
+function CartasDaRegra({ cartas }: { cartas: Ficha[] }) {
+  return (
+    <span className="zas-regra-cartas" aria-hidden>
+      {cartas.map((f) => (
+        <span key={f} className="carta">
+          <FrenteZas ficha={f} />
+        </span>
+      ))}
+    </span>
+  );
+}
+
+function Regra({ cartas, rotulo, sobre, ligado, aoMudar }: { cartas: Ficha[]; rotulo: string; sobre: string; ligado: boolean; aoMudar: (ligado: boolean) => void }) {
+  return (
+    <li className="zas-regra" data-ligada={ligado}>
+      <CartasDaRegra cartas={cartas} />
+      <span className="min-w-0 leading-tight">
+        <b className="block font-extrabold">{rotulo}</b>
+        <span className="text-sm text-tinta/75">{sobre}</span>
+      </span>
+      <Interruptor rotulo={rotulo} ligado={ligado} aoMudar={aoMudar} />
+    </li>
   );
 }
 

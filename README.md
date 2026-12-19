@@ -267,7 +267,8 @@ cinco letras. Quem recebe só põe um nick, sem cadastro. Convidado abre sala se
   triste, chorando) ou uma palavra (Boa!, Uau!, Nossa!, Eita!, Ufa!, Vixe!, Aff!, Que pena!). Ela aparece num balão em cima de
   quem mandou, para todos, por uns três segundos. Uma por pessoa a cada segundo; a sala guarda só as últimas doze. O computador
   também reage, às vezes, um instante depois do lance: comemora quando ganha a rodada, lamenta quando perde, se espanta com
-  uma batida de dois pontos e reclama quando paga um +4 acumulado no Zás. Só com gente na mesa, e no máximo duas de cada vez.
+  uma batida de dois pontos e, no Zás, reclama quando paga um +4 acumulado, perde a vez no bloqueio ou fica com a mão de outro. Só
+  com gente na mesa, e no máximo duas de cada vez.
 - **A mesa:** os outros sentam em volta, no sentido do jogo (em duplas, o parceiro fica de frente), com a mão de costas. Cada pedra ou
   carta voa da mão de quem jogou até a mesa, e do monte ou do lixo até a mão de quem comprou. Quem está na vez brilha, com o tempo
   no anel em volta. No fim da rodada todos mostram o que sobrou. Na forca, é a letra que voa de quem disse até a folha. No Pife e
@@ -298,11 +299,21 @@ Boneco pronto, ninguém leva. Acento e cedilha não contam: quem diz A acha tamb
 - **Para pôr mais palavras:** `src/domain/jogos/palavras.ts`. É só acrescentar no assunto certo; um teste confere tamanho e repetição.
 - O computador não olha a palavra: vai pelas letras mais comuns e, com mais da metade à mostra, procura na lista o que cabe ali.
 
-**Zás** (2 a 4). Cartas de quatro cores, do 0 ao 9, com +2, coringa e +4; sete para cada um. Na vez, joga uma carta da cor que vale ou
-do mesmo número (+2 em cima de +2). O coringa e o +4 vão em cima de qualquer uma, e quem joga escolhe a cor. Sem o que jogar, compra
-uma: se servir, joga ou passa; senão, a vez passa sozinha. O +2 e o +4 acumulam: o próximo responde com outro (+2 em cima de +2, +4
-em cima de qualquer um) ou compra tudo e perde a vez. Quem fica sem cartas bate e leva 1 ponto. Se acabarem as cartas para comprar e
-ninguém tiver o que jogar, o jogo trava e a menor mão leva 1; empatada, ninguém leva.
+**Zás** (2 a 4). 108 cartas de quatro cores, do 0 ao 9, com +2, bloqueio e inverte, mais coringa e +4; sete para cada um. Na vez,
+joga uma carta da cor que vale ou do mesmo número ou símbolo (+2 em cima de +2, bloqueio em cima de bloqueio). O coringa e o +4 vão
+em cima de qualquer uma, e quem joga escolhe a cor. O bloqueio faz o próximo perder a vez; o inverte vira o sentido do jogo (em dois,
+bloqueia), e as setas em volta da pilha mostram para onde ele anda. Sem o que jogar, compra uma: se servir, joga ou passa; senão, a vez
+passa sozinha. Quem fica sem cartas bate e leva 1 ponto. Se acabarem as cartas para comprar e ninguém tiver o que jogar, o jogo trava e
+a menor mão leva 1; empatada, ninguém leva.
+
+- **Configurar regras**, antes de abrir a sala: se o +2 e o +4 acumulam (ligado de início: o próximo responde com outro ou compra
+  tudo; desligado, só compra), se o 0 roda as mãos (cada um passa a sua para o próximo, no sentido do jogo) e se o 7 troca de mão com
+  quem jogou escolher. Ficam em `opcoes.regras` da sala; as salas de antes, sem elas, seguem as de sempre. O bloqueio e o inverte
+  ficaram no fim da numeração das cartas, para uma rodada aberta antes deles seguir igual.
+- **Na mesa:** a cor escolhida, o 7 que troca e o 0 que roda aparecem grandes no meio, em 3D. O coringa e o +4 abrem um leque de
+  cores para cima, a partir dos botões; o 7 mostra uma seta para cada um, e tocar na seta, no lugar da pessoa ou no botão com o nome
+  escolhe. Quem fica com uma carta só ganha o grito do nome do jogo, o mesmo de quem bate: com o nome trocado em Administrar › Jogos, é
+  o nome novo.
 
 - **As cartas** (`src/components/carta-zas.tsx`) seguem o molde do baralho da casa, com as costas da Zenir. O número aparece em dois
   cantos, como no baralho, e o 6 e o 9 têm um traço embaixo.

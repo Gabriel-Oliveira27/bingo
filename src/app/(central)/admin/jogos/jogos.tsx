@@ -85,7 +85,6 @@ export function Jogos({ site }: { site: Site }) {
                       )}
                       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-tinta/75">
                         {sobreDe(item)}
-                        {atual.nomes[item] && <span className="rounded-[6px] bg-azul-claro px-2 py-0.5 text-xs font-bold text-azul">Era {NOMES_PADRAO[item]}</span>}
                         {!ligado && <span className="rounded-[6px] bg-rosa px-2 py-0.5 text-xs font-bold text-vermelho-escuro">Desligado</span>}
                       </p>
                     </div>

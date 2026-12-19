@@ -9,7 +9,7 @@ export const JOGOS = {
   domino: { nome: 'Dominó', icone: 'domino', aoVivo: true, resumo: 'De 2 a 4, sozinho ou em dupla. Chame a turma pelo link: é só pôr um nick.' },
   pife: { nome: 'Pife', icone: 'leque', aoVivo: true, resumo: 'Nove cartas, trincas e sequências: quem fechar primeiro bate. De 2 a 10 pessoas.' },
   forca: { nome: 'Forca', icone: 'forca', aoVivo: true, resumo: 'Uma palavra, um boneco e a turma inteira dizendo letra. De 2 a 10 pessoas.' },
-  zas: { nome: 'Zás', icone: 'zas', aoVivo: true, resumo: 'Cor com cor, número com número. O +2 e o +4 acumulam. De 2 a 4 pessoas.' },
+  zas: { nome: 'Zás', icone: 'zas', aoVivo: true, resumo: 'Cor com cor, número com número, com bloqueio, inverte, +2 e +4. De 2 a 4 pessoas.' },
   'jogo-pixel': {
     nome: 'Jogo Pixel',
     icone: 'helicoptero',

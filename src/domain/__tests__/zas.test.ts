@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { cartaDe, comprar, CORES, darZas, emOrdem, jogadaDoComputador, jogar, jogaveis, passar, serve, verZas, type Ficha, type Zas } from '../jogos/zas';
+import { cartaDe, comprar, CORES, darZas, emOrdem, jogadaDoComputador, jogar, jogaveis, lerRegras, passar, REGRAS_PADRAO, serve, verZas, type Ficha, type Zas } from '../jogos/zas';
 
 const COR = { vm: 0, az: 1, am: 2, vd: 3 } as const;
-/** "7vm" é o 7 vermelho; "7vm'" é o segundo. "+2az" é o +2 azul; "coringa" e "+4" também têm o segundo, com '. */
+/**
+ * "7vm" é o 7 vermelho; "7vm'" é o segundo. "+2az" é o +2 azul, "blaz" o bloqueio azul e "inaz" o inverte azul; "coringa" e
+ * "+4" também têm o segundo, com '.
+ */
 function f(texto: string): Ficha {
   const segunda = texto.endsWith("'");
   const t = segunda ? texto.slice(0, -1) : texto;
+  if (t.startsWith('bl') || t.startsWith('in')) return 92 + (t.startsWith('in') ? 8 : 0) + COR[t.slice(-2) as keyof typeof COR] * 2 + (segunda ? 1 : 0);
   if (t === 'coringa') return 84 + (segunda ? 1 : 0);
   if (t === '+4') return 88 + (segunda ? 1 : 0);
   const cor = COR[t.slice(-2) as keyof typeof COR] * 21;
@@ -26,7 +30,7 @@ const certo = (r: Zas | string) => {
 };
 
 describe('as cartas do Zás', () => {
-  it('são 92: em cada cor um 0, dois de cada número e dois +2; mais quatro coringas e quatro +4', () => {
+  it('as 92 primeiras: em cada cor um 0, dois de cada número e dois +2; mais quatro coringas e quatro +4', () => {
     const todas = Array.from({ length: 92 }, (_, i) => cartaDe(i));
     for (const cor of CORES) {
       const daCor = todas.filter((c) => 'cor' in c && c.cor === cor);
@@ -47,12 +51,22 @@ describe('as cartas do Zás', () => {
       const cima = cartaDe(p.mesa[0]);
       expect(cima.tipo).toBe('numero');
       expect(p.cor).toBe('cor' in cima && cima.cor);
-      expect(new Set([...p.maos.flat(), ...p.monte, ...p.mesa]).size).toBe(92);
+      expect(new Set([...p.maos.flat(), ...p.monte, ...p.mesa]).size).toBe(108);
     }
   });
 
-  it('a mão fica em ordem de cor e número, com o +2 no fim da cor e os coringas por último', () => {
-    expect(emOrdem(mao("+4 9az 1vm' coringa 0az +2vm 1vm 5vm"))).toEqual(mao("1vm 1vm' 5vm +2vm 0az 9az coringa +4"));
+  it('depois delas, dois bloqueios e dois inverte de cada cor: 108 ao todo', () => {
+    const novas = Array.from({ length: 16 }, (_, i) => cartaDe(92 + i));
+    for (const cor of CORES) {
+      expect(novas.filter((c) => c.tipo === 'bloqueio' && c.cor === cor)).toHaveLength(2);
+      expect(novas.filter((c) => c.tipo === 'inverte' && c.cor === cor)).toHaveLength(2);
+    }
+    expect(cartaDe(f('blaz'))).toEqual({ tipo: 'bloqueio', cor: 'azul' });
+    expect(cartaDe(f("invd'"))).toEqual({ tipo: 'inverte', cor: 'verde' });
+  });
+
+  it('a mão fica em ordem de cor e número, com o +2, o bloqueio e o inverte no fim da cor e os coringas por último', () => {
+    expect(emOrdem(mao("+4 9az 1vm' coringa invm 0az blvm +2vm 1vm 5vm"))).toEqual(mao("1vm 1vm' 5vm +2vm blvm invm 0az 9az coringa +4"));
   });
 });
 
@@ -175,7 +189,7 @@ describe('as jogadas', () => {
 describe('o computador', () => {
   it('responde ao acumulado com +2 antes de gastar o +4', () => {
     const p = partida({ maos: [mao('+4 +2vm 3az'), []], mesa: [f('+2az')], acumulado: 2 });
-    expect(jogadaDoComputador(p, 0)).toEqual({ tipo: 'jogar', ficha: f('+2vm'), cor: null });
+    expect(jogadaDoComputador(p, 0)).toEqual({ tipo: 'jogar', ficha: f('+2vm'), cor: null, com: null });
     const sem = partida({ maos: [mao('3az 5az'), []], mesa: [f('+2az')], acumulado: 2 });
     expect(jogadaDoComputador(sem, 0)).toEqual({ tipo: 'comprar' });
   });
@@ -183,21 +197,21 @@ describe('o computador', () => {
   it('guarda o coringa e joga da cor de que tem mais', () => {
     const p = partida({ maos: [mao('coringa 5vm 9az 1vd 2vd'), mao('1am 2am 3am')], mesa: [f('5az')], cor: 'azul' });
     // Servem o coringa, o 5 vermelho e o 9 azul: o coringa fica guardado.
-    expect(jogadaDoComputador(p, 0)).toEqual({ tipo: 'jogar', ficha: f('5vm'), cor: null });
+    expect(jogadaDoComputador(p, 0)).toEqual({ tipo: 'jogar', ficha: f('5vm'), cor: null, com: null });
     const soCoringa = partida({ maos: [mao('coringa 1vd 2vd 3am'), mao('1am 2am 3am')], mesa: [f('5az')], cor: 'azul' });
-    expect(jogadaDoComputador(soCoringa, 0)).toEqual({ tipo: 'jogar', ficha: f('coringa'), cor: 'verde' });
+    expect(jogadaDoComputador(soCoringa, 0)).toEqual({ tipo: 'jogar', ficha: f('coringa'), cor: 'verde', com: null });
   });
 
   it('com o próximo quase batendo, joga o +2', () => {
     const p = partida({ maos: [mao('3az +2az'), mao('1am')], mesa: [f('5az')], cor: 'azul' });
-    expect(jogadaDoComputador(p, 0)).toEqual({ tipo: 'jogar', ficha: f('+2az'), cor: null });
+    expect(jogadaDoComputador(p, 0)).toEqual({ tipo: 'jogar', ficha: f('+2az'), cor: null, com: null });
   });
 
   it('sem jogada compra; com a que veio servindo, joga', () => {
     let p = partida({ maos: [mao('9am'), mao('1am')], mesa: [f('7vm')], cor: 'vermelho' });
     expect(jogadaDoComputador(p, 0)).toEqual({ tipo: 'comprar' });
     p = certo(comprar(p, 0));
-    expect(jogadaDoComputador(p, 0)).toEqual({ tipo: 'jogar', ficha: f('4vm'), cor: null });
+    expect(jogadaDoComputador(p, 0)).toEqual({ tipo: 'jogar', ficha: f('4vm'), cor: null, com: null });
   });
 });
 
@@ -208,5 +222,114 @@ describe('o que cada um vê', () => {
     expect(verZas(p, 1)).toMatchObject({ mao: mao('2vd 5vm'), servem: [] });
     expect(verZas(p, null)).toMatchObject({ mao: null, servem: [] });
     expect(JSON.stringify(verZas(p, 0))).not.toContain('maos');
+  });
+});
+
+describe('o bloqueio e o inverte', () => {
+  it('servem na mesma cor ou em cima do mesmo símbolo', () => {
+    const p = partida({ maos: [[]], mesa: [f('blvm')], cor: 'vermelho' });
+    expect(serve(p, f('blaz'))).toBe(true);
+    expect(serve(p, f('invm'))).toBe(true);
+    expect(serve(p, f('inaz'))).toBe(false);
+    expect(serve(p, f('+2az'))).toBe(false);
+  });
+
+  it('o bloqueio faz o próximo perder a vez; em dois, a vez volta para quem jogou', () => {
+    const p = certo(jogar(partida({ maos: [mao('blaz 1vm'), mao('2am'), mao('3am')] }), 0, f('blaz'), null));
+    expect(p.vez).toBe(2);
+    expect(p.lances.at(-1)).toMatchObject({ tipo: 'baixou', pulou: 1 });
+    const dois = certo(jogar(partida({ maos: [mao('blaz 1vm'), mao('2am')] }), 0, f('blaz'), null));
+    expect(dois.vez).toBe(0);
+  });
+
+  it('o inverte vira o sentido: a vez vai para o outro lado, e comprar e passar seguem o sentido novo', () => {
+    let p = certo(jogar(partida({ maos: [mao('2vm 1vm'), mao('inaz 5am'), mao('3am'), mao('4am')], vez: 1 }), 1, f('inaz'), null));
+    expect(p).toMatchObject({ sentido: -1, vez: 0 });
+    expect(p.lances.at(-1)).toMatchObject({ tipo: 'baixou', sentido: -1 });
+    expect(p.lances.at(-1)).not.toHaveProperty('pulou');
+    // O 2 vermelho não serve no azul: comprou o 4 vermelho, que também não, e a vez foi para o 3, o anterior.
+    p = certo(comprar(p, 0));
+    expect(p.vez).toBe(3);
+  });
+
+  it('em dois, o inverte bloqueia', () => {
+    const p = certo(jogar(partida({ maos: [mao('inaz 1vm'), mao('2am')] }), 0, f('inaz'), null));
+    expect(p).toMatchObject({ sentido: -1, vez: 0 });
+    expect(p.lances.at(-1)).toMatchObject({ pulou: 1 });
+  });
+
+  it('uma rodada de antes, sem sentido nem regras, anda como sempre', () => {
+    const p = certo(jogar(partida({ maos: [mao('9az 1vm'), mao('2am'), mao('3am')] }), 0, f('9az'), null));
+    expect(p.vez).toBe(1);
+    expect(verZas(p, 0)).toMatchObject({ sentido: 1, regras: REGRAS_PADRAO });
+  });
+});
+
+describe('as regras da sala', () => {
+  it('o que não veio ou não serve vira o de sempre: acumula, e o 0 e o 7 não fazem nada', () => {
+    expect(lerRegras(undefined)).toEqual(REGRAS_PADRAO);
+    expect(lerRegras({ acumula: 'não', zeroRoda: 1, seteTroca: true })).toEqual({ acumula: true, zeroRoda: false, seteTroca: true });
+    expect(darZas(3, 0, undefined, { acumula: false, zeroRoda: true, seteTroca: false })).toMatchObject({ sentido: 1, regras: { acumula: false, zeroRoda: true } });
+  });
+
+  it('sem acumular, quem recebe o +2 não responde: compra e perde a vez', () => {
+    const regras = { ...REGRAS_PADRAO, acumula: false };
+    let p = certo(jogar(partida({ maos: [mao('+2az 1vm'), mao('+2vm +4 3vd'), mao('8am')], regras }), 0, f('+2az'), null));
+    expect(jogaveis(p, 1)).toEqual([]);
+    expect(jogar(p, 1, f('+2vm'), null)).toBe('Nesta sala o +2 e o +4 não acumulam: compre 2.');
+    p = certo(comprar(p, 1));
+    expect(p.maos[1]).toHaveLength(5);
+    expect(p).toMatchObject({ vez: 2, acumulado: 0 });
+  });
+
+  it('o 7 troca de mão com quem jogou escolher', () => {
+    const regras = { ...REGRAS_PADRAO, seteTroca: true };
+    const p = partida({ maos: [mao('7az 1vm 2vm'), mao('3am'), mao('4am 5am 6am 7am')], mesa: [f('5az')], regras });
+    expect(jogar(p, 0, f('7az'), null)).toBe('Escolha com quem trocar de mão.');
+    expect(jogar(p, 0, f('7az'), null, 0)).toBe('Escolha com quem trocar de mão.');
+    expect(jogar(p, 0, f('7az'), null, 5)).toBe('Escolha com quem trocar de mão.');
+    const depois = certo(jogar(p, 0, f('7az'), null, 1));
+    expect(depois.maos[0]).toEqual(mao('3am'));
+    expect(depois.maos[1]).toEqual(mao('1vm 2vm'));
+    expect(depois.vez).toBe(1);
+    expect(depois.lances.at(-1)).toMatchObject({ tipo: 'baixou', trocou: 1 });
+  });
+
+  it('com o 7 como última carta, quem joga bate: não há mão para trocar', () => {
+    const p = partida({ maos: [mao('7az'), mao('3am')], mesa: [f('5az')], regras: { ...REGRAS_PADRAO, seteTroca: true } });
+    expect(certo(jogar(p, 0, f('7az'), null)).fim).toMatchObject({ lugar: 0, bateu: true });
+  });
+
+  it('o 0 faz cada mão ir para o próximo, no sentido do jogo', () => {
+    const regras = { ...REGRAS_PADRAO, zeroRoda: true };
+    const maos = [mao('0az 1vm'), mao('2am'), mao('3am 4am')];
+    const p = certo(jogar(partida({ maos, mesa: [f('5az')], regras }), 0, f('0az'), null));
+    expect(p.maos).toEqual([mao('3am 4am'), mao('1vm'), mao('2am')]);
+    expect(p.lances.at(-1)).toMatchObject({ tipo: 'baixou', rodou: true });
+    // Ao contrário, cada uma vai para o anterior.
+    const volta = certo(jogar(partida({ maos, mesa: [f('5az')], regras, sentido: -1 }), 0, f('0az'), null));
+    expect(volta.maos).toEqual([mao('2am'), mao('3am 4am'), mao('1vm')]);
+    expect(volta.vez).toBe(2);
+  });
+
+  it('desligados, o 0 e o 7 são só números', () => {
+    const p = certo(jogar(partida({ maos: [mao('7az 0az'), mao('3am')], mesa: [f('5az')] }), 0, f('7az'), null));
+    expect(p.maos[0]).toEqual(mao('0az'));
+    expect(p.lances.at(-1)).not.toHaveProperty('trocou');
+  });
+});
+
+describe('o computador e as cartas novas', () => {
+  it('com o 7 que troca, fica com a menor mão; se a dele já é a menor, deixa o 7 para depois', () => {
+    const regras = { ...REGRAS_PADRAO, seteTroca: true };
+    const p = partida({ maos: [mao('7az 1vm 2vm 3vm 9vd'), mao('3am 4am 5am'), mao('6am')], mesa: [f('5az')], regras });
+    expect(jogadaDoComputador(p, 0)).toEqual({ tipo: 'jogar', ficha: f('7az'), cor: null, com: 2 });
+    const pequena = partida({ maos: [mao('7az 9az'), mao('3am 4am 5am'), mao('6am 7am 8am')], mesa: [f('5az')], regras });
+    expect(jogadaDoComputador(pequena, 0)).toEqual({ tipo: 'jogar', ficha: f('9az'), cor: null, com: null });
+  });
+
+  it('com o próximo quase batendo, bloqueia', () => {
+    const p = partida({ maos: [mao('3az blaz'), mao('1am'), mao('2am 3am 4am')], mesa: [f('5az')], cor: 'azul' });
+    expect(jogadaDoComputador(p, 0)).toEqual({ tipo: 'jogar', ficha: f('blaz'), cor: null, com: null });
   });
 });

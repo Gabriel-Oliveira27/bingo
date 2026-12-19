@@ -40,6 +40,8 @@ export type Opcoes = {
   duplas: boolean;
   /** Forca: a palavra é posta por quem está na sala, um a cada rodada. Senão, sai da lista do jogo. */
   turma: boolean;
+  /** Zás: o que vale nesta sala. As salas abertas antes de dar para escolher não têm: valem as de sempre. */
+  regras?: zas.RegrasZas;
 };
 
 /** Pensar numa palavra e escrever leva mais tempo que dizer uma letra. */
@@ -55,6 +57,7 @@ export function lerOpcoes(jogo: JogoDeSala, bruto: unknown): Opcoes {
     ate: ate.find((v) => v === x.ate) ?? ate[0],
     duplas: jogo === 'domino' && quantas === 4 && x.duplas === true,
     turma: jogo === 'forca' && x.turma === true,
+    ...(jogo === 'zas' ? { regras: zas.lerRegras(x.regras) } : {}),
   };
 }
 
@@ -250,7 +253,7 @@ function darRodada(s: Sala, agora: number, sortear: Sorteador): Sala {
       : s.jogo === 'pife'
         ? { ...s, ...base, partida: darPife(n, s.comeca, sortear) }
         : s.jogo === 'zas'
-          ? { ...s, ...base, partida: zas.darZas(n, s.comeca, sortear) }
+          ? { ...s, ...base, partida: zas.darZas(n, s.comeca, sortear, s.opcoes.regras) }
           : { ...s, ...base, partida: darForca(n, s.opcoes.turma, s.comeca, s.partida?.usadas, sortear) };
   return marcarPrazo(nova, agora);
 }
@@ -303,7 +306,7 @@ function jogarPeloComputador(s: Sala, lugar: number, sortear: Sorteador): Sala {
   if (s.jogo === 'zas') {
     const p = s.partida!;
     const lance = zas.jogadaDoComputador(p, lugar);
-    const nova = lance.tipo === 'jogar' ? zas.jogar(p, lugar, lance.ficha, lance.cor) : lance.tipo === 'comprar' ? zas.comprar(p, lugar, sortear) : zas.passar(p, lugar);
+    const nova = lance.tipo === 'jogar' ? zas.jogar(p, lugar, lance.ficha, lance.cor, lance.com) : lance.tipo === 'comprar' ? zas.comprar(p, lugar, sortear) : zas.passar(p, lugar);
     return { ...s, partida: exigir(nova) };
   }
   const lance = jogadaDoComputador(s.partida!, lugar);
@@ -392,6 +395,8 @@ const ESPANTA: ChaveReacao[] = ['uau', 'nossa', 'surpresa'];
 const CUMPRIMENTA: ChaveReacao[] = ['boa', 'aff', 'que-pena', 'nossa'];
 const SEM_NINGUEM: ChaveReacao[] = ['eita', 'vixe', 'surpresa'];
 const PAGOU: ChaveReacao[] = ['eita', 'vixe', 'chorando', 'aff'];
+const BLOQUEADO: ChaveReacao[] = ['aff', 'vixe', 'eita', 'triste'];
+const TROCADO: ChaveReacao[] = ['surpresa', 'nossa', 'eita', 'aff'];
 
 /** Um sorteio que sai do relógio: as reações não mexem na sequência que embaralha as cartas. */
 function sorteDoRelogio(agora: number, rodada: number) {
@@ -411,7 +416,8 @@ function sorteDoRelogio(agora: number, rodada: number) {
 
 /**
  * Depois de um lance, o computador às vezes reage como gente: comemora quando ganha a rodada, lamenta quando perde, se
- * espanta com uma batida de dois pontos ou mais e reclama quando paga um +4 acumulado no Zás. No máximo duas reações por
+ * espanta com uma batida de dois pontos ou mais e, no Zás, reclama quando paga um +4 acumulado, perde a vez no bloqueio ou
+ * fica com a mão de outro. No máximo duas reações por
  * lance, e só com gente na mesa para ver. Quem está ausente não reage: o computador só joga por ele.
  */
 export function computadorReage(antes: Sala, depois: Sala, agora: number): Sala {
@@ -437,8 +443,15 @@ export function computadorReage(antes: Sala, depois: Sala, agora: number): Sala 
     if (vencedor !== null) falar(sorte.um(lugares.filter((n) => robo(n) && !ganhou(n))), LAMENTA, 45);
   } else if (depois.jogo === 'zas' && antes.jogo === 'zas') {
     const ultimo = antes.partida?.lances.at(-1)?.n ?? 0;
-    const pagou = depois.partida!.lances.find((l) => l.n > ultimo && l.tipo === 'comprou' && l.castigo && l.quantas >= 4);
+    const novos = depois.partida!.lances.filter((l) => l.n > ultimo);
+    const pagou = novos.find((l) => l.tipo === 'comprou' && l.castigo && l.quantas >= 4);
     falar(pagou?.lugar, PAGOU, 60);
+    // Quem perde a vez no bloqueio ou fica com a mão de outro também reclama.
+    const baixou = novos.findLast((l) => l.tipo === 'baixou');
+    if (baixou?.tipo === 'baixou') {
+      falar(baixou.pulou, BLOQUEADO, 35);
+      falar(baixou.trocou, TROCADO, 45);
+    }
   }
 
   return falas.reduce((s, f, i) => anotarReacao(s, s.lugares[f.lugar].id, f.qual, agora + REAGE_DEPOIS_MS[i]), depois);
@@ -464,7 +477,7 @@ function lanceDaPessoa(s: Sala, eu: number, pedido: Pedido, sortear: Sorteador):
   if (s.jogo === 'zas') {
     const partida =
       pedido.tipo === 'jogar'
-        ? zas.jogar(s.partida!, eu, pedido.ficha, pedido.cor)
+        ? zas.jogar(s.partida!, eu, pedido.ficha, pedido.cor, pedido.com)
         : pedido.tipo === 'comprar'
           ? zas.comprar(s.partida!, eu, sortear)
           : pedido.tipo === 'passar'

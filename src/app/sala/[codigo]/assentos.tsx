@@ -4,17 +4,20 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { FrenteCarta, VersoCarta } from '@/components/carta-baralho';
 import { FrenteZas } from '@/components/carta-zas';
 import { Icone } from '@/components/icones';
+import { useNomes } from '@/components/nomes-dos-jogos';
 import { Pedra, VersoPedra } from '@/components/pedra';
 import { ladosDe } from '@/domain/jogos/domino';
 import { achou } from '@/domain/jogos/forca';
 import { cartaDe } from '@/domain/jogos/pife';
+import { anterior } from '@/domain/jogos/zas';
 import type { EstadoSala } from '@/server/salas';
 import type { Lance } from '../encenacao';
+import { SeloDoBloqueio } from './efeitos-zas';
 import { falas } from './frases';
 import { Figura, useSegundos } from './lugares';
 import { pertoDaVez } from './perto-da-vez';
 import { BalaoReacao } from './reacoes';
-import { ondeEsta, voar } from './voar';
+import { maoDe, ondeEsta, voar } from './voar';
 
 /** Onde senta cada um, no sentido do jogo: o próximo fica à esquerda, e em duplas o parceiro fica de frente. */
 const POSICOES: Record<number, string[]> = {
@@ -64,12 +67,13 @@ export function Assentos({ sala, lance, versao }: Props) {
           ) : sala.jogo === 'domino' ? (
             <>
               <Placa sala={sala} n={n} versao={versao} balao={balao[n]} />
-              <Leque sala={sala} n={n} lance={lance?.lugar === n ? lance : null} />
+              <Leque sala={sala} n={n} lance={lance} />
             </>
           ) : (
             // No Pife e no Zás as cartas ficam pequenas, no canto do desenho.
             <Placa sala={sala} n={n} versao={versao} balao={balao[n]}>
-              <Leque sala={sala} n={n} lance={lance?.lugar === n ? lance : null} />
+              <Leque sala={sala} n={n} lance={lance} />
+              <SeloDoBloqueio lance={lance} n={n} />
             </Placa>
           )}
         </li>
@@ -95,12 +99,13 @@ type PropsPlaca = { sala: EstadoSala; n: number; versao: number; balao?: string 
 export function Placa({ sala, n, versao, balao, children }: PropsPlaca) {
   const l = sala.lugares[n];
   const vez = sala.vez === n;
+  const nomeDe = useNomes();
   const segundos = useSegundos(sala.fase === 'jogando' && vez ? sala.restanteMs : null, versao);
   const naMao = sala.jogo === 'forca' ? null : (sala.partida?.quantas[n] ?? 0);
   const coisa = sala.jogo === 'domino' ? ['pedra', 'pedras'] : ['carta', 'cartas'];
-  // No dominó e no Zás, todo mundo fica sabendo quando alguém está a uma peça de bater.
+  // No dominó e no Zás, todo mundo fica sabendo quando alguém está a uma peça de bater. No Zás, a mesa grita o nome do jogo.
   const ultima = (sala.jogo === 'domino' || sala.jogo === 'zas') && naMao === 1 && !sala.partida?.fim;
-  const fala = balao ?? (l.ausente ? 'Ausente' : ultima ? (sala.jogo === 'domino' ? 'Última pedra!' : 'Última carta!') : null);
+  const fala = balao ?? (l.ausente ? 'Ausente' : ultima ? (sala.jogo === 'domino' ? 'Última pedra!' : `${nomeDe(sala.jogo)}!`) : null);
   return (
     <div className="placa" data-lugar={n} data-vez={vez} data-ausente={l.ausente} data-time={sala.opcoes.duplas ? n % 2 : undefined}>
       <span className="placa-figura" data-pressa={segundos !== null && segundos <= 10} style={{ '--falta': segundos === null ? 1 : (segundos * 1000) / sala.vezMs } as React.CSSProperties}>
@@ -156,14 +161,33 @@ function Leque({ sala, n, lance }: { sala: Exclude<EstadoSala, { jogo: 'forca' }
   const domino = sala.jogo === 'domino';
   const reveladas = p?.fim ? p.fim.maos[n] : null;
   const quantas = reveladas?.length ?? p?.quantas[n] ?? 0;
+  const deste = lance?.lugar === n ? lance : null;
   /** A carta que ele pegou do lixo todo mundo viu: sai de lá de frente e vira no caminho. */
-  const doLixo = lance && lance.tipo === 'comprou' && 'de' in lance && lance.de === 'lixo' ? lance.ficha : null;
+  const doLixo = deste && deste.tipo === 'comprou' && 'de' in deste && deste.de === 'lixo' ? deste.ficha : null;
+  /** No Zás, a mão que o 7 ou o 0 deu a ele: o lugar de quem ela era. */
+  const trouxe =
+    sala.jogo === 'zas' && lance?.tipo === 'baixou' && p
+      ? lance.rodou
+        ? anterior({ sentido: (p as { sentido?: 1 | -1 }).sentido, maos: p.quantas }, n)
+        : lance.lugar === n
+          ? lance.trocou
+          : lance.trocou === n
+            ? lance.lugar
+            : undefined
+      : undefined;
 
   useLayoutEffect(() => {
-    if (lance?.tipo !== 'comprou' || !caixa.current) return;
+    if (!caixa.current) return;
+    if (trouxe !== undefined) {
+      // Depois que o 7 ou o 0 pousa, a mão inteira chega de quem era: da minha, sai de onde ela está.
+      const veio = trouxe === sala.eu ? ondeEsta('.sala-mao .pife-mao') : maoDe(trouxe);
+      if (veio) [...caixa.current.children].forEach((el, i) => voar(el as HTMLElement, veio, { atraso: 520 + i * 40, duracao: 540, arco: 0.35 }));
+      return;
+    }
+    if (deste?.tipo !== 'comprou') return;
     const veio = ondeEsta(doLixo === null ? '[data-monte]' : '[data-lixo]');
-    const novas = [...caixa.current.children].slice('quantas' in lance ? -lance.quantas : -1) as HTMLElement[];
-    if (veio) novas.forEach((el, i) => voar(el, veio, { atraso: i * 130, duracao: 'quantas' in lance ? 460 : 600, arco: 0.35, vira: doLixo !== null }));
+    const novas = [...caixa.current.children].slice('quantas' in deste ? -deste.quantas : -1) as HTMLElement[];
+    if (veio) novas.forEach((el, i) => voar(el, veio, { atraso: i * 130, duracao: 'quantas' in deste ? 460 : 600, arco: 0.35, vira: doLixo !== null }));
     // Uma vez por lance.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lance?.n]);

@@ -6,7 +6,7 @@ import { Dialogo } from '@/components/dialogo';
 import { Icone } from '@/components/icones';
 import { prepararSons, somAcabou, somCarta, somChegou, somLetraCerta, somLetraErrada, somPassou, somPedra, somSuaVez, somVenceu } from '@/components/sons';
 import { SimboloZenir } from '@/components/marca';
-import { TituloJogo } from '@/components/nomes-dos-jogos';
+import { TituloJogo, useNomes } from '@/components/nomes-dos-jogos';
 import { useConsulta } from '@/components/use-consulta';
 import { useTelaAcesa } from '@/components/use-tela-acesa';
 import type { LanceDomino } from '@/domain/jogos/domino';
@@ -21,6 +21,7 @@ import { pedirSala } from '../pedir';
 import { Regras } from '../regras';
 import { Entrada, Espera } from './espera';
 import { Assentos, Placa } from './assentos';
+import { SeloDoBloqueio } from './efeitos-zas';
 import { gritoDa, pontos, situacao, timeDe } from './frases';
 import { JogoDomino } from './jogo-domino';
 import { JogoForca } from './jogo-forca';
@@ -58,6 +59,7 @@ export function TelaSala({ inicial, nickSugerido, endereco, qrSvg, saida }: Prop
   const [ocupado, setOcupado] = useState(false);
   const [aviso, setAviso] = useState<{ texto: string; n: number } | null>(null);
   const [regras, setRegras] = useState(false);
+  const nomeDe = useNomes();
   const [saindo, setSaindo] = useState(false);
   const idRegras = useId();
   const idSair = useId();
@@ -151,7 +153,7 @@ export function TelaSala({ inicial, nickSugerido, endereco, qrSvg, saida }: Prop
     eu,
     minhaVez,
     ocupado,
-    grito: gritoDa(sala, lance),
+    grito: gritoDa(sala, lance, nomeDe(sala.jogo)),
     pedir,
     avisar,
     assentos: <Assentos sala={sala} lance={lance} versao={doServidor.versao} />,
@@ -200,7 +202,9 @@ export function TelaSala({ inicial, nickSugerido, endereco, qrSvg, saida }: Prop
         </p>
         {eu !== null && (
           <div className="sala-eu">
-            <Placa sala={sala} n={eu} versao={doServidor.versao} />
+            <Placa sala={sala} n={eu} versao={doServidor.versao}>
+              <SeloDoBloqueio lance={lance} n={eu} />
+            </Placa>
           </div>
         )}
         {sala.jogo === 'domino' ? (
@@ -220,6 +224,7 @@ export function TelaSala({ inicial, nickSugerido, endereco, qrSvg, saida }: Prop
             partida={sala.partida!}
             lance={lance as LanceZas | null}
             servidor={doServidor.jogo === 'zas' && doServidor.rodada === sala.rodada ? doServidor.partida : null}
+            nomes={sala.lugares.map((l) => l.nome)}
           />
         ) : (
           <JogoForca {...doJogo} nomes={sala.lugares.map((l) => l.nome)} partida={sala.partida!} lance={lance as LanceForca | null} />
@@ -237,7 +242,7 @@ export function TelaSala({ inicial, nickSugerido, endereco, qrSvg, saida }: Prop
           <h2 id={idRegras} className="mb-3 text-2xl font-extrabold text-azul">
             Como se joga
           </h2>
-          <Regras jogo={sala.jogo} />
+          <Regras jogo={sala.jogo} regras={sala.opcoes.regras} />
           <button type="button" className="botao botao-azul mt-5 w-full" onClick={() => setRegras(false)}>
             Voltar ao jogo
           </button>
