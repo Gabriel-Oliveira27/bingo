@@ -1,9 +1,8 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { AcessoConvidado, MolduraEntrada } from '@/components/moldura-entrada';
-import { JOGOS } from '@/domain/catalogo';
 import { destinoSeguro } from '@/domain/destino';
-import { jogosDoConvidado, NOME_SITE } from '@/domain/site';
+import { jogosDoConvidado, NOME_SITE, nomeDe } from '@/domain/site';
 import { usuarioAtual } from '@/server/sessao';
 import { ajustesDoSite } from '@/server/site';
 import { FormEntrar } from './form-entrar';
@@ -16,7 +15,8 @@ export default async function PaginaEntrar({ searchParams }: { searchParams: Pro
   const destino = destinoSeguro(volta);
   if (u) redirect(u.trocarSenha ? '/trocar-senha' : destino);
   // Os jogos abertos a quem não tem usuário (Administrar › Tela inicial). Sem nenhum, o acesso como convidado some.
-  const abertos = jogosDoConvidado(await ajustesDoSite()).map((c) => JOGOS[c].nome);
+  const site = await ajustesDoSite();
+  const abertos = jogosDoConvidado(site).map((c) => nomeDe(site, c));
 
   return (
     <MolduraEntrada

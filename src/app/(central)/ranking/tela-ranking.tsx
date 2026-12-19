@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { Avatar } from '@/components/avatar';
 import { Icone } from '@/components/icones';
+import { useNomes } from '@/components/nomes-dos-jogos';
 import { Segmentado } from '@/components/segmentado';
 import type { Avatar as ChaveAvatar } from '@/domain/avatares';
 import { JOGOS, type ChaveJogo } from '@/domain/catalogo';
@@ -33,8 +34,8 @@ function marca(medida: Medida, valor: number | null) {
   return valor.toLocaleString('pt-BR');
 }
 
-function nomeDaPartida(p: PartidaJogada) {
-  return p.nomeModo ? `${JOGOS[p.jogo].nome} · ${p.nomeModo}` : JOGOS[p.jogo].nome;
+function nomeDaPartida(p: PartidaJogada, nomeDe: (jogo: ChaveJogo) => string) {
+  return p.nomeModo ? `${nomeDe(p.jogo)} · ${p.nomeModo}` : nomeDe(p.jogo);
 }
 
 /** O que a partida deixou: o tempo, os pontos ou só se ganhou. */
@@ -59,6 +60,7 @@ type Props = {
 
 /** O ranking de todos: quem mais ganha, um placar para cada jogo e modo com a melhor marca de cada pessoa, e as minhas partidas. */
 export function TelaRanking({ eu, avatares, resumos, minhas }: Props) {
+  const nomeDe = useNomes();
   const [jogo, setJogo] = useState<ChaveJogo | null>(null);
   const [categoria, setCategoria] = useState<Categoria>('geral');
   usePlacarEmDia(eu, RELER_MS);
@@ -126,7 +128,7 @@ export function TelaRanking({ eu, avatares, resumos, minhas }: Props) {
                 {minhas.map((p) => (
                   <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5">
                     <Icone nome={JOGOS[p.jogo].icone} className="size-5 text-azul" />
-                    <span className="min-w-40 flex-1 font-bold">{nomeDaPartida(p)}</span>
+                    <span className="min-w-40 flex-1 font-bold">{nomeDaPartida(p, nomeDe)}</span>
                     <span className={`rounded-[6px] px-2 py-0.5 text-xs font-extrabold ${p.venceu ? 'bg-azul text-white' : 'bg-azul-claro'}`}>
                       {p.venceu ? 'Ganhou' : 'Não ganhou'}
                     </span>
@@ -150,7 +152,7 @@ export function TelaRanking({ eu, avatares, resumos, minhas }: Props) {
                 rotulo: (
                   <>
                     <Icone nome={JOGOS[j].icone} className="size-4" />
-                    {JOGOS[j].nome}
+                    {nomeDe(j)}
                   </>
                 ),
               }))}
@@ -165,7 +167,7 @@ export function TelaRanking({ eu, avatares, resumos, minhas }: Props) {
                   return (
                     <div key={q.modo} className="min-w-0">
                       <h3 className="text-lg font-extrabold">
-                        {q.nomeModo || JOGOS[q.jogo].nome}
+                        {q.nomeModo || nomeDe(q.jogo)}
                         <span className="ml-2 text-sm font-bold text-tinta/70">{NOME_MEDIDA[q.medida]}</span>
                       </h3>
                       <table className="mt-2 w-full text-left text-sm">

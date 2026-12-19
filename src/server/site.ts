@@ -1,6 +1,7 @@
 import 'server-only';
 import { sql } from 'drizzle-orm';
-import { lerSite, type Site } from '@/domain/site';
+import type { Metadata } from 'next';
+import { lerSite, nomeDe, type ItemVitrine, type Site } from '@/domain/site';
 import { db, schema } from './db';
 
 /** Toda página lê os ajustes; guardar por alguns segundos evita uma ida ao banco em cada uma. */
@@ -30,4 +31,9 @@ export async function mudarSite(mudanca: Partial<Site>) {
       .values(linhas)
       .onConflictDoUpdate({ target: schema.ajustes.chave, set: { valor: sql`excluded.valor`, mudadoEm: sql`now()` } });
   guardado.__siteLido = undefined;
+}
+
+/** O título da aba de um jogo: o nome que ele tem agora (Administrar › Jogos). */
+export async function tituloDoJogo(item: ItemVitrine): Promise<Metadata> {
+  return { title: nomeDe(await ajustesDoSite(), item) };
 }

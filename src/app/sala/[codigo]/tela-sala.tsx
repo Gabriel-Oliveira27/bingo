@@ -6,12 +6,14 @@ import { Dialogo } from '@/components/dialogo';
 import { Icone } from '@/components/icones';
 import { prepararSons, somAcabou, somCarta, somChegou, somLetraCerta, somLetraErrada, somPassou, somPedra, somSuaVez, somVenceu } from '@/components/sons';
 import { SimboloZenir } from '@/components/marca';
-import { Titulo } from '@/components/titulo';
+import { TituloJogo } from '@/components/nomes-dos-jogos';
 import { useConsulta } from '@/components/use-consulta';
 import { useTelaAcesa } from '@/components/use-tela-acesa';
 import type { LanceDomino } from '@/domain/jogos/domino';
 import type { LanceForca } from '@/domain/jogos/forca';
 import type { LancePife } from '@/domain/jogos/pife';
+import type { LanceZas } from '@/domain/jogos/zas';
+import type { ChaveReacao } from '@/domain/reacoes';
 import type { EstadoSala } from '@/server/salas';
 import { registrarPartida, useAviso } from '../../jogos/partida';
 import type { Lance } from '../encenacao';
@@ -23,6 +25,8 @@ import { gritoDa, pontos, situacao, timeDe } from './frases';
 import { JogoDomino } from './jogo-domino';
 import { JogoForca } from './jogo-forca';
 import { JogoPife } from './jogo-pife';
+import { JogoZas } from './jogo-zas';
+import { BotaoReagir, ComReacoes } from './reacoes';
 import { Resultado } from './resultado';
 import { useEncenacao } from './use-encenacao';
 import { VOO_MS } from './voar';
@@ -87,6 +91,13 @@ export function TelaSala({ inicial, nickSugerido, endereco, qrSvg, saida }: Prop
     setOcupado(false);
   }
 
+  /** A reação vai por fora da fila dos lances: não espera uma jogada terminar nem segura a próxima. */
+  async function reagir(qual: ChaveReacao) {
+    const r = await pedirSala(url, { tipo: 'reagir', qual });
+    if ('erro' in r) avisar(r.erro);
+    else setResposta((atual) => (r.sala.versao > atual.versao ? r.sala : atual));
+  }
+
   if (status === 404)
     return (
       <main className="conteudo grid flex-1 place-content-center py-10 text-center">
@@ -120,11 +131,20 @@ export function TelaSala({ inicial, nickSugerido, endereco, qrSvg, saida }: Prop
 
   if (fase === 'espera' || !partida)
     return (
-      <>
+      <ComReacoes reacoes={doServidor.reacoes}>
         {faixa}
-        <Espera sala={sala} endereco={endereco} qrSvg={qrSvg} nickSugerido={nickSugerido} ocupado={ocupado} entrar={(nick) => pedir({ tipo: 'entrar', nick })} pedir={pedir} />
+        <Espera
+          sala={sala}
+          endereco={endereco}
+          qrSvg={qrSvg}
+          nickSugerido={nickSugerido}
+          ocupado={ocupado}
+          entrar={(nick) => pedir({ tipo: 'entrar', nick })}
+          pedir={pedir}
+          reagir={reagir}
+        />
         {avisoNaTela}
-      </>
+      </ComReacoes>
     );
 
   const doJogo = {
@@ -138,14 +158,14 @@ export function TelaSala({ inicial, nickSugerido, endereco, qrSvg, saida }: Prop
   };
 
   return (
-    <>
+    <ComReacoes reacoes={doServidor.reacoes}>
       {faixa}
       <main className="conteudo sala" data-jogo={sala.jogo} data-eu={eu !== null}>
         <div className="mesa-tampo" aria-hidden>
           <SimboloZenir className="mesa-tampo-marca" />
         </div>
         <div className="sala-barra">
-          <Titulo nome={sala.jogo} altura="clamp(1.500rem, 1.100rem + 1vw, 2.250rem)" />
+          <TituloJogo jogo={sala.jogo} altura="clamp(1.500rem, 1.100rem + 1vw, 2.250rem)" />
           <p className="sala-barra-numeros">
             Rodada {sala.rodada} · até {pontos(sala.opcoes.ate)}
             <span className="block">
@@ -153,6 +173,7 @@ export function TelaSala({ inicial, nickSugerido, endereco, qrSvg, saida }: Prop
             </span>
           </p>
           <div className="ml-auto flex gap-1.5">
+            {eu !== null && <BotaoReagir reagir={reagir} />}
             <button type="button" className="botao botao-vidro p-2.5" aria-label="Como se joga" title="Como se joga" onClick={() => setRegras(true)}>
               <Icone nome="dica" className="size-4.5" />
             </button>
@@ -192,6 +213,14 @@ export function TelaSala({ inicial, nickSugerido, endereco, qrSvg, saida }: Prop
             lance={lance as LancePife | null}
             bater={doServidor.jogo === 'pife' ? (doServidor.partida?.bater ?? null) : null}
           />
+        ) : sala.jogo === 'zas' ? (
+          <JogoZas
+            {...doJogo}
+            rodada={`${sala.codigo}:${sala.rodada}`}
+            partida={sala.partida!}
+            lance={lance as LanceZas | null}
+            servidor={doServidor.jogo === 'zas' && doServidor.rodada === sala.rodada ? doServidor.partida : null}
+          />
         ) : (
           <JogoForca {...doJogo} nomes={sala.lugares.map((l) => l.nome)} partida={sala.partida!} lance={lance as LanceForca | null} />
         )}
@@ -202,7 +231,7 @@ export function TelaSala({ inicial, nickSugerido, endereco, qrSvg, saida }: Prop
         )}
       </main>
       {avisoNaTela}
-      {resultado && <Resultado sala={sala} ocupado={ocupado} pedir={pedir} aoFechar={fecharResultado} />}
+      {resultado && <Resultado sala={sala} ocupado={ocupado} pedir={pedir} reagir={reagir} aoFechar={fecharResultado} />}
       {regras && (
         <Dialogo titulo={idRegras} aoFechar={() => setRegras(false)} className="max-w-xl">
           <h2 id={idRegras} className="mb-3 text-2xl font-extrabold text-azul">
@@ -230,7 +259,7 @@ export function TelaSala({ inicial, nickSugerido, endereco, qrSvg, saida }: Prop
           </div>
         </Dialogo>
       )}
-    </>
+    </ComReacoes>
   );
 }
 
@@ -240,7 +269,7 @@ function useSonsDaSala(sala: EstadoSala, lance: Lance | null) {
   useEffect(() => {
     if (!lance) return;
     // A pedra e a carta soam quando pousam; a compra, quando sai do monte.
-    if (lance.tipo === 'jogou' || lance.tipo === 'descartou') {
+    if (lance.tipo === 'jogou' || lance.tipo === 'descartou' || lance.tipo === 'baixou') {
       const t = setTimeout(lance.tipo === 'jogou' ? somPedra : somCarta, VOO_MS * 0.88);
       return () => clearTimeout(t);
     }

@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { COR_ETAPA } from '@/components/cor-etapa';
 import { Globo } from '@/components/globo';
 import { Icone } from '@/components/icones';
+import { NomeDoJogo } from '@/components/nomes-dos-jogos';
 import { RodapeZenir } from '@/components/marca';
 import { NOME_ETAPA } from '@/domain/jogo';
 import { podeComo } from '@/domain/papeis';
@@ -43,7 +44,7 @@ export default async function Inicio() {
       <div className="destaque-texto">
         <SelosDestaque recado={site.selos.bingo} />
         <h2 id="t-bingo" className="destaque-nome">
-          Bingo 3D
+          <NomeDoJogo item="bingo" />
         </h2>
         <p className="destaque-resumo">O globo gira no telão; as cartelas ficam no celular de cada um ou no papel.</p>
       </div>

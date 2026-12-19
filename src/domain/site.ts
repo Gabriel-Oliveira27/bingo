@@ -1,4 +1,4 @@
-import { CHAVES_JOGOS, type ChaveJogo } from './catalogo';
+import { CHAVES_JOGOS, ehJogo, JOGOS, type ChaveJogo } from './catalogo';
 
 /** O nome do site. Aparece nas abas do navegador, na marca e nos avisos. */
 export const NOME_SITE = 'ArcadeZ';
@@ -40,7 +40,7 @@ export const ehItemVitrine = (x: unknown): x is ItemVitrine => ITENS_VITRINE.som
 export type Vitrine = Record<Secao, ItemVitrine[]>;
 export const VITRINE_PADRAO: Vitrine = {
   destaque: ['bingo', 'jogo-pixel', 'paciencia'],
-  novos: ['domino', 'pife', 'forca', 'spider'],
+  novos: ['zas', 'domino', 'pife', 'forca', 'spider'],
   semana: ['casa-cheia'],
   adicionados: ['campo-minado'],
 };
@@ -102,6 +102,33 @@ export function moverNaVitrine(vitrine: Vitrine, item: ItemVitrine, para: Secao 
   return { ...vitrine, [de]: trocada };
 }
 
+/* ─────────────── O nome e o resumo de cada jogo ─────────────── */
+
+export const NOME_MAX = 24;
+export const RESUMO_MAX = 110;
+/** Os nomes de sempre. */
+export const NOMES_PADRAO = { bingo: 'Bingo 3D', ...Object.fromEntries(CHAVES_JOGOS.map((c) => [c, JOGOS[c].nome])) } as Record<ItemVitrine, string>;
+
+/** Nomes e resumos trocados em Administrar › Jogos. O que não está aqui é o de sempre. */
+export type Nomes = Partial<Record<ItemVitrine, string>>;
+export type Resumos = Partial<Record<ChaveJogo, string>>;
+
+export const nomeDe = (site: { nomes: Nomes }, item: ItemVitrine) => site.nomes[item] ?? NOMES_PADRAO[item];
+export const resumoDe = (site: { resumos: Resumos }, jogo: ChaveJogo) => site.resumos[jogo] ?? JOGOS[jogo].resumo;
+
+/** Arruma os textos vindos do banco ou da tela: só jogos que existem, sem espaço sobrando, curtos. Vazio ou igual ao de sempre: o de sempre. */
+function lerTextos<K extends ItemVitrine>(x: unknown, serve: (k: unknown) => k is K, max: number, padrao: (k: K) => string): Partial<Record<K, string>> {
+  const textos: Partial<Record<K, string>> = {};
+  if (typeof x !== 'object' || x === null) return textos;
+  for (const [k, texto] of Object.entries(x)) {
+    const limpo = typeof texto === 'string' ? texto.replace(/\s+/g, ' ').trim().slice(0, max).trim() : '';
+    if (serve(k) && limpo && limpo !== padrao(k)) textos[k] = limpo;
+  }
+  return textos;
+}
+export const lerNomes = (x: unknown): Nomes => lerTextos(x, ehItemVitrine, NOME_MAX, (i) => NOMES_PADRAO[i]);
+export const lerResumos = (x: unknown): Resumos => lerTextos(x, ehJogo, RESUMO_MAX, (j) => JOGOS[j].resumo);
+
 /* ─────────────── O site ─────────────── */
 
 /** O que o administrador ajusta no site. */
@@ -115,6 +142,10 @@ export type Site = {
   vitrine: Vitrine;
   /** Um recado no cartão de alguns jogos. */
   selos: Selos;
+  /** O nome de alguns jogos, trocado. */
+  nomes: Nomes;
+  /** O resumo de alguns jogos, trocado. */
+  resumos: Resumos;
 };
 export const SITE_PADRAO: Site = {
   tema: 'normal',
@@ -122,6 +153,8 @@ export const SITE_PADRAO: Site = {
   convidados: ['campo-minado', 'paciencia'],
   vitrine: VITRINE_PADRAO,
   selos: SELOS_PADRAO,
+  nomes: {},
+  resumos: {},
 };
 
 /** O que o convidado pode jogar agora: um jogo desligado não aparece para ninguém. */
@@ -139,5 +172,7 @@ export function lerSite(linhas: Partial<Record<keyof Site, unknown>>): Site {
     convidados: jogos('convidados'),
     vitrine: lerVitrine(linhas.vitrine),
     selos: lerSelos(linhas.selos),
+    nomes: lerNomes(linhas.nomes),
+    resumos: lerResumos(linhas.resumos),
   };
 }

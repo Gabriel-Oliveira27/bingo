@@ -1,13 +1,15 @@
 import Link from 'next/link';
 import { Icone, type NomeIcone } from '@/components/icones';
-import type { ItemVitrine } from '@/domain/site';
-import { CAPA_BINGO, capaDe } from './capas';
+import { resumoDe, type ItemVitrine, type Site } from '@/domain/site';
+import { CAPA_BINGO, capaDe, tituloDoCartao } from './capas';
 
 /** O selo no canto da capa: o "Novo", o recado do jogo ou, em amarelo, o "Destaque da semana". */
 export type SeloCartao = { texto: string; curto?: string; icone?: NomeIcone; tipo?: 'semana' } | null;
 
 type Props = {
   jogos: ItemVitrine[];
+  /** De onde vêm o nome e o resumo de cada jogo. */
+  site: Pick<Site, 'nomes' | 'resumos'>;
   className?: string;
   /** O selo de cada jogo (ou nenhum). */
   selo?: (jogo: ItemVitrine) => SeloCartao;
@@ -19,13 +21,14 @@ type Props = {
  * Os jogos, com a capa de cada um: no início e na página do convidado. A grade escolhe sozinha quantos cabem por linha; no
  * celular são dois lado a lado, só com a capa e o título. Os cartões entram um depois do outro.
  */
-export function CartoesJogos({ jogos, className = '', selo, linkBingo = null }: Props) {
+export function CartoesJogos({ jogos, site, className = '', selo, linkBingo = null }: Props) {
   return (
     <ul className={`cartoes em-sequencia ${className}`}>
       {jogos.map((chave) => {
-        const { titulo, capa } = chave === 'bingo' ? CAPA_BINGO : capaDe(chave);
+        const { capa } = chave === 'bingo' ? CAPA_BINGO : capaDe(chave);
+        const titulo = tituloDoCartao(chave, site.nomes);
         const resumo =
-          chave !== 'bingo' ? capaDe(chave).resumo : linkBingo ? 'Globo no telão, cartelas no celular ou impressas.' : 'Para jogar, leia o QR code da tela do evento.';
+          chave !== 'bingo' ? resumoDe(site, chave) : linkBingo ? 'Globo no telão, cartelas no celular ou impressas.' : 'Para jogar, leia o QR code da tela do evento.';
         const s = selo?.(chave) ?? null;
         const miolo = (
           <>

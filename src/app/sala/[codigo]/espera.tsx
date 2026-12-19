@@ -2,12 +2,14 @@
 
 import { useEffect, useState } from 'react';
 import { Icone } from '@/components/icones';
-import { Titulo } from '@/components/titulo';
-import { NOME_SITE } from '@/domain/site';
+import { TituloJogo, useNomes } from '@/components/nomes-dos-jogos';
+import type { ChaveReacao } from '@/domain/reacoes';
+import { NOME_SITE, NOMES_PADRAO } from '@/domain/site';
 import type { EstadoSala } from '@/server/salas';
 import { CampoNick, useNick } from '../nick';
 import { plural, pontos } from './frases';
 import { Figura, useSegundos } from './lugares';
+import { BalaoReacao, BotaoReagir } from './reacoes';
 
 type Props = {
   sala: EstadoSala;
@@ -17,10 +19,11 @@ type Props = {
   ocupado: boolean;
   entrar: (nick: string) => void;
   pedir: (pedido: { tipo: string; [campo: string]: unknown }) => void;
+  reagir: (qual: ChaveReacao) => void;
 };
 
 /** Antes de começar: o convite de um lado e a mesa enchendo do outro. */
-export function Espera({ sala, endereco, qrSvg, nickSugerido, ocupado, entrar, pedir }: Props) {
+export function Espera({ sala, endereco, qrSvg, nickSugerido, ocupado, entrar, pedir, reagir }: Props) {
   const { lugares, opcoes, eu } = sala;
   const cuido = eu !== null && lugares[eu].anfitriao;
   const segundos = useSegundos(sala.restanteMs, sala.versao);
@@ -28,7 +31,7 @@ export function Espera({ sala, endereco, qrSvg, nickSugerido, ocupado, entrar, p
   return (
     <main className="conteudo sala-espera">
       <div className="sala-espera-topo">
-        <Titulo nome={sala.jogo} altura="clamp(1.750rem, 1.250rem + 1.600vw, 3rem)" />
+        <TituloJogo jogo={sala.jogo} altura="clamp(1.750rem, 1.250rem + 1.600vw, 3rem)" />
         <p className="font-semibold text-white/90">
           {plural(opcoes.vagas, 'lugar', 'lugares')}
           {opcoes.duplas && ', em duplas'}, até {pontos(opcoes.ate)}
@@ -43,13 +46,19 @@ export function Espera({ sala, endereco, qrSvg, nickSugerido, ocupado, entrar, p
       )}
 
       <section aria-labelledby="t-mesa" className="sala-espera-mesa">
-        <h2 id="t-mesa" className="text-xl font-extrabold">
-          Na mesa
-        </h2>
+        <div className="flex items-center justify-between gap-3">
+          <h2 id="t-mesa" className="text-xl font-extrabold">
+            Na mesa
+          </h2>
+          {eu !== null && <BotaoReagir reagir={reagir} />}
+        </div>
         <ul className="mt-3 grid gap-2" aria-live="polite">
           {lugares.map((l, n) => (
             <li key={l.id} className="surgir flex items-center gap-3 rounded-[14px] bg-white/12 py-2 pr-2 pl-2.5">
-              <Figura lugar={l} n={n} />
+              <span className="relative flex-none">
+                <Figura lugar={l} n={n} />
+                <BalaoReacao lugar={n} />
+              </span>
               <span className="min-w-0 flex-1 truncate font-extrabold">
                 {l.nome}
                 {n === eu && <span className="font-semibold text-white/80"> (você)</span>}
@@ -133,9 +142,12 @@ export function Entrada({ sala, nickSugerido, ocupado, entrar }: Pick<Props, 'sa
   );
 }
 
-const NO_CONVITE: Record<EstadoSala['jogo'], string> = { domino: 'dominó', pife: 'Pife', forca: 'forca' };
+/** Como o jogo entra na frase do convite ("Vem jogar dominó!"). Com outro nome, vai o nome. */
+const NO_CONVITE: Record<EstadoSala['jogo'], string> = { domino: 'dominó', pife: 'Pife', forca: 'forca', zas: 'Zás' };
 
 function Convite({ codigo, endereco, qrSvg, jogo }: { codigo: string; endereco: string; qrSvg: string; jogo: EstadoSala['jogo'] }) {
+  const nomeDe = useNomes();
+  const noConvite = nomeDe(jogo) === NOMES_PADRAO[jogo] ? NO_CONVITE[jogo] : nomeDe(jogo);
   const [aviso, setAviso] = useState<string | null>(null);
   const [compartilha, setCompartilha] = useState(false);
   useEffect(() => setCompartilha(typeof navigator.share === 'function'), []);
@@ -174,7 +186,7 @@ function Convite({ codigo, endereco, qrSvg, jogo }: { codigo: string; endereco: 
             <button
               type="button"
               className="botao botao-claro"
-              onClick={() => void navigator.share({ title: NOME_SITE, text: `Vem jogar ${NO_CONVITE[jogo]}! Sala ${codigo}`, url: endereco }).catch(() => {})}
+              onClick={() => void navigator.share({ title: NOME_SITE, text: `Vem jogar ${noConvite}! Sala ${codigo}`, url: endereco }).catch(() => {})}
             >
               <Icone nome="convidar" />
               Mandar convite

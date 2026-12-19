@@ -3,7 +3,7 @@ import type { Avatar } from '@/domain/avatares';
 import { CHAVES_JOGOS, JOGOS, type ChaveJogo } from '@/domain/catalogo';
 import { modoValido } from '@/domain/jogo';
 import { podeComo, type Papel } from '@/domain/papeis';
-import { jogosDoConvidado, type Site } from '@/domain/site';
+import { jogosDoConvidado, nomeDe, type Site } from '@/domain/site';
 import { BotaoSair } from './botao-sair';
 import { Icone, type NomeIcone } from './icones';
 import { Marca } from './marca';
@@ -69,10 +69,10 @@ export function Cabecalho({ site, usuario, evento, atual, jogo }: Props) {
   const alta = !jogo && !evento;
 
   // Os jogos em grupos, no menu do jogo aberto.
-  const item = (chave: ChaveJogo): ItemJogo => ({ chave, href: `/jogos/${chave}`, rotulo: JOGOS[chave].nome, icone: JOGOS[chave].icone, aqui: jogo === chave });
+  const item = (chave: ChaveJogo): ItemJogo => ({ chave, href: `/jogos/${chave}`, rotulo: nomeDe(site, chave), icone: JOGOS[chave].icone, aqui: jogo === chave });
   const grupos: { titulo: string; itens: ItemJogo[] }[] = jogo
     ? [
-        ...(organiza ? [{ titulo: 'Bingo', itens: [{ chave: 'bingo', href: '/bingo', rotulo: 'Bingo 3D', icone: 'globo' as const, aqui: jogo === 'bingo' }] }] : []),
+        ...(organiza ? [{ titulo: 'Bingo', itens: [{ chave: 'bingo', href: '/bingo', rotulo: nomeDe(site, 'bingo'), icone: 'globo' as const, aqui: jogo === 'bingo' }] }] : []),
         { titulo: 'Com a turma', itens: jogos.filter((c) => JOGOS[c].aoVivo).map(item) },
         { titulo: 'Sozinho', itens: jogos.filter((c) => !JOGOS[c].aoVivo).map(item) },
       ].filter((g) => g.itens.length > 0)
@@ -103,7 +103,7 @@ export function Cabecalho({ site, usuario, evento, atual, jogo }: Props) {
           </nav>
         )}
         {jogo && (
-          <Menu lado="esquerda" icone={jogo === 'bingo' ? 'globo' : JOGOS[jogo].icone} rotulo={jogo === 'bingo' ? 'Bingo 3D' : JOGOS[jogo].nome}>
+          <Menu lado="esquerda" icone={jogo === 'bingo' ? 'globo' : JOGOS[jogo].icone} rotulo={nomeDe(site, jogo)}>
             {grupos.map((g) => (
               <div key={g.titulo} className="border-azul-claro py-1 not-first:border-t-2">
                 <p className="px-3 pt-1.5 pb-0.5 text-sm font-bold text-tinta/65">{g.titulo}</p>

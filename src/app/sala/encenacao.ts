@@ -1,6 +1,7 @@
 import type { LanceDomino, VisaoDomino } from '@/domain/jogos/domino';
 import { PARTES_DO_CHUTE, separa, type LanceForca, type VisaoForca } from '@/domain/jogos/forca';
 import type { LancePife, VisaoPife } from '@/domain/jogos/pife';
+import type { LanceZas, VisaoZas } from '@/domain/jogos/zas';
 import type { EstadoSala } from '@/server/salas';
 
 /**
@@ -9,8 +10,8 @@ import type { EstadoSala } from '@/server/salas';
  * sempre a sala do servidor, então a mesa nunca termina diferente dela.
  */
 
-export type Lance = LanceDomino | LancePife | LanceForca;
-type Partida = VisaoDomino | VisaoPife | VisaoForca;
+export type Lance = LanceDomino | LancePife | LanceForca | LanceZas;
+type Partida = VisaoDomino | VisaoPife | VisaoForca | VisaoZas;
 
 const mudarEm = (lista: number[], n: number, quanto: number) => lista.map((x, i) => (i === n ? x + quanto : x));
 /** O que está na mão nova e ainda não está na que aparece, até `quantas`. */
@@ -78,6 +79,30 @@ export function aplicarForca(p: VisaoForca, l: LanceForca, alvo: VisaoForca, eu:
   return nova;
 }
 
+export function aplicarZas(p: VisaoZas, l: LanceZas, alvo: VisaoZas, eu: number | null): VisaoZas {
+  // No meio da encenação ninguém joga: o que serve e a carta comprada voltam com a sala do servidor.
+  const nova: VisaoZas = { ...p, servem: [], comprada: null, fim: null, lances: [...p.lances, l] };
+  const meu = l.lugar === eu && p.mao !== null;
+  if (l.tipo === 'baixou') {
+    nova.mesa = [...p.mesa, l.ficha].slice(-4);
+    nova.naMesa = p.naMesa + 1;
+    nova.cor = l.cor;
+    nova.acumulado = l.acumulado;
+    nova.quantas = mudarEm(p.quantas, l.lugar, -1);
+    if (meu) nova.mao = p.mao!.filter((f) => f !== l.ficha);
+  } else if (l.tipo === 'comprou') {
+    nova.monte = p.monte - l.quantas;
+    nova.acumulado = 0;
+    nova.quantas = mudarEm(p.quantas, l.lugar, l.quantas);
+    if (meu) nova.mao = [...p.mao!, ...chegaram(p.mao!, alvo.mao ?? [], l.quantas)];
+  } else if (l.tipo === 'virou') {
+    nova.monte = p.monte + p.naMesa - 1;
+    nova.naMesa = 1;
+    nova.mesa = p.mesa.slice(-1);
+  }
+  return nova;
+}
+
 /* ─────────────── A fila de lances ─────────────── */
 
 /** O que a mesa mostra enquanto um lance acontece. */
@@ -99,6 +124,7 @@ export const comecarEncenacao = (sala: EstadoSala): Encenacao => ({ sala, fila: 
 function aplicar(p: Partida, { lance, sala }: NaFila): Partida {
   if (sala.jogo === 'domino') return aplicarDomino(p as VisaoDomino, lance as LanceDomino, sala.partida!, sala.eu);
   if (sala.jogo === 'pife') return aplicarPife(p as VisaoPife, lance as LancePife, sala.partida!, sala.eu);
+  if (sala.jogo === 'zas') return aplicarZas(p as VisaoZas, lance as LanceZas, sala.partida!, sala.eu);
   return aplicarForca(p as VisaoForca, lance as LanceForca, sala.partida!, sala.eu);
 }
 
@@ -132,6 +158,7 @@ function tempoDo(l: Lance) {
   switch (l.tipo) {
     case 'jogou':
     case 'descartou':
+    case 'baixou':
       return 900;
     case 'passou':
       return 680;

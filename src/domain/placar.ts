@@ -1,4 +1,4 @@
-import { CHAVES_JOGOS, ehJogo, type ChaveJogo } from './catalogo';
+import { CHAVES_JOGOS, ehJogo, JOGOS, type ChaveJogo } from './catalogo';
 import { FORMATOS, NIVEIS, NOME_NIVEL } from './jogos/campo-minado';
 
 /**
@@ -33,7 +33,7 @@ export function medidaDe(jogo: ChaveJogo, modo: string): Medida {
   if (jogo === 'casa-cheia') return 'pontos';
   // No Jogo Pixel, o arcade ("sem-fim") e a campanha contam quem resgatou mais; cada fase, o menor tempo.
   if (jogo === 'jogo-pixel') return modo === 'sem-fim' || modo === 'campanha' ? 'pontos' : 'tempo';
-  if (jogo === 'domino' || jogo === 'pife' || jogo === 'forca') return 'vitorias';
+  if (JOGOS[jogo].aoVivo) return 'vitorias';
   return 'tempo';
 }
 
@@ -264,8 +264,8 @@ export type Categoria = (typeof CATEGORIAS)[number];
 export const NOME_CATEGORIA: Record<Categoria, string> = { geral: 'Geral', cartas: 'Cartas', 'ao-vivo': 'Ao vivo', acao: 'Ação' };
 
 const JOGOS_DA_CATEGORIA: Record<Exclude<Categoria, 'geral'>, readonly ChaveJogo[]> = {
-  cartas: ['paciencia', 'spider', 'pife'],
-  'ao-vivo': ['domino', 'pife', 'forca'],
+  cartas: ['paciencia', 'spider', 'pife', 'zas'],
+  'ao-vivo': ['domino', 'pife', 'forca', 'zas'],
   acao: ['jogo-pixel', 'campo-minado', 'casa-cheia'],
 };
 

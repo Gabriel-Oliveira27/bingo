@@ -667,7 +667,8 @@ html:has(.abertura) {
   .esqueleto-brilho,
   .esqueleto-brilho-escuro,
   .entrada-trilho,
-  .entrada-controle {
+  .entrada-controle,
+  .reacao {
     animation: none !important;
   }
 }

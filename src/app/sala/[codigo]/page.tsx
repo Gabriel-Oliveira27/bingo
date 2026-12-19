@@ -2,8 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import QRCode from 'qrcode';
 import { Cabecalho } from '@/components/cabecalho';
-import { JOGOS } from '@/domain/catalogo';
-import { jogosDoConvidado } from '@/domain/site';
+import { jogosDoConvidado, nomeDe } from '@/domain/site';
 import { enderecoParaCelular } from '@/server/endereco';
 import { estadoDaSala } from '@/server/salas';
 import { usuarioOuConvidado } from '@/server/sessao';
@@ -46,7 +45,7 @@ export default async function PaginaSala({ params }: Params) {
       <Cabecalho site={site} usuario={usuario} jogo={sala.jogo} />
       <JogadorDaVez jogador={usuario ? { id: usuario.id, nome: usuario.nome } : null} />
       <h1 className="sr-only">
-        {JOGOS[sala.jogo].nome}, sala {sala.codigo}
+        {nomeDe(site, sala.jogo)}, sala {sala.codigo}
       </h1>
       <TelaSala inicial={sala} nickSugerido={usuario?.nome.split(' ')[0] ?? ''} endereco={endereco} qrSvg={qr} saida={saida} />
     </div>

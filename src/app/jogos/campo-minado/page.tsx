@@ -1,9 +1,8 @@
-import type { Metadata } from 'next';
-import { JOGOS } from '@/domain/catalogo';
+import { tituloDoJogo } from '@/server/site';
 import { PaginaJogo } from '../pagina-jogo';
 import { TelaCampoMinado } from './tela-campo-minado';
 
-export const metadata: Metadata = { title: JOGOS['campo-minado'].nome };
+export const generateMetadata = () => tituloDoJogo('campo-minado');
 export const dynamic = 'force-dynamic';
 
 export default function PaginaCampoMinado() {

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Globo } from '@/components/globo';
 import { Icone } from '@/components/icones';
+import { NomeDoJogo } from '@/components/nomes-dos-jogos';
 import type { Etapa, Modo } from '@/domain/jogo';
 import { CartaoEvento } from './cartao-evento';
 import { NovoEvento } from './novo-evento';
@@ -53,7 +54,7 @@ export function TelaBingo({ eventos }: { eventos: EventoResumo[] }) {
           </div>
           <div className="p-5 pt-2">
             <h1 id="t-bingo" className="text-2xl font-black">
-              Bingo 3D
+              <NomeDoJogo item="bingo" />
             </h1>
             <p className="mt-1 text-sm text-white/90">Globo no telão, cartelas no celular ou impressas.</p>
             {criando ? (
