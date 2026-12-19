@@ -16,7 +16,7 @@ const REGRAS: Record<JogoDeSala, React.ReactNode[]> = {
     'Em duplas, quem senta de frente joga junto, e os pontos são dos dois.',
   ],
   pife: [
-    'São dois baralhos, sem curinga. Cada um recebe nove cartas.',
+    'São dois baralhos, sem curinga (com mais de seis pessoas, três). Cada um recebe nove cartas.',
     <>
       <b>Trinca:</b> três ou quatro cartas do mesmo número, todas de naipes diferentes. <b>Sequência:</b> três ou mais seguidas do mesmo naipe. O ás vem antes do 2 ou depois
       do rei.

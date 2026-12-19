@@ -281,7 +281,7 @@ pedra que sirva, compra até ter; sem monte, passa. Batida simples vale 1 ponto,
 pontas) 3, cruzada (carroça nas duas pontas) 4. Com o jogo fechado, a menor mão leva 1; empatada, ninguém leva. Com cinco
 carroças na mão de alguém, as pedras são embaralhadas de novo.
 
-**Pife** (2 a 10). Dois baralhos, sem curinga, nove cartas. Trinca: três ou quatro cartas do mesmo número, de naipes diferentes.
+**Pife** (2 a 10). Dois baralhos (três com mais de seis pessoas), sem curinga, nove cartas. Trinca: três ou quatro cartas do mesmo número, de naipes diferentes.
 Sequência: três ou mais seguidas do mesmo naipe, com o ás antes do 2 ou depois do rei. Bate quem arrumar as nove (1 ponto) ou as
 dez (2 pontos). A carta do lixo que fecha o jogo de alguém serve para bater fora da vez, até o próximo comprar. "Arrumar" separa
 as cartas em jogos; dá para arrastar para mudar a ordem ou descartar.
