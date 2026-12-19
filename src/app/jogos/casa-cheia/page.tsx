@@ -1,9 +1,8 @@
-import type { Metadata } from 'next';
-import { JOGOS } from '@/domain/catalogo';
+import { tituloDoJogo } from '@/server/site';
 import { PaginaJogo } from '../pagina-jogo';
 import { TelaCasaCheia } from './tela-casa-cheia';
 
-export const metadata: Metadata = { title: JOGOS['casa-cheia'].nome };
+export const generateMetadata = () => tituloDoJogo('casa-cheia');
 export const dynamic = 'force-dynamic';
 
 export default function PaginaCasaCheia() {

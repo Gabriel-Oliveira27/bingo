@@ -1,11 +1,13 @@
 import { Bola } from '@/components/bola';
 import { Boneco } from '@/components/boneco';
 import { FrenteCarta, VersoCarta } from '@/components/carta-baralho';
+import { FrenteZas } from '@/components/carta-zas';
 import { Bandeira, Mina, Produto } from '@/components/desenhos';
 import { Pedra, VersoPedra } from '@/components/pedra';
 import { Telhado } from '@/components/telhado';
-import { Titulo, TituloPixel } from '@/components/titulo';
+import { Titulo, TituloPixel, TituloTexto } from '@/components/titulo';
 import type { ChaveJogo } from '@/domain/catalogo';
+import { NOMES_PADRAO, type ItemVitrine, type Nomes } from '@/domain/site';
 import { vizinhas, type Campo } from '@/domain/jogos/campo-minado';
 import { bordas, raioDe } from './jogos/campo-minado/bordas';
 import capaPixel from './jogos/jogo-pixel/capa.png';
@@ -58,6 +60,8 @@ function CapaCampo() {
 /** Verso, dama de paus, ás de espadas, rei de copas e valete de ouros (naipe × 13 + valor − 1). */
 const LEQUE = [null, 37, 39, 12, 23];
 
+/** 7 vermelho, 7 azul, +2 azul, coringa e +4: uma sequência que dá para jogar uma em cima da outra. */
+const MAO_DO_ZAS = [7, 28, 40, 84, 88];
 /** Três do mesmo número e três seguidas: os dois jeitos de fazer jogo no Pife. */
 const JOGOS_DO_PIFE = [
   [6, 45, 32],
@@ -81,9 +85,8 @@ const COBRINHA = [
   { lados: [5, 3], x: 4.750, y: 3.650, giro: 90 },
 ];
 
-const CAPAS: Record<ChaveJogo, { resumo: string; titulo: React.ReactNode; capa: React.ReactNode }> = {
+const CAPAS: Record<ChaveJogo, { titulo: React.ReactNode; capa: React.ReactNode }> = {
   domino: {
-    resumo: 'De 2 a 4, sozinho ou em dupla. Chame a turma pelo link: é só pôr um nick.',
     titulo: <Titulo nome="domino" altura="1.75rem" />,
     capa: (
       <div className="capa capa-domino">
@@ -102,7 +105,6 @@ const CAPAS: Record<ChaveJogo, { resumo: string; titulo: React.ReactNode; capa: 
     ),
   },
   pife: {
-    resumo: 'Nove cartas, trincas e sequências: quem fechar primeiro bate. De 2 a 6 pessoas.',
     titulo: <Titulo nome="pife" altura="1.75rem" />,
     capa: (
       <div className="capa capa-pife">
@@ -119,7 +121,6 @@ const CAPAS: Record<ChaveJogo, { resumo: string; titulo: React.ReactNode; capa: 
     ),
   },
   forca: {
-    resumo: 'Uma palavra, um boneco e a turma inteira dizendo letra. De 2 a 6 pessoas.',
     titulo: <Titulo nome="forca" altura="1.75rem" />,
     capa: (
       <div className="capa capa-forca papel">
@@ -132,19 +133,28 @@ const CAPAS: Record<ChaveJogo, { resumo: string; titulo: React.ReactNode; capa: 
       </div>
     ),
   },
+  zas: {
+    titulo: <Titulo nome="zas" altura="1.75rem" />,
+    capa: (
+      <div className="capa capa-zas">
+        {MAO_DO_ZAS.map((ficha, i) => (
+          <span key={ficha} className="carta" style={{ rotate: `${(i - 2) * 11}deg`, translate: `${(i - 2) * 56}%` }}>
+            <FrenteZas ficha={ficha} />
+          </span>
+        ))}
+      </div>
+    ),
+  },
   'jogo-pixel': {
-    resumo: 'Resgate de helicóptero no meio da tempestade, em seis fases. Por Weslle Lacerda.',
     titulo: <TituloPixel altura="1.25rem" className="mt-0.5 mb-2.5" />,
     // eslint-disable-next-line @next/next/no-img-element -- arte em pixels ampliada sem suavizar: o otimizador borraria.
     capa: <img src={capaPixel.src} alt="" className="capa object-cover [image-rendering:pixelated]" />,
   },
   'campo-minado': {
-    resumo: 'Abra o campo sem tocar nas minas.',
     titulo: <Titulo nome="campo-minado" altura="1.75rem" />,
     capa: <CapaCampo />,
   },
   paciencia: {
-    resumo: 'O baralho de sempre, com o rei na poltrona.',
     titulo: <Titulo nome="paciencia" altura="1.75rem" />,
     capa: (
       <div className="capa capa-cartas">
@@ -157,7 +167,6 @@ const CAPAS: Record<ChaveJogo, { resumo: string; titulo: React.ReactNode; capa: 
     ),
   },
   spider: {
-    resumo: 'Dois baralhos e dez colunas, do rei ao ás. Com 1, 2 ou 4 naipes.',
     titulo: <Titulo nome="spider" altura="1.75rem" />,
     capa: (
       <div className="capa capa-spider">
@@ -174,7 +183,6 @@ const CAPAS: Record<ChaveJogo, { resumo: string; titulo: React.ReactNode; capa: 
     ),
   },
   'casa-cheia': {
-    resumo: 'Junte produtos iguais até mobiliar a casa.',
     titulo: <Titulo nome="casa-cheia" altura="1.75rem" />,
     capa: (
       <div className="capa capa-casa">
@@ -195,9 +203,15 @@ const CAPAS: Record<ChaveJogo, { resumo: string; titulo: React.ReactNode; capa: 
 
 export const capaDe = (chave: ChaveJogo) => CAPAS[chave];
 
+/** O título no cartão: o desenho do jogo ou, se quem administra deu outro nome a ele, o nome em texto. */
+export function tituloDoCartao(item: ItemVitrine, nomes: Nomes) {
+  const trocado = nomes[item];
+  if (item === 'bingo') return <span className="block text-[1.6rem] leading-tight font-black">{trocado ?? NOMES_PADRAO.bingo}</span>;
+  return trocado ? <TituloTexto texto={trocado} altura="1.75rem" /> : CAPAS[item].titulo;
+}
+
 /** O bingo fora do destaque, num cartão do tamanho dos outros: uma bola de cada letra. */
 export const CAPA_BINGO = {
-  titulo: <span className="block text-[1.6rem] leading-tight font-black">Bingo 3D</span>,
   capa: (
     <div className="capa capa-bingo">
       {[7, 24, 46].map((n, i) => (

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { escolherPedra, type Domino } from '@/domain/jogos/domino';
 import { jogadaNaForca, separa, type Forca } from '@/domain/jogos/forca';
 import { jogadaDoComputador, type Pife } from '@/domain/jogos/pife';
+import * as zas from '@/domain/jogos/zas';
 import { avancar, criarSala, entrarNaSala, LARGADA_MS, lerOpcoes, pedirNaSala, verSala, type JogoDeSala, type Sala } from '@/domain/sala';
 import type { EstadoSala } from '@/server/salas';
 import { comecarEncenacao, naTela, receber, seguir, type Encenacao } from '../encenacao';
@@ -22,7 +23,9 @@ function jogar(s: Sala): Sala {
       ? { tipo: 'jogar', ...escolherPedra(s.partida as Domino, vez) }
       : s.jogo === 'pife'
         ? { ...jogadaDoComputador(s.partida as Pife, vez) }
-        : { ...jogadaNaForca(s.partida as Forca) };
+        : s.jogo === 'zas'
+          ? { ...zas.jogadaDoComputador(s.partida as zas.Zas, vez) }
+          : { ...jogadaNaForca(s.partida as Forca) };
   const r = pedirNaSala(s, s.lugares[vez].dono!, pedido, 0, () => 'x');
   if (typeof r === 'string') throw new Error(r);
   return r;
@@ -33,7 +36,7 @@ const semOrdem = (e: DeMao) => ({ ...e.partida!, mao: e.partida!.mao && [...e.pa
 
 describe('a encenação dos lances', () => {
   it('passo a passo, termina igual à sala do servidor, para quem joga e para quem assiste', () => {
-    for (const jogo of ['domino', 'pife'] as const)
+    for (const jogo of ['domino', 'pife', 'zas'] as const)
       for (let vez = 0; vez < 12; vez++) {
         let s = abrir(jogo, 2 + (vez % 3));
         const dono = vez % 4 === 3 ? null : DONOS[vez % 2];
@@ -60,7 +63,8 @@ describe('a encenação dos lances', () => {
             expect(a.quantas).toEqual(b.quantas);
             expect(a.monte).toBe(b.monte);
             expect(a.mao).toEqual(b.mao);
-            if ('mesa' in a && 'mesa' in b) expect([a.mesa, a.saida]).toEqual([b.mesa, b.saida]);
+            if ('saida' in a && 'saida' in b) expect([a.mesa, a.saida]).toEqual([b.mesa, b.saida]);
+            if ('naMesa' in a && 'naMesa' in b) expect([a.mesa, a.naMesa, a.cor, a.acumulado]).toEqual([b.mesa, b.naMesa, b.cor, b.acumulado]);
             if ('lixo' in a && 'lixo' in b) expect([a.lixo.at(-1), a.noLixo, a.passo]).toEqual([b.lixo.at(-1), b.noLixo, b.passo]);
           }
         }

@@ -690,6 +690,18 @@
   [data-caneta='5'] {
     --tinta: #c24a00;
   }
+  [data-caneta='6'] {
+    --tinta: #587600;
+  }
+  [data-caneta='7'] {
+    --tinta: #b0268f;
+  }
+  [data-caneta='8'] {
+    --tinta: #00788a;
+  }
+  [data-caneta='9'] {
+    --tinta: #3d4f6b;
+  }
   .boneco {
     display: block;
     overflow: visible;
@@ -1040,6 +1052,120 @@
     position: static;
     aspect-ratio: 1;
     border-radius: 1.6cqw;
+  }
+
+  /* ───────────────────────── Zás ─────────────────────────
+   * As cores do Zás. O azul é mais claro que o da marca, para não sumir no tampo da mesa. `data-zas` põe a cor em --zas.
+   */
+  :root {
+    --zas-vermelho: var(--color-vermelho);
+    --zas-azul: #1d6ee0;
+    --zas-amarelo: var(--color-ouro);
+    --zas-verde: #0d9a57;
+  }
+  [data-zas='vermelho'] {
+    --zas: var(--zas-vermelho);
+  }
+  [data-zas='azul'] {
+    --zas: var(--zas-azul);
+  }
+  [data-zas='amarelo'] {
+    --zas: var(--zas-amarelo);
+  }
+  [data-zas='verde'] {
+    --zas: var(--zas-verde);
+  }
+  /* A carta tem a margem branca das costas (.carta-verso) e listras finas na cor. */
+  .zas-frente[data-zas] {
+    border: 0.45em solid #fff;
+    background: repeating-linear-gradient(135deg, rgb(255 255 255 / 0.08) 0 0.6em, transparent 0 1.2em), var(--zas);
+    color: #fff;
+  }
+  .zas-frente[data-zas='amarelo'] {
+    color: var(--color-tinta);
+  }
+  .zas-frente .carta-canto {
+    top: 0.35em;
+    left: 0.45em;
+  }
+  .zas-valor {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    font-size: 5.6em;
+    font-weight: 900;
+    line-height: 1;
+    letter-spacing: -0.06em;
+    text-shadow: 0.04em 0.05em 0 rgb(10 6 50 / 0.28);
+  }
+  .zas-frente [data-traco='true'] {
+    text-decoration: underline;
+    text-decoration-thickness: 0.08em;
+    text-underline-offset: 0.08em;
+  }
+  /* O mesmo canto, de cabeça para baixo, como no baralho. */
+  .zas-frente > .zas-canto-baixo {
+    top: auto;
+    right: 0.45em;
+    bottom: 0.35em;
+    left: auto;
+    rotate: 180deg;
+  }
+  /* A roda das quatro cores: o coringa e o +4 servem em cima de qualquer uma. */
+  .zas-roda,
+  .zas-roda-mini {
+    border-radius: 50%;
+    background: conic-gradient(var(--zas-vermelho) 0 25%, var(--zas-azul) 0 50%, var(--zas-amarelo) 0 75%, var(--zas-verde) 0);
+  }
+  .zas-roda {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    display: grid;
+    place-items: center;
+    width: 7.6em;
+    height: 7.6em;
+    translate: -50% -42%;
+  }
+  .zas-roda::before {
+    content: '';
+    position: absolute;
+    inset: 1.05em;
+    border-radius: 50%;
+    background: #fff;
+  }
+  .zas-roda > * {
+    position: relative;
+  }
+  .zas-roda > b {
+    font-size: 3.2em;
+    font-weight: 900;
+    letter-spacing: -0.06em;
+    color: var(--color-tinta);
+  }
+  .zas-roda-simbolo {
+    width: 4.2em;
+    height: auto;
+  }
+  .zas-roda-mini {
+    width: 2.2em;
+    height: 2.2em;
+  }
+  .capa-zas {
+    display: grid;
+    place-items: center;
+    background: radial-gradient(70% 60% at 50% 60%, #4b40bd, #2a2177);
+  }
+  .capa-zas > .carta {
+    --c: 23cqw;
+    grid-area: 1 / 1;
+    margin-top: 12cqw;
+    cursor: inherit;
+    transform-origin: 50% 130%;
+  }
+  .capa-zas > .carta .carta-frente {
+    box-shadow: 0 0.4em 1em -0.2em rgb(10 6 50 / 0.6);
   }
 }
 

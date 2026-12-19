@@ -1,5 +1,5 @@
 /**
- * Uma sala ao vivo: os lugares, quem está neles, a rodada e o placar. Vale para o dominó, o Pife e a forca; as regras de
+ * Uma sala ao vivo: os lugares, quem está neles, a rodada e o placar. Vale para o dominó, o Pife, a forca e o Zás; as regras de
  * cada um ficam em src/domain/jogos. Quem falta é completado pelo computador, e a sala anda sozinha: cada espera tem um `prazo`,
  * e `avancar` faz o que for a hora de fazer. TypeScript puro: cada passo devolve uma sala nova.
  */
@@ -8,20 +8,29 @@ import { sorteadorSeguro, type Sorteador } from './bingo';
 import { darDomino, escolherPedra, jogarPedra, mesmoTime, verDomino, type Domino } from './jogos/domino';
 import { chutar, darForca, dizer, jogadaNaForca, porPalavra, verForca, type Forca } from './jogos/forca';
 import { bater, comprar, darPife, descartar, jogadaDoComputador, podeBater, verPife, type Pife } from './jogos/pife';
+import * as zas from './jogos/zas';
 import { limparNome } from './nome';
+import { ehReacao, type ChaveReacao } from './reacoes';
 
 /* ─────────────── O que dá para escolher ─────────────── */
 
-export const JOGOS_DE_SALA = ['domino', 'pife', 'forca'] as const;
+export const JOGOS_DE_SALA = ['domino', 'pife', 'forca', 'zas'] as const;
 export type JogoDeSala = (typeof JOGOS_DE_SALA)[number];
 export const ehJogoDeSala = (x: unknown): x is JogoDeSala => JOGOS_DE_SALA.some((j) => j === x);
 
-/** Lugares possíveis, a quantos pontos se joga e quanto cada um tem para jogar. O primeiro de cada lista é o sugerido. */
+/**
+ * Lugares possíveis, a quantos pontos se joga e quanto cada um tem para jogar. O primeiro de cada lista é o sugerido. O Pife
+ * e a forca vão até dez; o dominó e o Zás, até quatro.
+ */
 export const FORMATOS_DE_SALA = {
   domino: { vagas: [4, 3, 2], ate: [6, 3, 10], vezMs: 40_000 },
-  pife: { vagas: [4, 2, 3, 5, 6], ate: [3, 5, 1], vezMs: 60_000 },
-  forca: { vagas: [4, 2, 3, 5, 6], ate: [5, 3, 10], vezMs: 40_000 },
+  pife: { vagas: [4, 2, 3, 5, 6, 7, 8, 9, 10], ate: [3, 5, 1], vezMs: 60_000 },
+  forca: { vagas: [4, 2, 3, 5, 6, 7, 8, 9, 10], ate: [5, 3, 10], vezMs: 40_000 },
+  zas: { vagas: [4, 2, 3], ate: [3, 5, 1], vezMs: 40_000 },
 } as const satisfies Record<JogoDeSala, { vagas: readonly number[]; ate: readonly number[]; vezMs: number }>;
+
+/** O máximo de lugares numa sala do jogo. */
+export const maisLugares = (jogo: JogoDeSala) => Math.max(...FORMATOS_DE_SALA[jogo].vagas);
 
 export type Opcoes = {
   vagas: number;
@@ -65,7 +74,10 @@ export function lerCodigo(bruto: unknown) {
   return codigo.length === 5 && [...codigo].every((c) => LETRAS_DO_CODIGO.includes(c)) ? codigo : null;
 }
 
-/** Os jogadores do computador têm nome de produto da loja. O número é o desenho (nível em PRODUTOS, da Casa cheia). */
+/**
+ * Os jogadores do computador têm nome de produto da loja. O número é o desenho (nível em PRODUTOS, da Casa cheia). Há um
+ * para cada lugar da maior mesa.
+ */
 export const COMPUTADORES = [
   { nome: 'Geladeira', figura: 7 },
   { nome: 'Sofá', figura: 8 },
@@ -73,6 +85,10 @@ export const COMPUTADORES = [
   { nome: 'Fogão', figura: 5 },
   { nome: 'Lavadora', figura: 6 },
   { nome: 'Cama', figura: 9 },
+  { nome: 'TV', figura: 4 },
+  { nome: 'Micro-ondas', figura: 3 },
+  { nome: 'Liquidificador', figura: 2 },
+  { nome: 'Casinha', figura: 10 },
 ] as const;
 
 /* ─────────────── A sala ─────────────── */
@@ -106,16 +122,31 @@ type Base = {
   comeca: number | null;
   /** Quando a sala anda sozinha (ms). Nulo: só quando alguém fizer alguma coisa. */
   prazo: number | null;
+  /** As últimas reações, da mais antiga à mais nova. Não existe nas salas abertas antes das reações. */
+  reacoes?: Reacao[];
 };
-export type Sala = Base & ({ jogo: 'domino'; partida: Domino | null } | { jogo: 'pife'; partida: Pife | null } | { jogo: 'forca'; partida: Forca | null });
+/** Uma reação de alguém da mesa ("Uau!", uma carinha). `lugar` é o id do lugar, que não muda quando alguém sai; `n` só cresce. */
+export type Reacao = { n: number; lugar: string; qual: ChaveReacao; em: number };
+export type Sala = Base &
+  (
+    | { jogo: 'domino'; partida: Domino | null }
+    | { jogo: 'pife'; partida: Pife | null }
+    | { jogo: 'forca'; partida: Forca | null }
+    | { jogo: 'zas'; partida: zas.Zas | null }
+  );
 
 /** Com a sala cheia, o tempo de todos se verem antes de começar. */
 export const LARGADA_MS = 5_000;
 /** O computador pensa um pouco, para dar tempo de ver a jogada anterior. */
-const COMPUTADOR_MS = { domino: 1_300, pife: 1_000, forca: 1_900 };
+const COMPUTADOR_MS = { domino: 1_300, pife: 1_000, forca: 1_900, zas: 1_100 };
 /** A carta do lixo fica um instante para quem quiser bater com ela, antes de o computador pegar. */
 const OLHAR_O_LIXO_MS = 2_200;
 export const INTERVALO_MS = 20_000;
+/** Cada um reage no máximo uma vez a cada tanto. */
+export const REAGIR_MS = 900;
+/** Por quanto tempo uma reação ainda vai para quem consulta a sala. */
+export const REACAO_VALE_MS = 6_000;
+const REACOES_GUARDADAS = 12;
 
 const pessoa = (l: Lugar) => l.dono !== null;
 const presente = (l: Lugar) => l.dono !== null && !l.ausente;
@@ -218,7 +249,9 @@ function darRodada(s: Sala, agora: number, sortear: Sorteador): Sala {
       ? { ...s, ...base, partida: darDomino(n, s.opcoes.duplas, s.comeca, sortear) }
       : s.jogo === 'pife'
         ? { ...s, ...base, partida: darPife(n, s.comeca, sortear) }
-        : { ...s, ...base, partida: darForca(n, s.opcoes.turma, s.comeca, s.partida?.usadas, sortear) };
+        : s.jogo === 'zas'
+          ? { ...s, ...base, partida: zas.darZas(n, s.comeca, sortear) }
+          : { ...s, ...base, partida: darForca(n, s.opcoes.turma, s.comeca, s.partida?.usadas, sortear) };
   return marcarPrazo(nova, agora);
 }
 
@@ -265,6 +298,12 @@ function jogarPeloComputador(s: Sala, lugar: number, sortear: Sorteador): Sala {
     const p = s.partida!;
     const lance = jogadaNaForca(p, sortear);
     const nova = lance.tipo === 'palavra' ? porPalavra(p, lugar, null, null, sortear) : lance.tipo === 'chutar' ? chutar(p, lugar, lance.palavra) : dizer(p, lugar, lance.letra);
+    return { ...s, partida: exigir(nova) };
+  }
+  if (s.jogo === 'zas') {
+    const p = s.partida!;
+    const lance = zas.jogadaDoComputador(p, lugar);
+    const nova = lance.tipo === 'jogar' ? zas.jogar(p, lugar, lance.ficha, lance.cor) : lance.tipo === 'comprar' ? zas.comprar(p, lugar, sortear) : zas.passar(p, lugar);
     return { ...s, partida: exigir(nova) };
   }
   const lance = jogadaDoComputador(s.partida!, lugar);
@@ -316,6 +355,8 @@ export function pedirNaSala(s: Sala, dono: string, pedido: Pedido, agora: number
     }
     case 'de-novo':
       return s.fase === 'fim' ? comecar(trocar(s, eu, { ...s.lugares[eu], ausente: false }), agora, sortear) : s;
+    case 'reagir':
+      return reagir(s, eu, pedido.qual, agora);
   }
 
   if (s.fase !== 'jogando' || !s.partida) return 'A rodada já terminou.';
@@ -323,6 +364,17 @@ export function pedirNaSala(s: Sala, dono: string, pedido: Pedido, agora: number
   if (typeof jogou === 'string') return jogou;
   // Jogou com a própria mão: está de volta.
   return depoisDoLance(trocar(jogou, eu, { ...s.lugares[eu], ausente: false }), agora);
+}
+
+/** Uma reação vale em qualquer fase e não mexe no jogo nem no relógio. Quem reage rápido demais só não é ouvido. */
+function reagir(s: Sala, eu: number, qual: unknown, agora: number): Sala | string {
+  if (!ehReacao(qual)) return 'Essa reação não existe.';
+  const lugar = s.lugares[eu].id;
+  const antes = s.reacoes ?? [];
+  const minha = antes.findLast((r) => r.lugar === lugar);
+  if (minha && agora - minha.em < REAGIR_MS) return s;
+  const n = (antes.at(-1)?.n ?? 0) + 1;
+  return { ...s, reacoes: [...antes, { n, lugar, qual, em: agora }].slice(-REACOES_GUARDADAS) };
 }
 
 function lanceDaPessoa(s: Sala, eu: number, pedido: Pedido, sortear: Sorteador): Sala | string {
@@ -339,6 +391,17 @@ function lanceDaPessoa(s: Sala, eu: number, pedido: Pedido, sortear: Sorteador):
           ? chutar(s.partida!, eu, pedido.palavra)
           : pedido.tipo === 'palavra'
             ? porPalavra(s.partida!, eu, pedido.palavra, pedido.dica, sortear)
+            : 'Pedido inválido.';
+    return typeof partida === 'string' ? partida : { ...s, partida };
+  }
+  if (s.jogo === 'zas') {
+    const partida =
+      pedido.tipo === 'jogar'
+        ? zas.jogar(s.partida!, eu, pedido.ficha, pedido.cor)
+        : pedido.tipo === 'comprar'
+          ? zas.comprar(s.partida!, eu, sortear)
+          : pedido.tipo === 'passar'
+            ? zas.passar(s.partida!, eu)
             : 'Pedido inválido.';
     return typeof partida === 'string' ? partida : { ...s, partida };
   }
@@ -375,11 +438,19 @@ export function verSala(s: Sala, dono: string | null, agora: number) {
     restanteMs: s.prazo !== null && contando ? Math.max(0, s.prazo - agora) : null,
     /** Há lugar para quem chegar agora. */
     cabe: s.fase === 'espera' ? s.lugares.length < s.opcoes.vagas : s.lugares.some((l) => !pessoa(l)),
+    /** As reações recentes: o lugar de quem reagiu e há quanto tempo (ms), porque o relógio de cada aparelho é outro. */
+    reacoes: (s.reacoes ?? []).flatMap((r) => {
+      const lugar = s.lugares.findIndex((l) => l.id === r.lugar);
+      const ha = agora - r.em;
+      return lugar >= 0 && ha < REACAO_VALE_MS ? [{ n: r.n, lugar, qual: r.qual, ha }] : [];
+    }),
     ...(s.jogo === 'domino'
       ? { jogo: s.jogo, partida: s.partida && verDomino(s.partida, eu) }
       : s.jogo === 'pife'
         ? { jogo: s.jogo, partida: s.partida && verPife(s.partida, eu) }
-        : { jogo: s.jogo, partida: s.partida && verForca(s.partida, eu) }),
+        : s.jogo === 'zas'
+          ? { jogo: s.jogo, partida: s.partida && zas.verZas(s.partida, eu) }
+          : { jogo: s.jogo, partida: s.partida && verForca(s.partida, eu) }),
   };
 }
 export type VisaoSala = ReturnType<typeof verSala>;

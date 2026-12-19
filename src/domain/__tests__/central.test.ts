@@ -1,13 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { CHAVES_JOGOS } from '../catalogo';
+import { CHAVES_JOGOS, JOGOS } from '../catalogo';
 import { papelValido, podeAuditar, podeComo, sugerirUsuario, USUARIO_VALIDO } from '../papeis';
 import {
   ITENS_VITRINE,
   jogosDoConvidado,
+  lerNomes,
+  lerResumos,
   lerSelos,
   lerSite,
   lerVitrine,
   moverNaVitrine,
+  NOME_MAX,
+  nomeDe,
+  NOMES_PADRAO,
+  RESUMO_MAX,
+  resumoDe,
   secaoDe,
   SECOES,
   SELO_MAX,
@@ -112,5 +119,26 @@ describe('selos da tela inicial', () => {
     // Tirar todos é uma escolha: fica sem nenhum, e não volta aos do começo.
     expect(lerSelos({})).toEqual({});
     expect(lerSelos(null)).toEqual(SELOS_PADRAO);
+  });
+});
+
+describe('nomes e resumos dos jogos', () => {
+  it('começam os de sempre, e o bingo também tem nome', () => {
+    expect(lerSite({})).toMatchObject({ nomes: {}, resumos: {} });
+    expect(nomeDe(SITE_PADRAO, 'zas')).toBe('Zás');
+    expect(nomeDe(SITE_PADRAO, 'bingo')).toBe('Bingo 3D');
+    expect(resumoDe(SITE_PADRAO, 'pife')).toBe(JOGOS.pife.resumo);
+    expect(Object.keys(NOMES_PADRAO)).toEqual(ITENS_VITRINE);
+  });
+
+  it('só jogos que existem, sem espaço sobrando e curtos; vazio ou igual ao de sempre volta ao de sempre', () => {
+    const nomes = lerNomes({ zas: '  Zás   Turbo ', bingo: 'Bingão', xadrez: 'Xadrez', forca: '   ', pife: 42, domino: 'Dominó', spider: 'x'.repeat(40) });
+    expect(nomes).toEqual({ zas: 'Zás Turbo', bingo: 'Bingão', spider: 'x'.repeat(NOME_MAX) });
+    const site = lerSite({ nomes, resumos: { zas: 'Cartas coloridas.', bingo: 'Não tem resumo aqui', pife: JOGOS.pife.resumo } });
+    expect(nomeDe(site, 'zas')).toBe('Zás Turbo');
+    expect(nomeDe(site, 'forca')).toBe('Forca');
+    expect(site.resumos).toEqual({ zas: 'Cartas coloridas.' });
+    expect(lerResumos({ paciencia: 'y'.repeat(300) }).paciencia).toHaveLength(RESUMO_MAX);
+    for (const x of [null, 'zas', [], 3]) expect(lerNomes(x)).toEqual({});
   });
 });

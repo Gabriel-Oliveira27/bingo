@@ -1,7 +1,7 @@
 # ArcadeZ
 
-O ArcadeZ (antes, Central de Jogos) é um site da Zenir com jogos para a turma: um bingo completo, para muita gente ao mesmo tempo, dominó, Pife e forca em
-[salas ao vivo](#salas-ao-vivo-dominó-pife-e-forca), e jogos de uma pessoa só para passar o tempo. No bingo, o sorteio roda no
+O ArcadeZ (antes, Central de Jogos) é um site da Zenir com jogos para a turma: um bingo completo, para muita gente ao mesmo tempo, dominó, Pife, forca e Zás em
+[salas ao vivo](#salas-ao-vivo-dominó-pife-forca-e-zás), e jogos de uma pessoa só para passar o tempo. No bingo, o sorteio roda no
 telão, cada pessoa marca a própria cartela no celular (ou numa cartela impressa) e o acompanhamento mostra quanto falta para
 o BINGO. Funciona pela internet ou [sem internet](#sem-internet), na rede do
 local. Next.js 15 + Drizzle + Postgres (Supabase, ou local no modo off-line).
@@ -9,7 +9,7 @@ local. Next.js 15 + Drizzle + Postgres (Supabase, ou local no modo off-line).
 ## Acesso
 
 O ArcadeZ pede login. Quem vai jogar um bingo não precisa: entra pelo QR code e a cartela fica presa ao celular. Quem foi
-chamado para uma sala de dominó, de Pife ou da forca também não: abre o convite e põe um nick.
+chamado para uma sala de dominó, de Pife, da forca ou do Zás também não: abre o convite e põe um nick.
 
 | Papel         | O que pode                                                                                         |
 | ------------- | -------------------------------------------------------------------------------------------------- |
@@ -19,7 +19,7 @@ chamado para uma sala de dominó, de Pife ou da forca também não: abre o convi
 | Administrador | Tudo, e cuidar dos usuários, do clima do site e dos jogos que aparecem. Vê o arquivo de todo mundo. |
 
 O convidado entra por **Jogar como convidado**, na tela de login. Quais jogos ele pode jogar se escolhe em **Administrar →
-Tela inicial** (no começo, campo minado e paciência); sem nenhum aberto, o botão some. Só um administrador transforma alguém em organizador.
+Jogos** (no começo, campo minado e paciência); sem nenhum aberto, o botão some. Só um administrador transforma alguém em organizador.
 
 O jeito mais simples de dar acesso é o **convite** (**Administrar → Convites**, `/admin/convites`): só o nome da pessoa e o
 papel. Sai um link `/invite/<código>` (na Vercel, `playzenir.vercel.app/invite/…`), pronto para copiar, mandar pelo WhatsApp
@@ -77,11 +77,12 @@ só não mudam. A escolha vale para todo mundo, na próxima tela que cada um abr
 | `/eventos/:slug/central`    | Andamento, quem ganhou o quê, quanto falta para o próximo prêmio, cartelas e comandos da rodada.     |
 | `/jogar/:slug`              | O jogador põe o nome, recebe uma cartela única, vê as instruções e marca no celular.                 |
 | `/jogos/:jogo`              | Jogos de uma pessoa só: `jogo-pixel`, `campo-minado`, `paciencia`, `spider` e `casa-cheia`.          |
-| `/jogos/domino`, `/pife`, `/forca` | Abrir uma sala, jogar com o computador ou entrar com um código.                                      |
+| `/jogos/domino`, `/pife`, `/forca`, `/zas` | Abrir uma sala, jogar com o computador ou entrar com um código.                                      |
 | `/sala/:codigo`             | A sala ao vivo: o convite, a mesa e o resultado. Aberta a quem tem o link.                           |
 | `/admin`                    | Usuários: quem está on-line, o último login e a última ação de cada um.                              |
 | `/admin/convites`           | Criar convites só com o nome e cuidar dos enviados.                                                  |
-| `/admin/tela-inicial`       | Em que seção e em que ordem cada jogo aparece, o selo de cada um, quais ficam no ar e quais abrem a convidados; o clima. |
+| `/admin/jogos`              | O nome e o resumo de cada jogo, quais ficam no ar e quais abrem a convidados.                         |
+| `/admin/tela-inicial`       | Em que seção e em que ordem cada jogo aparece e o selo de cada um; o clima.                          |
 | `/admin/auditoria`          | O que cada um fez no site, por dia, com filtro por tipo e por pessoa. Ao lado, o Arquivo dos bingos.  |
 
 ### Tela inicial
@@ -93,9 +94,17 @@ Bingo 3D, Jogo Pixel ("Novas fases") e Paciência ("Retrô"). Logo abaixo, a fil
 começo, dominó, Pife, forca e Spider) começa pelo **Destaque da semana**, o mesmo cartão com o selo amarelo (só o primeiro
 aparece; no começo, a Casa cheia). Embaixo, os **Jogos adicionados** (o resto).
 Em **Administrar → Tela inicial** cada jogo tem a seção, a posição (↑ ↓), o selo (um recado curto, como "Novas fases", que
-aparece no destaque e no lugar do "Novo"), se fica no ar e se abre a convidados. Seção vazia não aparece. Um jogo que entra
+aparece no destaque e no lugar do "Novo"). Um jogo desligado aparece ali marcado, com o caminho para religar. Seção vazia não aparece. Um jogo que entra
 no catálogo cai sozinho em "Jogos adicionados". A escolha fica em `bingo_ajustes` (chaves `vitrine` e `selos`), sem tabela
 nova. O bingo só abre para quem organiza; para os outros o cartão explica que se entra pelo QR code.
+
+### Jogos
+
+Em **Administrar → Jogos** fica cada jogo com o nome, o resumo do cartão, se fica no ar e se abre a convidados (o bingo só tem
+o nome). O nome trocado vale em todo canto: cartões, menu, título da página e da aba, sala, convite e ranking. Apagar o campo, ou
+escrever o nome de sempre, volta ao de sempre. Os títulos desenhados na fonte da casa não podem ser refeitos aqui (a licença não
+deixa embutir a fonte), então um jogo renomeado ganha o título em texto. Tudo fica em `bingo_ajustes` (chaves `nomes`, `resumos`,
+`desligados` e `convidados`), sem tabela nova, e cada troca entra na auditoria.
 
 ### Caminho de um evento
 
@@ -241,34 +250,40 @@ Na central e na lista de cartelas os nomes ficam desligados: aparece "Cartela 12
 naquele navegador e até fechar a aba. Quando sai um prêmio, o telão mostra "Prêmio Liberado!", o nome de quem ganhou e o
 que levou.
 
-### Salas ao vivo: dominó, Pife e forca
+### Salas ao vivo: dominó, Pife, forca e Zás
 
 Uma pessoa com usuário abre a sala, escolhe quantos lugares e até quantos pontos, e manda o convite: link, QR code ou o código de
 cinco letras. Quem recebe só põe um nick, sem cadastro. Convidado abre sala se o jogo estiver aberto a convidados em
-**Administrar**; entrar pelo convite é sempre livre.
+**Administrar → Jogos**; entrar pelo convite é sempre livre.
 
 - **Começa sozinha** quando a mesa enche. Quem abriu pode começar antes, só com quem chegou ou completando com o computador.
 - **Anda sozinha:** compra e passa a vez no dominó, joga pelo computador e dá a próxima rodada.
-- **Quem demora** (40 s no dominó e na forca, 60 s no Pife) fica ausente, e o computador joga por ele até ele tocar em "Voltar a jogar".
+- **Quem demora** (40 s no dominó, na forca e no Zás, 60 s no Pife) fica ausente, e o computador joga por ele até ele tocar em "Voltar a jogar".
   Sozinho com o computador, ninguém tem pressa.
 - **Quem sai** dá o lugar ao computador. Quem chega com a partida andando assume o lugar de um computador, com a mão e os pontos
   dele; sem lugar, assiste.
 - A sala é apagada um dia depois da última jogada.
+- **Reações:** o botão de carinha, na barra da sala, na espera e no resultado, manda uma carinha (festa, rindo, amei, surpresa,
+  triste, chorando) ou uma palavra (Boa!, Uau!, Nossa!, Eita!, Ufa!, Vixe!, Aff!, Que pena!). Ela aparece num balão em cima de
+  quem mandou, para todos, por uns três segundos. Uma por pessoa a cada segundo; a sala guarda só as últimas doze.
 - **A mesa:** os outros sentam em volta, no sentido do jogo (em duplas, o parceiro fica de frente), com a mão de costas. Cada pedra ou
   carta voa da mão de quem jogou até a mesa, e do monte ou do lixo até a mão de quem comprou. Quem está na vez brilha, com o tempo
   no anel em volta. No fim da rodada todos mostram o que sobrou. Na forca, é a letra que voa de quem disse até a folha.
+- **Mesa grande** (Pife e forca, de sete a dez lugares): ninguém senta do lado; os outros ficam todos lá em cima, numa fila, com a
+  mão bem pequena. No celular em pé aparecem só quatro (quem acabou de jogar, quem joga e os dois seguintes) e um botão com
+  "+5" e quantos estão na mesa, que mostra todo mundo.
 
 **Dominó** (2 a 4, ou duplas). Sete pedras para cada um; a primeira rodada abre com a maior carroça, as outras com quem ganhou. Sem
 pedra que sirva, compra até ter; sem monte, passa. Batida simples vale 1 ponto, de carroça 2, lá e lô (a pedra servia nas duas
 pontas) 3, cruzada (carroça nas duas pontas) 4. Com o jogo fechado, a menor mão leva 1; empatada, ninguém leva. Com cinco
 carroças na mão de alguém, as pedras são embaralhadas de novo.
 
-**Pife** (2 a 6). Dois baralhos, sem curinga, nove cartas. Trinca: três ou quatro cartas do mesmo número, de naipes diferentes.
+**Pife** (2 a 10). Dois baralhos, sem curinga, nove cartas. Trinca: três ou quatro cartas do mesmo número, de naipes diferentes.
 Sequência: três ou mais seguidas do mesmo naipe, com o ás antes do 2 ou depois do rei. Bate quem arrumar as nove (1 ponto) ou as
 dez (2 pontos). A carta do lixo que fecha o jogo de alguém serve para bater fora da vez, até o próximo comprar. "Arrumar" separa
 as cartas em jogos; dá para arrastar para mudar a ordem ou descartar.
 
-**Forca** (2 a 6). A palavra e o boneco são de todos, e cada um risca com a caneta da sua cor: dá para ver quem achou cada letra e quem
+**Forca** (2 a 10). A palavra e o boneco são de todos, e cada um risca com a caneta da sua cor: dá para ver quem achou cada letra e quem
 desenhou cada parte do boneco. Acertou a letra, joga de novo; errou, o boneco ganha uma das seis partes e a vez passa. Quem completa
 leva 1 ponto. Chutar a palavra inteira com três letras diferentes ou mais ainda escondidas vale 2; chute errado custa duas partes.
 Boneco pronto, ninguém leva. Acento e cedilha não contam: quem diz A acha também Á e Ã.
@@ -278,19 +293,33 @@ Boneco pronto, ninguém leva. Acento e cedilha não contam: quem diz A acha tamb
 - **Para pôr mais palavras:** `src/domain/jogos/palavras.ts`. É só acrescentar no assunto certo; um teste confere tamanho e repetição.
 - O computador não olha a palavra: vai pelas letras mais comuns e, com mais da metade à mostra, procura na lista o que cabe ali.
 
-As regras mudam de mesa para mesa. As daqui estão em `src/domain/jogos/` (`domino.ts`, `pife.ts` e `forca.ts`), e aparecem em "Como se joga".
+**Zás** (2 a 4). Cartas de quatro cores, do 0 ao 9, com +2, coringa e +4; sete para cada um. Na vez, joga uma carta da cor que vale ou
+do mesmo número (+2 em cima de +2). O coringa e o +4 vão em cima de qualquer uma, e quem joga escolhe a cor. Sem o que jogar, compra
+uma: se servir, joga ou passa; senão, a vez passa sozinha. O +2 e o +4 acumulam: o próximo responde com outro (+2 em cima de +2, +4
+em cima de qualquer um) ou compra tudo e perde a vez. Quem fica sem cartas bate e leva 1 ponto. Se acabarem as cartas para comprar e
+ninguém tiver o que jogar, o jogo trava e a menor mão leva 1; empatada, ninguém leva.
+
+- **As cartas** (`src/components/carta-zas.tsx`) seguem o molde do baralho da casa, com as costas da Zenir. O número aparece em dois
+  cantos, como no baralho, e o 6 e o 9 têm um traço embaixo.
+- **Na mesa,** um anel na cor que vale fica em volta da carta de cima, e um selo mostra quanto o da vez compra se não responder. Na
+  mão, as cartas ficam em ordem de cor e número; na sua vez, as que servem sobem e as outras apagam. Tocar joga; o coringa e o +4
+  pedem a cor antes. Com uma carta só na mão, todos veem "Última carta!".
+- O computador guarda o coringa e o +4 para quando nada mais serve, responde ao acumulado com +2 antes de gastar o +4, joga +2 e +4
+  quando o próximo está quase batendo e pede a cor de que tem mais.
+
+As regras mudam de mesa para mesa. As daqui estão em `src/domain/jogos/` (`domino.ts`, `pife.ts`, `forca.ts` e `zas.ts`), e aparecem em "Como se joga".
 
 ### Jogos de uma pessoa só
 
 Ficam na página inicial (o ícone "Jogos" do topo leva a ela), com o mesmo login. Rodam inteiros no navegador, sem tocar no banco, e funcionam no modo sem
 internet. A partida das paciências e a da casa cheia continuam de onde pararam. Para tirar um deles do ar, desligue em
-**Administrar → Tela inicial**.
+**Administrar → Jogos**.
 
 **Placar de todos.** Cada partida que acaba, de quem entrou com usuário, vai para o banco (`bingo_placar`): o tempo, os
 pontos e se ganhou. Vale para os jogos de uma pessoa só (cada modo à parte: o tamanho do campo minado, a compra da paciência,
 os naipes do Spider, cada fase do Jogo Pixel) e para as salas ao vivo; o convidado e quem entra numa sala só com o nick ficam
 de fora. Em `/ranking`, "Quem mais ganha" soma as vitórias no geral ou por grupo (Cartas, Ao vivo, Ação), cada jogo tem a
-tabela com a melhor marca de cada pessoa (menor tempo, mais pontos, ou mais vitórias no dominó, Pife e forca) e cada um vê as
+tabela com a melhor marca de cada pessoa (menor tempo, mais pontos, ou mais vitórias no dominó, Pife, forca e Zás) e cada um vê as
 próprias partidas; com a aba aberta, a página se atualiza a cada 30 segundos. O início mostra os quatro primeiros de "Quem
 mais ganha", com o avatar de cada um.
 
@@ -446,7 +475,7 @@ entra como dono delas. Um endereço do Neon em `PLAY_DB` também funciona, pelo 
 Num banco de antes do ArcadeZ, o `db:push` só acrescenta: as tabelas `bingo_ajustes`, `bingo_auditoria`, `bingo_convites`,
 `bingo_desempates`, `bingo_partidas`, `bingo_registros` e `bingo_salas`, e as colunas `papel`, `ativo`, `ultimo_acesso`,
 `visto_em` e `avatar` (usuários), `excluido_em` (eventos), `rodada_tocada`
-(cartelas) e `automatico` (sorteios). Sem ele o login não funciona; sem a `bingo_salas`, não funcionam o dominó, o Pife e a forca; sem a `bingo_convites`, os convites. Quem já tinha acesso vira organizador, então escolha também o
+(cartelas) e `automatico` (sorteios). Sem ele o login não funciona; sem a `bingo_salas`, não funcionam o dominó, o Pife, a forca e o Zás; sem a `bingo_convites`, os convites. Quem já tinha acesso vira organizador, então escolha também o
 primeiro administrador: `npm run acesso -- sorteador --papel admin`. A senha não muda. O clima começa no de todo dia: o Natal se liga em
 **Administrar → Tela inicial**.
 

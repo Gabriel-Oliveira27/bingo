@@ -12,8 +12,11 @@ import {
   lerCodigo,
   lerOpcoes,
   limparNick,
+  maisLugares,
   novoCodigo,
   pedirNaSala,
+  REACAO_VALE_MS,
+  REAGIR_MS,
   verSala,
   type JogoDeSala,
   type Pedido,
@@ -187,6 +190,23 @@ describe('a sala anda sozinha', () => {
       }
   }, 120_000);
 
+  it('o Zás e o dominó vão até quatro; o Pife e a forca, até dez, com um computador diferente em cada lugar', () => {
+    expect(maisLugares('zas')).toBe(4);
+    expect(maisLugares('domino')).toBe(4);
+    expect(lerOpcoes('zas', { vagas: 5 }).vagas).toBe(4);
+    expect(COMPUTADORES.length).toBeGreaterThanOrEqual(10);
+    for (const jogo of ['pife', 'forca'] as const) {
+      expect(maisLugares(jogo)).toBe(10);
+      let s = comComputador(jogo, { vagas: 10, ate: 1 });
+      expect(s.lugares).toHaveLength(10);
+      expect(new Set(s.lugares.map((l) => l.nome)).size).toBe(10);
+      // A mesa cheia joga até o fim só pelos prazos, sem ninguém travar.
+      s = { ...s, lugares: s.lugares.map((l) => ({ ...l, ausente: l.dono !== null })), prazo: T0 };
+      for (let i = 0; i < 20_000 && s.fase !== 'fim'; i++) s = avancar(s, s.prazo!);
+      expect(s.fase).toBe('fim');
+    }
+  }, 60_000);
+
   it('no intervalo, a próxima vem quando todos os presentes pedem', () => {
     let s = emDois('domino');
     s = { ...s, fase: 'intervalo', prazo: T0 + INTERVALO_MS } as Sala;
@@ -249,7 +269,7 @@ describe('a forca na sala', () => {
 
 describe('o que cada um vê', () => {
   it('nunca vai o segredo do aparelho, nem a mão dos outros, nem o monte', () => {
-    for (const jogo of ['domino', 'pife'] as const) {
+    for (const jogo of ['domino', 'pife', 'zas'] as const) {
       const s = emDois(jogo);
       const p = s.partida as { maos: number[][]; monte: number[] };
       for (const dono of ['ana', 'beto', 'estranho', null]) {
@@ -278,10 +298,65 @@ describe('o que cada um vê', () => {
     if (sozinha.partida!.vez !== 0) expect(verSala(sozinha, 'ana', T0).restanteMs).toBeNull();
   });
 
+  it('no Zás, só quem está na vez vê o que serve', () => {
+    const s = emDois('zas');
+    const vez = s.partida!.vez;
+    for (const [n, dono] of ['ana', 'beto'].entries()) {
+      const { partida } = verSala(s, dono, T0) as Extract<ReturnType<typeof verSala>, { jogo: 'zas' }>;
+      if (n === vez) expect(partida!.servem.every((f) => partida!.mao!.includes(f))).toBe(true);
+      else expect(partida!.servem).toEqual([]);
+    }
+  });
+
   it('um pedido estranho não muda nada', () => {
     const s = emDois('domino');
     const vez = s.lugares[s.partida!.vez].dono!;
     for (const pedido of [{}, { tipo: 'bater' }, { tipo: 'jogar' }, { tipo: 'jogar', pedra: '1', ponta: 'direita' }, { tipo: 'comprar', de: 'monte' }, { tipo: '__proto__' }])
       expect(typeof pedirNaSala(s, vez, pedido, T0, ids())).toBe('string');
+  });
+});
+
+describe('reações', () => {
+  it('quem está na mesa reage em qualquer fase, sem mexer no jogo nem no relógio', () => {
+    const espera = pedir(nova('pife'), 'ana', { tipo: 'reagir', qual: 'uau' });
+    expect(espera.reacoes).toEqual([{ n: 1, lugar: espera.lugares[0].id, qual: 'uau', em: T0 }]);
+    const s = emDois('zas');
+    const depois = pedir(s, 'beto', { tipo: 'reagir', qual: 'festa' });
+    expect({ ...depois, reacoes: undefined }).toEqual({ ...s, reacoes: undefined });
+    expect(pedirNaSala(s, 'estranho', { tipo: 'reagir', qual: 'uau' }, T0, ids())).toContain('não está');
+    for (const qual of ['oi', '__proto__', 'toString', null, 3]) expect(pedirNaSala(s, 'ana', { tipo: 'reagir', qual }, T0, ids())).toBe('Essa reação não existe.');
+  });
+
+  it('quem reage rápido demais não é ouvido, e a sala guarda só as últimas', () => {
+    let s = emDois('domino');
+    s = pedir(s, 'ana', { tipo: 'reagir', qual: 'boa' });
+    expect(pedir(s, 'ana', { tipo: 'reagir', qual: 'aff' }, T0 + REAGIR_MS - 1)).toBe(s);
+    s = pedir(s, 'beto', { tipo: 'reagir', qual: 'aff' }, T0 + 1);
+    expect(s.reacoes!.map((r) => r.n)).toEqual([1, 2]);
+    for (let i = 1; i <= 30; i++) s = pedir(s, 'ana', { tipo: 'reagir', qual: 'triste' }, T0 + i * REAGIR_MS);
+    expect(s.reacoes!.length).toBeLessThanOrEqual(12);
+    expect(s.reacoes!.at(-1)!.n).toBe(32);
+  });
+
+  it('cada um vê de que lugar veio e há quanto tempo; as velhas e as de quem saiu não vão', () => {
+    const novoId = ids();
+    let s = nova('forca', { vagas: 3 }, novoId);
+    s = certo(entrarNaSala(s, 'Beto', 'beto', T0, novoId));
+    s = certo(entrarNaSala(s, 'Caio', 'caio', T0, novoId));
+    s = pedir(s, 'caio', { tipo: 'reagir', qual: 'nossa' });
+    expect(verSala(s, null, T0 + 1_000).reacoes).toEqual([{ n: 1, lugar: 2, qual: 'nossa', ha: 1_000 }]);
+    expect(verSala(s, null, T0 + REACAO_VALE_MS).reacoes).toEqual([]);
+    // Beto sai antes de começar: Caio passa a ser o lugar 1, e a reação vai com ele.
+    s = pedir(s, 'beto', { tipo: 'sair' });
+    expect(verSala(s, 'ana', T0).reacoes).toMatchObject([{ lugar: 1 }]);
+    s = pedir(s, 'caio', { tipo: 'sair' });
+    expect(verSala(s, 'ana', T0).reacoes).toEqual([]);
+  });
+
+  it('uma sala de antes das reações continua funcionando', () => {
+    const velha: Partial<Sala> = pedir(emDois('pife'), 'ana', { tipo: 'reagir', qual: 'eita' });
+    delete velha.reacoes;
+    expect(verSala(velha as Sala, 'ana', T0).reacoes).toEqual([]);
+    expect(pedir(velha as Sala, 'beto', { tipo: 'reagir', qual: 'ufa' }).reacoes).toMatchObject([{ n: 1, qual: 'ufa' }]);
   });
 });

@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { Montserrat } from 'next/font/google';
 import { Suspense } from 'react';
 import { BarraNavegacao } from '@/components/barra-navegacao';
+import { NomesDosJogos } from '@/components/nomes-dos-jogos';
 import { NOME_SITE } from '@/domain/site';
 import { ajustesDoSite } from '@/server/site';
 import './globals.css';
@@ -31,7 +32,7 @@ export const viewport: Viewport = {
 export const dynamic = 'force-dynamic';
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  const { tema } = await ajustesDoSite();
+  const { tema, nomes } = await ajustesDoSite();
   return (
     <html lang="pt-BR" data-tema={tema} className={`${montserrat.variable} h-full antialiased`}>
       <body className="min-h-full font-sans">
@@ -39,7 +40,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         <Suspense fallback={null}>
           <BarraNavegacao />
         </Suspense>
-        {children}
+        <NomesDosJogos nomes={nomes}>{children}</NomesDosJogos>
       </body>
     </html>
   );

@@ -9,7 +9,7 @@ type LugarVisto = EstadoSala['lugares'][number];
 /** O desenho de cada um: o produto, quando é o computador, ou a inicial do nick. */
 export function Figura({ lugar, n }: { lugar: LugarVisto; n: number }) {
   return (
-    <span className="lugar-figura" data-cor={n % 6} aria-hidden>
+    <span className="lugar-figura" data-cor={n % 10} aria-hidden>
       {lugar.figura !== null ? <Produto nivel={lugar.figura} /> : [...lugar.nome][0].toLocaleUpperCase('pt-BR')}
     </span>
   );

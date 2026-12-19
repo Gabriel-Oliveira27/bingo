@@ -6,10 +6,11 @@ import { Icone, type NomeIcone } from '@/components/icones';
 import { estaEm } from '@/components/nav-central';
 import { TRANSICAO_DESLIZE, useDeslize } from '@/components/use-deslize';
 
-// curto: o nome no celular, para as quatro abas caberem lado a lado.
+// curto: o nome no celular, para as abas caberem lado a lado.
 const ABAS: { chave: string; href: string; rotulo: string; curto?: string; icone: NomeIcone; prefixos: string[] }[] = [
   { chave: 'usuarios', href: '/admin', rotulo: 'Usuários', icone: 'pessoas', prefixos: [] },
   { chave: 'convites', href: '/admin/convites', rotulo: 'Convites', icone: 'usuarioNovo', prefixos: ['/admin/convites'] },
+  { chave: 'jogos', href: '/admin/jogos', rotulo: 'Jogos', icone: 'controle', prefixos: ['/admin/jogos'] },
   { chave: 'tela-inicial', href: '/admin/tela-inicial', rotulo: 'Tela inicial', curto: 'Início', icone: 'inicio', prefixos: ['/admin/tela-inicial'] },
   {
     chave: 'auditoria',

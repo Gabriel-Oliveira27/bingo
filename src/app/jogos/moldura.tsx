@@ -5,6 +5,7 @@ import { Dialogo } from '@/components/dialogo';
 import { Confete } from '@/components/enfeites';
 import { Icone } from '@/components/icones';
 import { PlacaZenir } from '@/components/marca';
+import { TituloJogo } from '@/components/nomes-dos-jogos';
 import { Titulo, type NomeTitulo } from '@/components/titulo';
 import type { ChaveJogo } from '@/domain/catalogo';
 
@@ -30,7 +31,7 @@ export function Moldura({ jogo, placar, acoes, novo, rodape, children }: Props) 
     <main className="conteudo moldura">
       <div className="moldura-topo">
         <h1>
-          <Titulo nome={jogo} altura="clamp(1.750rem, 1.250rem + 1.600vw, 3.250rem)" />
+          <TituloJogo jogo={jogo} altura="clamp(1.750rem, 1.250rem + 1.600vw, 3.250rem)" />
         </h1>
         <dl className="moldura-placar">
           {placar.map((p) => (

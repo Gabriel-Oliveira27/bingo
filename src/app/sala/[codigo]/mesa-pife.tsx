@@ -92,7 +92,7 @@ export function MesaPife({ partida, lance, eu, origens, comprando, descartando, 
  * A fila de cartas na mão: numa linha só quando dá para ler o número e o naipe de cada uma; senão, em duas. `c` é a largura
  * da carta.
  */
-function medirMao(largura: number, quantas: number) {
+export function medirMao(largura: number, quantas: number) {
   const maior = Math.min(104, window.innerHeight * 0.145);
   // O canto da carta ("10" e o naipe) precisa aparecer inteiro.
   const passoMinimo = 0.7;

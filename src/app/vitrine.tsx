@@ -1,7 +1,6 @@
 import Link from 'next/link';
 import { Icone, type NomeIcone } from '@/components/icones';
-import { JOGOS } from '@/domain/catalogo';
-import type { ItemVitrine, Secao, Site } from '@/domain/site';
+import { nomeDe, resumoDe, type ItemVitrine, type Secao, type Site } from '@/domain/site';
 import { CAPA_BINGO, capaDe } from './capas';
 import { Carrossel } from './carrossel';
 import { CartoesJogos } from './cartoes-jogos';
@@ -18,9 +17,9 @@ type Props = {
   lado?: React.ReactNode;
 };
 
-const nomeDe = (i: ItemVitrine) => (i === 'bingo' ? 'Bingo 3D' : JOGOS[i].nome);
-const resumoDe = (i: ItemVitrine, linkBingo: string | null) =>
-  i !== 'bingo' ? capaDe(i).resumo : linkBingo ? 'Globo no telão, cartelas no celular ou impressas.' : 'Para jogar, leia o QR code da tela do evento.';
+type Textos = Pick<Site, 'nomes' | 'resumos'>;
+const resumoDoItem = (site: Textos, i: ItemVitrine, linkBingo: string | null) =>
+  i !== 'bingo' ? resumoDe(site, i) : linkBingo ? 'Globo no telão, cartelas no celular ou impressas.' : 'Para jogar, leia o QR code da tela do evento.';
 const linkDe = (i: ItemVitrine, linkBingo: string | null) => (i === 'bingo' ? linkBingo : `/jogos/${i}`);
 
 /** O título de uma seção, com o ícone num círculo; à direita, um link opcional. */
@@ -57,7 +56,7 @@ export function SelosDestaque({ recado }: { recado?: string }) {
 }
 
 /** Um jogo em destaque no cartão grande: a capa, o nome, o resumo e o botão de jogar. */
-function DestaqueJogo({ item, linkBingo, recado }: { item: ItemVitrine; linkBingo: string | null; recado?: string }) {
+function DestaqueJogo({ item, site, linkBingo, recado }: { item: ItemVitrine; site: Textos; linkBingo: string | null; recado?: string }) {
   const href = linkDe(item, linkBingo);
   return (
     <article className="destaque-cartao no-vermelho">
@@ -66,8 +65,8 @@ function DestaqueJogo({ item, linkBingo, recado }: { item: ItemVitrine; linkBing
       </div>
       <div className="destaque-texto">
         <SelosDestaque recado={recado} />
-        <h2 className="destaque-nome">{nomeDe(item)}</h2>
-        <p className="destaque-resumo">{resumoDe(item, linkBingo)}</p>
+        <h2 className="destaque-nome">{nomeDe(site, item)}</h2>
+        <p className="destaque-resumo">{resumoDoItem(site, item, linkBingo)}</p>
       </div>
       <div className="destaque-acoes">
         {href && (
@@ -93,7 +92,7 @@ export function Vitrine({ site, mostra, bingo, linkBingo = null, lado }: Props) 
   const novos = [...semana, ...itens('novos')];
   const adicionados = itens('adicionados');
   // Cada cartão leva a chave pelo carrossel, que os embrulha um a um.
-  const slides = destaque.map((i) => (i === 'bingo' && bingo ? bingo : <DestaqueJogo key={i} item={i} linkBingo={linkBingo} recado={site.selos[i]} />));
+  const slides = destaque.map((i) => (i === 'bingo' && bingo ? bingo : <DestaqueJogo key={i} item={i} site={site} linkBingo={linkBingo} recado={site.selos[i]} />));
   const selo = (i: ItemVitrine) =>
     semana.includes(i) ? { texto: 'Destaque da semana', curto: 'Da semana', icone: 'raio' as const, tipo: 'semana' as const } : { texto: site.selos[i] ?? 'Novo' };
 
@@ -101,7 +100,7 @@ export function Vitrine({ site, mostra, bingo, linkBingo = null, lado }: Props) 
     <>
       {(slides.length > 0 || lado) && (
         <div className="inicio-topo" data-com-lado={slides.length > 0 && Boolean(lado)}>
-          {slides.length > 0 && <Carrossel slides={slides} nomes={destaque.map(nomeDe)} />}
+          {slides.length > 0 && <Carrossel slides={slides} nomes={destaque.map((i) => nomeDe(site, i))} />}
           {lado}
         </div>
       )}
@@ -113,13 +112,13 @@ export function Vitrine({ site, mostra, bingo, linkBingo = null, lado }: Props) 
             texto="Novos jogos"
             link={adicionados.length > 0 ? { href: '#t-adicionados', rotulo: 'Mais jogos' } : undefined}
           />
-          <CartoesJogos jogos={novos} selo={selo} linkBingo={linkBingo} />
+          <CartoesJogos jogos={novos} site={site} selo={selo} linkBingo={linkBingo} />
         </section>
       )}
       {adicionados.length > 0 && (
         <section aria-labelledby="t-adicionados" className="inicio-secao scroll-mt-6">
           <TituloSecao id="t-adicionados" icone="controle" texto="Jogos adicionados" />
-          <CartoesJogos jogos={adicionados} selo={(i) => (site.selos[i] ? { texto: site.selos[i] } : null)} linkBingo={linkBingo} />
+          <CartoesJogos jogos={adicionados} site={site} selo={(i) => (site.selos[i] ? { texto: site.selos[i] } : null)} linkBingo={linkBingo} />
         </section>
       )}
     </>

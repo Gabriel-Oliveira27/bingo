@@ -36,6 +36,16 @@ const REGRAS: Record<JogoDeSala, React.ReactNode[]> = {
     `São ${PARTES} partes. Com o boneco pronto, a rodada acaba e ninguém leva.`,
     `Se a turma põe as palavras, cada rodada é de uma pessoa, que tem ${ESCREVER_MS / 1000} segundos para escrever. Se ninguém adivinhar, o ponto é dela.`,
   ],
+  zas: [
+    'Em cada uma das quatro cores há cartas do 0 ao 9 e o +2; além delas, o coringa e o +4. Cada um recebe sete.',
+    'Na sua vez, jogue uma carta da cor que vale ou do mesmo número. O +2 vai em cima de qualquer outro +2.',
+    'O coringa e o +4 vão em cima de qualquer carta, e quem joga escolhe a cor que passa a valer.',
+    'Sem o que jogar, compre uma. Se ela servir, dá para jogar na hora; senão, a vez passa.',
+    <>
+      O +2 e o +4 <b>acumulam</b>: o próximo responde com outro (+2 em cima de +2, +4 em cima de qualquer um) ou compra tudo e perde a vez.
+    </>,
+    'Ganha a rodada quem ficar sem cartas: 1 ponto. Quando o monte acaba, as cartas da mesa são embaralhadas e viram monte.',
+  ],
 };
 
 export function Regras({ jogo }: { jogo: JogoDeSala }) {

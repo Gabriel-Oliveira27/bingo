@@ -44,5 +44,12 @@ export function voar(el: HTMLElement, de: DOMRect, { atraso = 0, duracao = VOO_M
 
 /** O lugar na tela do elemento marcado, dentro da sala. */
 export const ondeEsta = (seletor: string) => document.querySelector(`.sala ${seletor}`)?.getBoundingClientRect() ?? null;
-/** De onde sai a peça de outra pessoa: a última do leque ou, se era a última mesmo, o lugar dela. */
-export const maoDe = (lugar: number) => ondeEsta(`[data-mao="${lugar}"] > :last-child`) ?? ondeEsta(`[data-lugar="${lugar}"]`);
+const naTela = (seletor: string) => {
+  const r = ondeEsta(seletor);
+  return r?.width ? r : null;
+};
+/**
+ * De onde sai a peça de outra pessoa: a última do leque ou, se era a última mesmo, o lugar dela. Na mesa grande do celular,
+ * quem não aparece joga do botão que mostra o resto.
+ */
+export const maoDe = (lugar: number) => naTela(`[data-mao="${lugar}"] > :last-child`) ?? naTela(`[data-lugar="${lugar}"]`) ?? naTela('.assentos-mais');

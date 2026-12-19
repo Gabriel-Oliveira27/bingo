@@ -73,7 +73,7 @@ export function FolhaForca({ partida, lance, eu, autor, chute, cancelarChute, gr
     return (
       <span key={i} className="forca-casa" data-casa={i} data-hifen={c === '-'} data-vez={chute !== null && i === vazias[chute.length]} style={{ '--i': k } as React.CSSProperties}>
         {c === '-' ? null : c !== null ? (
-          <b data-caneta={canetaDe(c) % 6} data-do-chute={ditas.some((d) => d.letra === semAcento(c)) ? undefined : ''}>
+          <b data-caneta={canetaDe(c) % 10} data-do-chute={ditas.some((d) => d.letra === semAcento(c)) ? undefined : ''}>
             {c}
           </b>
         ) : escrita ? (
@@ -155,7 +155,7 @@ export function FolhaForca({ partida, lance, eu, autor, chute, cancelarChute, gr
                   <ul aria-label="Letras que não têm">
                     {erradas.map((d) => (
                       <li key={d.letra} className="folha-errada" data-nova={errouAgora && lance.tipo === 'disse' && lance.letra === d.letra}>
-                        <b data-caneta={d.lugar % 6}>{d.letra}</b>
+                        <b data-caneta={d.lugar % 10}>{d.letra}</b>
                       </li>
                     ))}
                   </ul>
@@ -167,7 +167,7 @@ export function FolhaForca({ partida, lance, eu, autor, chute, cancelarChute, gr
       </div>
       {chutouErrado && (
         <p key={chutouErrado.n} className="forca-chute-errado" aria-hidden>
-          <b data-caneta={chutouErrado.lugar % 6}>{chutouErrado.palavra}</b>
+          <b data-caneta={chutouErrado.lugar % 10}>{chutouErrado.palavra}</b>
         </p>
       )}
       {grito && (

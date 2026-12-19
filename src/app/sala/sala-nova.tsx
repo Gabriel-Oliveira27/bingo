@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Icone } from '@/components/icones';
 import { Interruptor } from '@/components/interruptor';
-import { Titulo } from '@/components/titulo';
+import { TituloJogo } from '@/components/nomes-dos-jogos';
 import { FORMATOS_DE_SALA, lerCodigo, lerOpcoes, type JogoDeSala } from '@/domain/sala';
 import { Escolha } from '../jogos/moldura';
 import { CampoNick, useNick } from './nick';
@@ -13,8 +13,9 @@ import { Regras } from './regras';
 
 const RESUMO: Record<JogoDeSala, string> = {
   domino: 'De duas a quatro pessoas, cada uma no seu aparelho.',
-  pife: 'De duas a seis pessoas, cada uma no seu aparelho.',
-  forca: 'De duas a seis pessoas, cada uma no seu aparelho, todas atrás da mesma palavra.',
+  pife: 'De duas a dez pessoas, cada uma no seu aparelho.',
+  forca: 'De duas a dez pessoas, cada uma no seu aparelho, todas atrás da mesma palavra.',
+  zas: 'De duas a quatro pessoas, cada uma no seu aparelho. Quem ficar sem cartas primeiro ganha.',
 };
 
 /** Antes da mesa: escolher como vai ser a sala e abrir, jogar com o computador ou entrar com um código. */
@@ -48,7 +49,7 @@ export function SalaNova({ jogo, nickSugerido }: { jogo: JogoDeSala; nickSugerid
     <main className="conteudo sala-nova">
       <div>
         <h1>
-          <Titulo nome={jogo} altura="clamp(2rem, 1.500rem + 2vw, 3.500rem)" />
+          <TituloJogo jogo={jogo} altura="clamp(2rem, 1.500rem + 2vw, 3.500rem)" />
         </h1>
         <p className="mt-1 text-white/90">{RESUMO[jogo]}</p>
       </div>

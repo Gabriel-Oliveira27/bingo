@@ -595,6 +595,16 @@ body {
     border-radius: 24px;
   }
 
+  /* O título de um jogo renomeado em Administrar › Jogos, no lugar do desenho na letra do logotipo. */
+  .titulo-texto {
+    display: block;
+    max-width: 100%;
+    font-weight: 900;
+    line-height: 1.08;
+    letter-spacing: -0.035em;
+    overflow-wrap: anywhere;
+  }
+
   .botao {
     display: inline-flex;
     align-items: center;

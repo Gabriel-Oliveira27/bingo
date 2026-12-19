@@ -1,7 +1,9 @@
 'use client';
 
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { FrenteCarta, VersoCarta } from '@/components/carta-baralho';
+import { FrenteZas } from '@/components/carta-zas';
+import { Icone } from '@/components/icones';
 import { Pedra, VersoPedra } from '@/components/pedra';
 import { ladosDe } from '@/domain/jogos/domino';
 import { achou } from '@/domain/jogos/forca';
@@ -10,6 +12,8 @@ import type { EstadoSala } from '@/server/salas';
 import type { Lance } from '../encenacao';
 import { falas } from './frases';
 import { Figura, useSegundos } from './lugares';
+import { pertoDaVez } from './perto-da-vez';
+import { BalaoReacao } from './reacoes';
 import { ondeEsta, voar } from './voar';
 
 /** Onde senta cada um, no sentido do jogo: o próximo fica à esquerda, e em duplas o parceiro fica de frente. */
@@ -23,20 +27,47 @@ const POSICOES: Record<number, string[]> = {
 
 type Props = { sala: EstadoSala; lance: Lance | null; versao: number };
 
-/** Os outros jogadores em volta da mesa, cada um com a mão virada para ele. Quem só assiste vê todo mundo. */
+/**
+ * Os outros jogadores em volta da mesa, cada um com a mão virada para ele. Quem só assiste vê todo mundo. Passando de cinco,
+ * ficam todos lá em cima, em fileira; no celular em pé, só os que estão perto da vez, e um botão mostra o resto.
+ */
 export function Assentos({ sala, lance, versao }: Props) {
   const { lugares, eu } = sala;
   const outros = lugares.map((_, i) => (i + (eu ?? -1) + 1) % lugares.length).filter((n) => n !== eu);
   const posicoes = POSICOES[outros.length];
   const balao = falas(sala);
+  const [todos, setTodos] = useState(false);
+  const perto = posicoes ? null : pertoDaVez(outros, sala.vez, eu);
   return (
-    <ul className="assentos" data-fileira={!posicoes} style={{ '--outros': outros.length } as React.CSSProperties} aria-label="Quem está na mesa">
+    <ul
+      className="assentos"
+      data-fileira={!posicoes}
+      data-todos={todos}
+      style={{ '--outros': outros.length, '--colunas': Math.ceil((outros.length + 1) / 2) } as React.CSSProperties}
+      aria-label="Quem está na mesa"
+    >
       {outros.map((n, i) => (
-        <li key={lugares[n].id} className="assento" data-pos={posicoes?.[i] ?? 'topo'} data-time={sala.opcoes.duplas ? n % 2 : undefined} aria-current={sala.vez === n ? 'true' : undefined}>
+        <li
+          key={lugares[n].id}
+          className="assento"
+          data-pos={posicoes?.[i] ?? 'topo'}
+          data-perto={perto?.includes(n) || undefined}
+          data-time={sala.opcoes.duplas ? n % 2 : undefined}
+          style={perto ? ({ '--perto': perto.indexOf(n) } as React.CSSProperties) : undefined}
+          aria-current={sala.vez === n ? 'true' : undefined}
+        >
           <Placa sala={sala} n={n} versao={versao} balao={balao[n]} />
           {sala.jogo === 'forca' ? <Ditas sala={sala} n={n} /> : <Leque sala={sala} n={n} lance={lance?.lugar === n ? lance : null} />}
         </li>
       ))}
+      {perto && (
+        <li className="assentos-mais">
+          <button type="button" aria-expanded={todos} onClick={() => setTodos((t) => !t)} aria-label={todos ? 'Mostrar só quem está perto da vez' : `Mostrar todos os ${lugares.length} da mesa`}>
+            <b>{todos ? <Icone nome="fechar" className="size-[45%]" /> : `+${outros.length - perto.length}`}</b>
+            <span>{lugares.length} na mesa</span>
+          </button>
+        </li>
+      )}
     </ul>
   );
 }
@@ -50,12 +81,14 @@ export function Placa({ sala, n, versao, balao }: PropsPlaca) {
   const segundos = useSegundos(sala.fase === 'jogando' && vez ? sala.restanteMs : null, versao);
   const naMao = sala.jogo === 'forca' ? null : (sala.partida?.quantas[n] ?? 0);
   const coisa = sala.jogo === 'domino' ? ['pedra', 'pedras'] : ['carta', 'cartas'];
-  const ultima = sala.jogo === 'domino' && naMao === 1 && !sala.partida?.fim;
-  const fala = balao ?? (l.ausente ? 'Ausente' : ultima ? 'Última pedra!' : null);
+  // No dominó e no Zás, todo mundo fica sabendo quando alguém está a uma peça de bater.
+  const ultima = (sala.jogo === 'domino' || sala.jogo === 'zas') && naMao === 1 && !sala.partida?.fim;
+  const fala = balao ?? (l.ausente ? 'Ausente' : ultima ? (sala.jogo === 'domino' ? 'Última pedra!' : 'Última carta!') : null);
   return (
     <div className="placa" data-lugar={n} data-vez={vez} data-ausente={l.ausente} data-time={sala.opcoes.duplas ? n % 2 : undefined}>
       <span className="placa-figura" data-pressa={segundos !== null && segundos <= 10} style={{ '--falta': segundos === null ? 1 : (segundos * 1000) / sala.vezMs } as React.CSSProperties}>
         <Figura lugar={l} n={n} />
+        <BalaoReacao lugar={n} />
         {segundos !== null && (
           <span className="placa-segundos" aria-label={`Faltam ${segundos} segundos`}>
             {segundos}
@@ -91,7 +124,7 @@ function Ditas({ sala, n }: { sala: Extract<EstadoSala, { jogo: 'forca' }>; n: n
         .filter((d) => d.lugar === n)
         .map((d) => (
           <span key={d.letra} data-errou={!achou(casas, d.letra)}>
-            <b data-caneta={n % 6}>{d.letra}</b>
+            <b data-caneta={n % 10}>{d.letra}</b>
           </span>
         ))}
     </div>
@@ -126,7 +159,11 @@ function Leque({ sala, n, lance }: { sala: Exclude<EstadoSala, { jogo: 'forca' }
             {/* De costas é o lado certo do leque: a frente só existe quando dá para saber qual é. */}
             <span className="vira" data-virada={!!reveladas}>
               <span className="vira-frente">{domino ? <VersoPedra /> : <VersoCarta />}</span>
-              {x !== null && <span className="vira-costas">{domino ? <Pedra cima={ladosDe(x)[0]} baixo={ladosDe(x)[1]} /> : <FrenteCarta carta={cartaDe(x)} />}</span>}
+              {x !== null && (
+                <span className="vira-costas">
+                  {domino ? <Pedra cima={ladosDe(x)[0]} baixo={ladosDe(x)[1]} /> : sala.jogo === 'zas' ? <FrenteZas ficha={x} /> : <FrenteCarta carta={cartaDe(x)} />}
+                </span>
+              )}
             </span>
           </span>
         );

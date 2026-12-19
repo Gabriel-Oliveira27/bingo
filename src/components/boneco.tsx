@@ -43,10 +43,10 @@ export function Boneco({ partes, novas = 0, salvo = false, className = '' }: Pro
       <g className="boneco-corpo" data-completo={completo}>
         <path className="boneco-corda" d={ARMACAO[4]} />
         {partes.map((caneta, i) => (
-          <path key={i} d={TRACOS[i]} pathLength={1} data-caneta={caneta % 6} data-nova={i >= partes.length - novas} style={{ '--i': i - (partes.length - novas) } as React.CSSProperties} />
+          <path key={i} d={TRACOS[i]} pathLength={1} data-caneta={caneta % 10} data-nova={i >= partes.length - novas} style={{ '--i': i - (partes.length - novas) } as React.CSSProperties} />
         ))}
         {partes.length > 0 && (
-          <g key={cara} className="boneco-cara" data-caneta={partes[0] % 6} data-nova={novas > 0 && (partes.length === novas || completo)}>
+          <g key={cara} className="boneco-cara" data-caneta={partes[0] % 10} data-nova={novas > 0 && (partes.length === novas || completo)}>
             {CARAS[cara]}
           </g>
         )}

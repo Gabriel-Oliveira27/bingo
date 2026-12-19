@@ -2,8 +2,10 @@ import Image from 'next/image';
 import Link from 'next/link';
 import controle from '@/app/entrar/controle.webp';
 import { CAPA_BINGO, capaDe } from '@/app/capas';
-import { CHAVES_JOGOS, JOGOS } from '@/domain/catalogo';
+import { CHAVES_JOGOS } from '@/domain/catalogo';
+import type { ItemVitrine } from '@/domain/site';
 import { Icone } from './icones';
+import { NomeDoJogo } from './nomes-dos-jogos';
 import { Marca } from './marca';
 
 type Props = {
@@ -21,10 +23,7 @@ type Props = {
  * primeira e a terceira sobem, a do meio desce) e por isso leva as suas quatro capas três vezes: andar um terço deixa tudo
  * no mesmo lugar, e a volta não se vê.
  */
-const CAPAS = [
-  { chave: 'bingo', nome: 'Bingo 3D', capa: CAPA_BINGO.capa },
-  ...CHAVES_JOGOS.map((c) => ({ chave: c, nome: JOGOS[c].nome, capa: capaDe(c).capa })),
-];
+const CAPAS: { chave: ItemVitrine; capa: React.ReactNode }[] = [{ chave: 'bingo', capa: CAPA_BINGO.capa }, ...CHAVES_JOGOS.map((c) => ({ chave: c, capa: capaDe(c).capa }))];
 const COLUNAS = [0, 1, 2].map((col) => [0, 1, 2, 3].map((lin) => CAPAS[(col * 4 + lin) % CAPAS.length]));
 
 /**
@@ -61,7 +60,9 @@ export function MolduraEntrada({ titulo, descricao, children, depois }: Props) {
                   {[...coluna, ...coluna, ...coluna].map((c, j) => (
                     <div key={`${c.chave}-${j}`} className="entrada-capa">
                       <div className="capa-moldura relative">{c.capa}</div>
-                      <p className="entrada-capa-nome">{c.nome}</p>
+                      <p className="entrada-capa-nome">
+                        <NomeDoJogo item={c.chave} />
+                      </p>
                     </div>
                   ))}
                 </div>
