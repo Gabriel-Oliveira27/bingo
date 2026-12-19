@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react';
 import type { Ficha, LancePife, VisaoPife } from '@/domain/jogos/pife';
 import type { PropsDoJogo } from './jogo-domino';
-import { MaoPife, MesaPife } from './mesa-pife';
+import { MaoPife, MesaPife, Monte } from './mesa-pife';
 
 type Props = PropsDoJogo<VisaoPife, LancePife> & {
   /** Identifica a rodada: a arrumação da mão recomeça com ela. */
@@ -51,12 +51,12 @@ export function JogoPife({ rodada, partida, lance, eu, minhaVez, ocupado, grito,
             comprando={comprando}
             descartando={descartando}
             temEscolhida={escolhida !== null}
-            aoTocarMonte={() => comprar('monte')}
             aoTocarLixo={() => (descartando ? descartar(escolhida) : lixo.length ? comprar('lixo') : avisar('O lixo está vazio.'))}
             grito={grito}
           />
         </div>
       </div>
+      <Monte cartas={partida.monte} chama={comprando} virou={lance?.tipo === 'virou'} aoTocar={() => comprar('monte')} />
       {mao && eu !== null && (
         <div className="sala-mao" data-dando={dando}>
           <MaoPife

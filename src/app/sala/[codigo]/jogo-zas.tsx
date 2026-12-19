@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { cartaDe, CORES, escolheCor, NOME_COR, type Cor, type Ficha, type LanceZas, type VisaoZas } from '@/domain/jogos/zas';
 import type { PropsDoJogo } from './jogo-domino';
+import { Monte } from './mesa-pife';
 import { MaoZas, MesaZas } from './mesa-zas';
 
 type Props = PropsDoJogo<VisaoZas, LanceZas> & {
@@ -56,9 +57,10 @@ export function JogoZas({ rodada, partida, lance, eu, minhaVez, ocupado, grito, 
       <div className="mesa-viva" data-dando={dando}>
         <div className="mesa-viva-dentro">
           {assentos}
-          <MesaZas partida={partida} lance={lance} eu={eu} origens={origens} chamaMonte={semJogada} aoTocarMonte={comprar} grito={grito} />
+          <MesaZas partida={partida} lance={lance} eu={eu} origens={origens} grito={grito} />
         </div>
       </div>
+      <Monte cartas={partida.monte} chama={semJogada} virou={lance?.tipo === 'virou'} aoTocar={comprar} />
       {partida.mao && eu !== null && (
         <div className="sala-mao" data-dando={dando}>
           <MaoZas

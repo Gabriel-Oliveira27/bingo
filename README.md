@@ -272,6 +272,8 @@ cinco letras. Quem recebe só põe um nick, sem cadastro. Convidado abre sala se
   carta voa da mão de quem jogou até a mesa, e do monte ou do lixo até a mão de quem comprou. Quem está na vez brilha, com o tempo
   no anel em volta. No fim da rodada todos mostram o que sobrou. Na forca, é a letra que voa de quem disse até a folha. No Pife e
   no Zás as cartas dos outros ficam pequenas, no canto do desenho de cada um (o selo diz quantas são), e abrem no fim da rodada.
+  O meio da mesa é das cartas jogadas (o lixo, as da mesa do Zás); o monte fica de lado, à direita da mão na janela larga e ao
+  lado do aviso no celular. Tocar nele compra.
 - **Mesa grande** (Pife e forca, de sete a dez lugares): ninguém senta do lado; os outros ficam todos lá em cima, numa fila, com a
   mão bem pequena. No celular em pé aparecem só quatro (quem acabou de jogar, quem joga e os dois seguintes) e um botão com
   "+5" e quantos estão na mesa, que mostra todo mundo.

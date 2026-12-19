@@ -226,6 +226,24 @@
     grid-area: mao;
     min-width: 0;
   }
+  /*
+   * No Pife e no Zás o meio da mesa é das cartas jogadas, e o monte fica de lado: no celular, ao lado do aviso; na janela
+   * larga, à direita da mão.
+   */
+  .sala:is([data-jogo='pife'], [data-jogo='zas']) {
+    grid-template: 'barra barra barra' auto 'mesa mesa mesa' minmax(0, 1fr) 'eu situacao monte' auto 'mao mao mao' auto / auto minmax(0, 1fr) auto;
+  }
+  .sala > .sala-monte {
+    --c: 2.7rem;
+    grid-area: monte;
+    align-self: center;
+    justify-self: center;
+    gap: 0.3rem;
+  }
+  .sala-monte > .pife-legenda {
+    font-size: 0.75rem;
+    white-space: nowrap;
+  }
   .sala-assistindo {
     max-height: 45dvh;
     overflow-y: auto;
@@ -1675,6 +1693,12 @@
     .sala {
       grid-template: 'barra barra barra' auto 'mesa mesa mesa' minmax(0, 1fr) 'eu situacao .' auto 'eu mao .' auto / minmax(9.5rem, auto) minmax(0, 1fr) minmax(9.5rem, auto);
     }
+    .sala:is([data-jogo='pife'], [data-jogo='zas']) {
+      grid-template: 'barra barra barra' auto 'mesa mesa mesa' minmax(0, 1fr) 'eu situacao monte' auto 'eu mao monte' auto / minmax(9.5rem, auto) minmax(0, 1fr) minmax(9.5rem, auto);
+    }
+    .sala > .sala-monte {
+      --c: clamp(3.2rem, 8.5vh, 5rem);
+    }
     .sala-eu {
       align-self: end;
       padding-bottom: 1rem;
@@ -1684,6 +1708,12 @@
   @media (max-height: 34rem) and (min-width: 40rem) {
     .sala {
       grid-template: 'barra mesa' auto 'situacao mesa' auto 'eu mesa' minmax(0, 1fr) 'eu mao' auto / minmax(9rem, 11.5rem) minmax(0, 1fr);
+    }
+    .sala:is([data-jogo='pife'], [data-jogo='zas']) {
+      grid-template: 'barra mesa' auto 'situacao mesa' auto 'monte mesa' auto 'eu mesa' minmax(0, 1fr) 'eu mao' auto / minmax(9rem, 11.5rem) minmax(0, 1fr);
+    }
+    .sala > .sala-monte {
+      --c: 2.4rem;
     }
     .sala-barra {
       flex-wrap: wrap;

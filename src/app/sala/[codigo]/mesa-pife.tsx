@@ -14,6 +14,33 @@ import { maoDe, ondeEsta, voar } from './voar';
 /** Cada carta cai um pouco torta no lixo, sempre do mesmo jeito. */
 const torta = (f: Ficha) => ((f * 37) % 23) - 11;
 
+type PropsMonte = {
+  cartas: number;
+  /** Acende: é a minha vez e o caminho é comprar. */
+  chama: boolean;
+  virou: boolean;
+  aoTocar: () => void;
+};
+
+/**
+ * O monte de compra, do Pife e do Zás: fora do meio da mesa, ao lado da mão e menor, com a altura das cartas que restam.
+ * Tocar compra uma. As cartas compradas saem daqui voando.
+ */
+export function Monte({ cartas, chama, virou, aoTocar }: PropsMonte) {
+  return (
+    <button type="button" className="pife-pilha sala-monte" data-chama={chama} data-virou={virou} onClick={aoTocar} aria-label={`Comprar do monte, ${plural(cartas, 'carta', 'cartas')}`}>
+      <span className="pife-monte" data-monte>
+        {Array.from({ length: Math.max(1, Math.min(7, Math.ceil(cartas / 10))) }, (_, i) => (
+          <span key={i} className="carta" style={{ translate: `0 ${-i * 0.28}em` }}>
+            <VersoCarta />
+          </span>
+        ))}
+      </span>
+      <span className="pife-legenda">Monte · {cartas}</span>
+    </button>
+  );
+}
+
 type PropsMesa = {
   partida: VisaoPife;
   lance: LancePife | null;
@@ -22,13 +49,12 @@ type PropsMesa = {
   comprando: boolean;
   descartando: boolean;
   temEscolhida: boolean;
-  aoTocarMonte: () => void;
   aoTocarLixo: () => void;
   grito: string | null;
 };
 
-/** O centro da mesa: o monte, com a altura das cartas que restam, e o lixo. */
-export function MesaPife({ partida, lance, eu, origens, comprando, descartando, temEscolhida, aoTocarMonte, aoTocarLixo, grito }: PropsMesa) {
+/** O centro da mesa: o lixo. O monte fica ao lado da mão (`Monte`). */
+export function MesaPife({ partida, lance, eu, origens, comprando, descartando, temEscolhida, aoTocarLixo, grito }: PropsMesa) {
   const { lixo } = partida;
   const cima = lixo.at(-1);
   const caixaLixo = useRef<HTMLSpanElement>(null);
@@ -45,16 +71,6 @@ export function MesaPife({ partida, lance, eu, origens, comprando, descartando, 
 
   return (
     <div className="mesa-centro pife-centro">
-      <button type="button" className="pife-pilha" data-chama={comprando} data-virou={lance?.tipo === 'virou'} onClick={aoTocarMonte} aria-label={`Comprar do monte, ${plural(partida.monte, 'carta', 'cartas')}`}>
-        <span className="pife-monte" data-monte>
-          {Array.from({ length: Math.max(1, Math.min(7, Math.ceil(partida.monte / 10))) }, (_, i) => (
-            <span key={i} className="carta" style={{ translate: `0 ${-i * 0.28}em` }}>
-              <VersoCarta />
-            </span>
-          ))}
-        </span>
-        <span className="pife-legenda">Monte · {partida.monte}</span>
-      </button>
       <button
         type="button"
         className="pife-pilha"

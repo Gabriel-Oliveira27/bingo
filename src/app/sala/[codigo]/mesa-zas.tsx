@@ -6,7 +6,6 @@ import { FrenteZas } from '@/components/carta-zas';
 import { Grito, Impacto } from '@/components/efeitos';
 import { emOrdem, NOME_COR, nomeDaCarta, type Ficha, type LanceZas, type VisaoZas } from '@/domain/jogos/zas';
 import { useMedidas } from '@/app/jogos/mesa-de-cartas';
-import { plural } from './frases';
 import type { Origens } from './mesa-domino';
 import { medirMao } from './mesa-pife';
 import { maoDe, ondeEsta, voar } from './voar';
@@ -19,17 +18,14 @@ type PropsMesa = {
   lance: LanceZas | null;
   eu: number | null;
   origens: Origens;
-  /** Acende o monte: é a minha vez e o caminho é comprar. */
-  chamaMonte: boolean;
-  aoTocarMonte: () => void;
   grito: string | null;
 };
 
 /**
- * O centro da mesa: o monte e as cartas jogadas. Em volta da de cima, um anel na cor que vale, que é a escolhida depois de
+ * O centro da mesa: as cartas jogadas (o monte fica ao lado da mão). Em volta da de cima, um anel na cor que vale, que é a escolhida depois de
  * coringa e +4. Com +2 e +4 acumulados, o selo mostra quanto o da vez compra se não responder.
  */
-export function MesaZas({ partida, lance, eu, origens, chamaMonte, aoTocarMonte, grito }: PropsMesa) {
+export function MesaZas({ partida, lance, eu, origens, grito }: PropsMesa) {
   const { mesa, cor, acumulado } = partida;
   const caixa = useRef<HTMLSpanElement>(null);
   const baixou = lance?.tipo === 'baixou' ? lance : null;
@@ -45,16 +41,6 @@ export function MesaZas({ partida, lance, eu, origens, chamaMonte, aoTocarMonte,
 
   return (
     <div className="mesa-centro pife-centro">
-      <button type="button" className="pife-pilha" data-chama={chamaMonte} data-virou={lance?.tipo === 'virou'} onClick={aoTocarMonte} aria-label={`Comprar do monte, ${plural(partida.monte, 'carta', 'cartas')}`}>
-        <span className="pife-monte" data-monte>
-          {Array.from({ length: Math.min(7, Math.ceil(partida.monte / 10)) }, (_, i) => (
-            <span key={i} className="carta" style={{ translate: `0 ${-i * 0.28}em` }}>
-              <VersoCarta />
-            </span>
-          ))}
-        </span>
-        <span className="pife-legenda">Monte · {partida.monte}</span>
-      </button>
       <div className="pife-pilha zas-mesa" data-zas={cor} role="img" aria-label={`Na mesa: ${nomeDaCarta(mesa.at(-1)!)}. Vale ${cor}.${acumulado ? ` ${acumulado} para comprar.` : ''}`}>
         <span className="pife-lixo zas-pilha" data-lixo>
           {baixou && <Impacto key={baixou.n} forte={baixou.acumulado > 0} />}
