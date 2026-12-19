@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   avancar,
   COMPUTADORES,
+  computadorReage,
   criarSala,
   entrarNaSala,
   ESCREVER_MS,
@@ -16,6 +17,7 @@ import {
   novoCodigo,
   pedirNaSala,
   REACAO_VALE_MS,
+  REAGE_DEPOIS_MS,
   REAGIR_MS,
   verSala,
   type JogoDeSala,
@@ -36,8 +38,11 @@ const certo = (r: Sala | string) => {
 };
 const nova = (jogo: JogoDeSala, opcoes: object = {}, novoId = ids()) => criarSala(jogo, lerOpcoes(jogo, opcoes), 'Ana', 'ana', novoId);
 const pedir = (s: Sala, dono: string, pedido: Pedido, agora = T0) => certo(pedirNaSala(s, dono, pedido, agora, ids()));
-/** Ana com o resto da mesa completado pelo computador, já jogando. */
-const comComputador = (jogo: JogoDeSala, opcoes: object = {}) => pedir(nova(jogo, opcoes), 'ana', { tipo: 'comecar', completar: true });
+/** Ana com o resto da mesa completado pelo computador, já jogando. Cada lugar com o seu id, como no site. */
+function comComputador(jogo: JogoDeSala, opcoes: object = {}) {
+  const novoId = ids();
+  return certo(pedirNaSala(nova(jogo, opcoes, novoId), 'ana', { tipo: 'comecar', completar: true }, T0, novoId));
+}
 /** Ana e Beto, já jogando. */
 function emDois(jogo: JogoDeSala) {
   const novoId = ids();
@@ -351,6 +356,66 @@ describe('reações', () => {
     expect(verSala(s, 'ana', T0).reacoes).toMatchObject([{ lugar: 1 }]);
     s = pedir(s, 'caio', { tipo: 'sair' });
     expect(verSala(s, 'ana', T0).reacoes).toEqual([]);
+  });
+
+  /** A mesma rodada terminando, com o relógio em `vezes` instantes diferentes: a sorte de cada reação sai dele. */
+  function terminando(antes: Sala, fim: { lugar: number | null; pontos: number }, vezes = 300) {
+    const depois = { ...antes, partida: { ...antes.partida!, fim: { grupos: [], sobra: null, foraDaVez: false, ...fim } } } as Sala;
+    return Array.from({ length: vezes }, (_, i) => {
+      const agora = T0 + i * 7_919;
+      const r = computadorReage(antes, depois, agora).reacoes ?? [];
+      r.forEach((x, k) => expect(x.em).toBe(agora + REAGE_DEPOIS_MS[k]));
+      return r.map((x) => ({ lugar: antes.lugares.findIndex((l) => l.id === x.lugar), qual: x.qual }));
+    });
+  }
+  const COMEMORA = ['festa', 'rindo', 'boa', 'amei'];
+  const LAMENTA = ['triste', 'chorando', 'aff', 'que-pena', 'vixe'];
+
+  it('o computador comemora quando ganha e lamenta quando perde, às vezes, e um pouco depois do lance', () => {
+    const s = comComputador('pife');
+    const vezes = terminando(s, { lugar: 1, pontos: 1 });
+    for (const r of vezes) {
+      expect(r.length).toBeLessThanOrEqual(2);
+      expect(new Set(r.map((x) => x.lugar)).size).toBe(r.length);
+      for (const x of r) {
+        expect(x.lugar).toBeGreaterThan(0);
+        expect(x.lugar === 1 ? COMEMORA : LAMENTA).toContain(x.qual);
+      }
+    }
+    const comemorou = vezes.filter((r) => r.some((x) => x.lugar === 1)).length;
+    const lamentou = vezes.filter((r) => r.some((x) => x.lugar !== 1)).length;
+    expect(comemorou).toBeGreaterThan(150);
+    expect(comemorou).toBeLessThan(300);
+    expect(lamentou).toBeGreaterThan(60);
+    expect(lamentou).toBeLessThan(240);
+  });
+
+  it('quando a pessoa bate bonito o computador se espanta; sem gente olhando, ninguém reage', () => {
+    const s = comComputador('pife');
+    const vezes = terminando(s, { lugar: 0, pontos: 2 });
+    expect(vezes.flat().every((x) => x.lugar > 0)).toBe(true);
+    expect(vezes.filter((r) => r.some((x) => ['uau', 'nossa', 'surpresa'].includes(x.qual))).length).toBeGreaterThan(100);
+    // Ana deixou o tempo acabar: o computador joga por ela, e não fala por ninguém.
+    const ausente = { ...s, lugares: s.lugares.map((l, n) => (n === 0 ? { ...l, ausente: true } : l)) };
+    expect(terminando(ausente, { lugar: 1, pontos: 1 }).flat()).toEqual([]);
+    // Ninguém reage a um lance qualquer, nem a uma rodada que já tinha terminado.
+    expect(computadorReage(s, s, T0)).toBe(s);
+    const fim = { ...s, partida: { ...s.partida!, fim: { lugar: 1, grupos: [], sobra: null, foraDaVez: false, pontos: 1 } } } as Sala;
+    expect(computadorReage(fim, fim, T0)).toBe(fim);
+  });
+
+  it('no Zás, o computador reclama de pagar um +4 acumulado; quem vê a sala recebe a reação para daqui a pouco', () => {
+    const s = comComputador('zas');
+    const p = s.partida as NonNullable<Extract<Sala, { jogo: 'zas' }>['partida']>;
+    const n = (p.lances.at(-1)?.n ?? 0) + 1;
+    const pagou = (quantas: number) => ({ ...s, partida: { ...p, lances: [...p.lances, { n, lugar: 2, tipo: 'comprou' as const, quantas, castigo: true }] } }) as Sala;
+    const reclamou = Array.from({ length: 100 }, (_, i) => computadorReage(s, pagou(4), T0 + i * 7_919).reacoes ?? []);
+    expect(reclamou.filter((r) => r.length).length).toBeGreaterThan(30);
+    expect(reclamou.flat().every((r) => r.lugar === s.lugares[2].id && ['eita', 'vixe', 'chorando', 'aff'].includes(r.qual))).toBe(true);
+    expect(Array.from({ length: 100 }, (_, i) => computadorReage(s, pagou(2), T0 + i * 7_919).reacoes ?? []).flat()).toEqual([]);
+    const com = reclamou.find((r) => r.length)!;
+    const sala = { ...s, reacoes: com };
+    expect(verSala(sala, 'ana', com[0].em - REAGE_DEPOIS_MS[0]).reacoes).toEqual([{ n: com[0].n, lugar: 2, qual: com[0].qual, ha: -REAGE_DEPOIS_MS[0] }]);
   });
 
   it('uma sala de antes das reações continua funcionando', () => {

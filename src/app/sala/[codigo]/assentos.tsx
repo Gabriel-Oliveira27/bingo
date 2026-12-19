@@ -56,8 +56,22 @@ export function Assentos({ sala, lance, versao }: Props) {
           style={perto ? ({ '--perto': perto.indexOf(n) } as React.CSSProperties) : undefined}
           aria-current={sala.vez === n ? 'true' : undefined}
         >
-          <Placa sala={sala} n={n} versao={versao} balao={balao[n]} />
-          {sala.jogo === 'forca' ? <Ditas sala={sala} n={n} /> : <Leque sala={sala} n={n} lance={lance?.lugar === n ? lance : null} />}
+          {sala.jogo === 'forca' ? (
+            <>
+              <Placa sala={sala} n={n} versao={versao} balao={balao[n]} />
+              <Ditas sala={sala} n={n} />
+            </>
+          ) : sala.jogo === 'domino' ? (
+            <>
+              <Placa sala={sala} n={n} versao={versao} balao={balao[n]} />
+              <Leque sala={sala} n={n} lance={lance?.lugar === n ? lance : null} />
+            </>
+          ) : (
+            // No Pife e no Zás as cartas ficam pequenas, no canto do desenho.
+            <Placa sala={sala} n={n} versao={versao} balao={balao[n]}>
+              <Leque sala={sala} n={n} lance={lance?.lugar === n ? lance : null} />
+            </Placa>
+          )}
         </li>
       ))}
       {perto && (
@@ -72,10 +86,13 @@ export function Assentos({ sala, lance, versao }: Props) {
   );
 }
 
-type PropsPlaca = { sala: EstadoSala; n: number; versao: number; balao?: string | null };
+type PropsPlaca = { sala: EstadoSala; n: number; versao: number; balao?: string | null; children?: React.ReactNode };
 
-/** O desenho, o nome e os pontos de um lugar. Na vez dele, brilha e o anel em volta é o tempo que falta. */
-export function Placa({ sala, n, versao, balao }: PropsPlaca) {
+/**
+ * O desenho, o nome e os pontos de um lugar. Na vez dele, brilha e o anel em volta é o tempo que falta. O que vier dentro
+ * (as cartas, no Pife e no Zás) fica no canto do desenho.
+ */
+export function Placa({ sala, n, versao, balao, children }: PropsPlaca) {
   const l = sala.lugares[n];
   const vez = sala.vez === n;
   const segundos = useSegundos(sala.fase === 'jogando' && vez ? sala.restanteMs : null, versao);
@@ -88,6 +105,7 @@ export function Placa({ sala, n, versao, balao }: PropsPlaca) {
     <div className="placa" data-lugar={n} data-vez={vez} data-ausente={l.ausente} data-time={sala.opcoes.duplas ? n % 2 : undefined}>
       <span className="placa-figura" data-pressa={segundos !== null && segundos <= 10} style={{ '--falta': segundos === null ? 1 : (segundos * 1000) / sala.vezMs } as React.CSSProperties}>
         <Figura lugar={l} n={n} />
+        {children}
         <BalaoReacao lugar={n} />
         {segundos !== null && (
           <span className="placa-segundos" aria-label={`Faltam ${segundos} segundos`}>
@@ -151,7 +169,7 @@ function Leque({ sala, n, lance }: { sala: Exclude<EstadoSala, { jogo: 'forca' }
   }, [lance?.n]);
 
   return (
-    <div ref={caixa} key={sala.rodada} className="leque" data-jogo={sala.jogo} data-mao={n} data-aberto={!!reveladas} style={{ '--passo': Math.min(0.86, 4.2 / Math.max(1, quantas)) } as React.CSSProperties} aria-hidden>
+    <div ref={caixa} key={sala.rodada} className="leque" data-jogo={sala.jogo} data-mao={n} data-aberto={!!reveladas} style={{ '--passo': Math.min(0.86, 4.2 / Math.max(1, quantas)), '--quantas': Math.max(1, quantas) } as React.CSSProperties} aria-hidden>
       {Array.from({ length: quantas }, (_, i) => {
         const x = reveladas?.[i] ?? (i === quantas - 1 ? doLixo : null);
         return (

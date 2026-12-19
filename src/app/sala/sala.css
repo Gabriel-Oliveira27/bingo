@@ -472,6 +472,43 @@
     border-width: 1.5px;
   }
   /*
+   * No Pife e no Zás a mão de cada um é pequena, no canto do desenho e meio atrás dele: o selo já diz quantas cartas são.
+   * Fica do lado de dentro da mesa; em cima, à esquerda, porque o nome vem à direita. No fim da rodada ela cresce um pouco
+   * para mostrar o que sobrou.
+   */
+  .assentos .assento .placa-figura > .leque {
+    --item: calc(var(--anel) * 0.32);
+    --passo: min(0.22, calc(1.9 / var(--quantas))) !important;
+    position: absolute;
+    right: 66%;
+    bottom: 14%;
+    z-index: 0;
+    min-height: 0;
+    transform: none;
+    transform-origin: 100% 100%;
+    rotate: -14deg;
+    transition:
+      rotate 0.3s ease,
+      translate 0.3s ease,
+      scale 0.35s cubic-bezier(0.3, 1.4, 0.5, 1);
+  }
+  .assentos .assento[data-pos^='esquerda'] .placa-figura > .leque {
+    right: auto;
+    left: 66%;
+    transform-origin: 0 100%;
+    rotate: 14deg;
+  }
+  /* Aberta, sai de trás do desenho antes de crescer. */
+  .assentos .assento .placa-figura > .leque[data-aberto='true'] {
+    z-index: 3;
+    translate: -40% 0;
+    rotate: 0deg;
+    scale: 1.7;
+  }
+  .assentos .assento[data-pos^='esquerda'] .placa-figura > .leque[data-aberto='true'] {
+    translate: 40% 0;
+  }
+  /*
    * Mesa grande, de sete a dez lugares: ninguém senta do lado. Em pé, os outros vêm em duas fileiras; deitado, numa só.
    * O desenho e o leque encolhem com o espaço de cada um.
    */
@@ -485,10 +522,6 @@
   }
   .assentos[data-fileira='true'] :is(.placa-figura, .assentos-mais) {
     --anel: clamp(2rem, min(9cqh, calc(100cqw / var(--por-linha) / 2.4)), 3.3rem);
-  }
-  .assentos[data-fileira='true'] > .assento .leque {
-    --item: clamp(0.8rem, min(5.5cqh, calc(100cqw / var(--por-linha) / 4.6)), 2.1rem);
-    --passo: 0.3 !important;
   }
   .assentos[data-fileira='true'] .placa-texto > b {
     font-size: 0.8125rem;
@@ -644,11 +677,6 @@
     .assento[data-pos^='topo'] .placa-texto {
       padding-left: 1.1rem;
       text-align: left;
-    }
-    /* Cinco pessoas em volta: as de cima chegam mais perto umas das outras. */
-    .assentos[style*='--outros: 5'] .assento[data-pos^='topo'] .leque,
-    .assentos[style*='--outros:5'] .assento[data-pos^='topo'] .leque {
-      --item: clamp(1.4rem, min(10cqh, 4.4cqw), 4rem);
     }
     .assento[data-pos='esquerda'] .leque {
       transform: perspective(34rem) rotateZ(-15deg) rotateY(34deg) rotateX(8deg);

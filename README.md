@@ -265,10 +265,13 @@ cinco letras. Quem recebe só põe um nick, sem cadastro. Convidado abre sala se
 - A sala é apagada um dia depois da última jogada.
 - **Reações:** o botão de carinha, na barra da sala, na espera e no resultado, manda uma carinha (festa, rindo, amei, surpresa,
   triste, chorando) ou uma palavra (Boa!, Uau!, Nossa!, Eita!, Ufa!, Vixe!, Aff!, Que pena!). Ela aparece num balão em cima de
-  quem mandou, para todos, por uns três segundos. Uma por pessoa a cada segundo; a sala guarda só as últimas doze.
+  quem mandou, para todos, por uns três segundos. Uma por pessoa a cada segundo; a sala guarda só as últimas doze. O computador
+  também reage, às vezes, um instante depois do lance: comemora quando ganha a rodada, lamenta quando perde, se espanta com
+  uma batida de dois pontos e reclama quando paga um +4 acumulado no Zás. Só com gente na mesa, e no máximo duas de cada vez.
 - **A mesa:** os outros sentam em volta, no sentido do jogo (em duplas, o parceiro fica de frente), com a mão de costas. Cada pedra ou
   carta voa da mão de quem jogou até a mesa, e do monte ou do lixo até a mão de quem comprou. Quem está na vez brilha, com o tempo
-  no anel em volta. No fim da rodada todos mostram o que sobrou. Na forca, é a letra que voa de quem disse até a folha.
+  no anel em volta. No fim da rodada todos mostram o que sobrou. Na forca, é a letra que voa de quem disse até a folha. No Pife e
+  no Zás as cartas dos outros ficam pequenas, no canto do desenho de cada um (o selo diz quantas são), e abrem no fim da rodada.
 - **Mesa grande** (Pife e forca, de sete a dez lugares): ninguém senta do lado; os outros ficam todos lá em cima, numa fila, com a
   mão bem pequena. No celular em pé aparecem só quatro (quem acabou de jogar, quem joga e os dois seguintes) e um botão com
   "+5" e quantos estão na mesa, que mostra todo mundo.
