@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arrumar, bater, baterCom, comprar, darPife, descartar, dividir, emOrdem, jogadaDoComputador, podeBater, verPife, type Pife } from '../jogos/pife';
+import { arrumar, baralhosPara, bater, baterCom, cartaDe, comprar, darPife, descartar, dividir, emOrdem, jogadaDoComputador, podeBater, verPife, type Pife } from '../jogos/pife';
 
 const NAIPE = { c: 0, o: 13, p: 26, e: 39 } as const;
 const VALOR: Record<string, number> = { A: 1, J: 11, Q: 12, K: 13 };
@@ -76,6 +76,21 @@ describe('a partida de Pife', () => {
     expect(p.monte).toHaveLength(104 - 36);
     expect(p.lixo).toHaveLength(0);
     expect(darPife(4, 2).vez).toBe(2);
+  });
+
+  it('com mais de seis pessoas entra o terceiro baralho', () => {
+    expect([2, 6, 7, 10].map(baralhosPara)).toEqual([2, 2, 3, 3]);
+    const seis = darPife(6, null);
+    expect(seis.monte).toHaveLength(104 - 54);
+    const dez = darPife(10, null);
+    expect(dez.monte).toHaveLength(156 - 90);
+    const todas = [...dez.maos.flat(), ...dez.monte];
+    expect(new Set(todas).size).toBe(156);
+    // Cada carta aparece três vezes, uma de cada baralho.
+    const vezes = new Map<number, number>();
+    for (const ficha of todas) vezes.set(cartaDe(ficha), (vezes.get(cartaDe(ficha)) ?? 0) + 1);
+    expect([...vezes.values()].every((n) => n === 3)).toBe(true);
+    expect(vezes.size).toBe(52);
   });
 
   it('na vez: compra uma, descarta uma, passa a vez', () => {

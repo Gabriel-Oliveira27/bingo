@@ -17,7 +17,8 @@ const ReacoesNaTela = createContext<Partial<Record<number, NaTela>>>({});
 
 /**
  * As reações que estão na tela agora, por lugar: cada uma aparece uma vez, a mais nova de cada um por cima da anterior. As
- * que já estavam na sala quando a página abriu não aparecem.
+ * que já estavam na sala quando a página abriu não aparecem. A do computador vem marcada para daqui a pouco (`ha` negativo):
+ * espera a hora.
  */
 function useReacoesNaTela(reacoes: EstadoSala['reacoes']) {
   const vista = useRef<number | null>(null);
@@ -31,24 +32,28 @@ function useReacoesNaTela(reacoes: EstadoSala['reacoes']) {
     }
     const novas = reacoes.filter((r) => r.n > vista.current! && r.ha < VELHA_MS);
     vista.current = ultima;
-    if (novas.length === 0) return;
-    const desde = performance.now();
-    setNaTela((atual) => {
-      const nova = { ...atual };
-      for (const r of novas) nova[r.lugar] = { n: r.n, qual: r.qual, desde };
-      return nova;
-    });
-    for (const r of novas) {
+    const depois = (ms: number, fazer: () => void) => {
       const t = setTimeout(() => {
         relogios.current.delete(t);
+        fazer();
+      }, ms);
+      relogios.current.add(t);
+    };
+    const mostrar = (r: (typeof novas)[number]) => {
+      const desde = performance.now();
+      setNaTela((atual) => ({ ...atual, [r.lugar]: { n: r.n, qual: r.qual, desde } }));
+      depois(MOSTRA_MS, () =>
         setNaTela((atual) => {
           if (atual[r.lugar]?.n !== r.n) return atual;
           const nova = { ...atual };
           delete nova[r.lugar];
           return nova;
-        });
-      }, MOSTRA_MS);
-      relogios.current.add(t);
+        }),
+      );
+    };
+    for (const r of novas) {
+      if (r.ha < 0) depois(-r.ha, () => mostrar(r));
+      else mostrar(r);
     }
   }, [reacoes]);
   useEffect(() => {

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Icone } from '@/components/icones';
 import { TituloJogo, useNomes } from '@/components/nomes-dos-jogos';
+import { lerRegras, resumoDasRegras } from '@/domain/jogos/zas';
 import type { ChaveReacao } from '@/domain/reacoes';
 import { NOME_SITE, NOMES_PADRAO } from '@/domain/site';
 import type { EstadoSala } from '@/server/salas';
@@ -36,6 +37,7 @@ export function Espera({ sala, endereco, qrSvg, nickSugerido, ocupado, entrar, p
           {plural(opcoes.vagas, 'lugar', 'lugares')}
           {opcoes.duplas && ', em duplas'}, até {pontos(opcoes.ate)}
           {opcoes.turma && '. A turma põe as palavras'}
+          {sala.jogo === 'zas' && `. ${resumoDasRegras(lerRegras(opcoes.regras)).join('. ')}`}
         </p>
       </div>
 

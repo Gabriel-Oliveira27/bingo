@@ -27,6 +27,8 @@ export function falas(sala: EstadoSala): (string | null)[] {
     if (l?.tipo === 'comprou') balao[l.lugar] = l.de === 'lixo' ? 'Pegou do lixo' : 'Comprou';
   } else if (sala.jogo === 'zas') {
     const { lances } = sala.partida;
+    const ultimo = lances.findLast((x) => x.tipo === 'baixou');
+    if (ultimo?.tipo === 'baixou' && ultimo.pulou !== undefined) balao[ultimo.pulou] = 'Perdeu a vez';
     for (const l of lances.slice(lances.findLastIndex((x) => x.tipo === 'baixou') + 1))
       balao[l.lugar] = l.tipo === 'passou' ? 'Passou' : l.tipo === 'comprou' ? (l.castigo ? `Comprou ${l.quantas}` : 'Comprou') : balao[l.lugar];
   } else {
@@ -49,6 +51,11 @@ function narrar(sala: EstadoSala, l: Lance): string {
     case 'descartou':
       return `${quem} descartou ${nomeDaCarta(cartaDe(l.ficha))}.`;
     case 'baixou': {
+      const alvo = (n: number) => (n === sala.eu ? 'você' : sala.lugares[n].nome);
+      if (l.trocou !== undefined) return `${quem} jogou 7 e trocou de mão com ${alvo(l.trocou)}.`;
+      if (l.rodou) return `${quem} jogou 0: todas as mãos andaram uma casa.`;
+      if (l.sentido) return l.pulou !== undefined ? `${quem} inverteu, e ${alvo(l.pulou)} perdeu a vez.` : `${quem} inverteu o sentido do jogo.`;
+      if (l.pulou !== undefined) return `${quem} bloqueou ${alvo(l.pulou)}.`;
       const pediu = zas.escolheCor(l.ficha) ? ` e pediu ${l.cor}` : '';
       return `${quem} jogou ${zas.nomeDaCarta(l.ficha)}${pediu}.${l.acumulado ? ` Já são ${l.acumulado} para comprar.` : ''}`;
     }
@@ -67,24 +74,35 @@ function narrar(sala: EstadoSala, l: Lance): string {
   }
 }
 
-/** A palavra grande que aparece no meio da mesa num lance especial. */
-export function gritoDa(sala: EstadoSala, l: Lance | null): string | null {
+/**
+ * A palavra grande que aparece no meio da mesa num lance especial. `nome`: o do jogo, que pode ter sido trocado (Administrar ›
+ * Jogos): no Zás é o grito de quem fica com uma carta só e de quem bate.
+ */
+export function gritoDa(sala: EstadoSala, l: Lance | null, nome: string): string | null {
   if (l?.tipo === 'jogou' && carroca(l.pedra)) return 'Carroça!';
-  if (l?.tipo === 'baixou') return zas.fazComprar(l.ficha) ? `+${l.acumulado}!` : zas.escolheCor(l.ficha) ? `${zas.NOME_COR[l.cor]}!` : null;
+  if (l?.tipo === 'baixou') {
+    // A cor escolhida, o 7 que troca e o 0 que roda têm o anúncio grande deles (Destaque, em efeitos-zas).
+    if (zas.escolheCor(l.ficha) || l.trocou !== undefined || l.rodou) return null;
+    if (sala.jogo === 'zas' && sala.partida?.quantas[l.lugar] === 1) return `${nome}!`;
+    if (zas.fazComprar(l.ficha)) return `+${l.acumulado}!`;
+    if (l.sentido) return 'Inverteu!';
+    return l.pulou !== undefined ? 'Bloqueado!' : null;
+  }
   const fim = sala.partida?.fim;
   if (l || !fim) return null;
-  if ('bateu' in fim) return fim.bateu ? 'Zás!' : 'Travou!';
+  if ('bateu' in fim) return fim.bateu ? `${nome}!` : 'Travou!';
   if ('como' in fim) return fim.como === 'letra' ? 'Completou!' : fim.como === 'chute' ? 'Matou!' : 'Enforcou!';
   if ('grupos' in fim) return fim.sobra === null ? 'Bateu com as dez!' : 'Bateu!';
   return !fim.batida ? 'Fechou o jogo!' : fim.batida === 'simples' ? 'Bateu!' : `${BATIDAS[fim.batida].nome}!`;
 }
 
-function noZas({ acumulado, comprada, cor, mesa, lances, servem }: zas.VisaoZas, quem: string, minha: boolean) {
+function noZas({ acumulado, comprada, cor, mesa, lances, servem, regras }: zas.VisaoZas, quem: string, minha: boolean) {
   const responde = zas.cartaDe(mesa.at(-1)!).tipo === 'mais2' ? 'com +2 ou +4' : 'com outro +4';
+  if (acumulado && !regras.acumula) return minha ? `Sua vez: compre ${acumulado}.` : `Vez de ${quem}: compra ${acumulado}.`;
   if (minha) {
     if (acumulado) return servem.length ? `Sua vez: responda ${responde} ou compre ${acumulado}.` : `Sua vez: sem ${responde.slice(4)}, compre ${acumulado}.`;
     if (comprada !== null) return 'A carta que veio serve: jogue ou passe a vez.';
-    return servem.length ? `Sua vez. Vale ${cor}, ou o mesmo número.` : `Vale ${cor}, e você não tem o que jogar: compre uma.`;
+    return servem.length ? `Sua vez. Vale ${cor}, ou o mesmo número ou símbolo.` : `Vale ${cor}, e você não tem o que jogar: compre uma.`;
   }
   if (acumulado) return `Vez de ${quem}: responde ${responde} ou compra ${acumulado}.`;
   const l = lances.at(-1);

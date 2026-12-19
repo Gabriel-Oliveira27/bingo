@@ -1,9 +1,10 @@
 import { BATIDAS } from '@/domain/jogos/domino';
 import { ESCONDIDAS_PARA_DOBRAR, PARTES, PARTES_DO_CHUTE } from '@/domain/jogos/forca';
+import { lerRegras, type RegrasZas } from '@/domain/jogos/zas';
 import { ESCREVER_MS, FORMATOS_DE_SALA, type JogoDeSala } from '@/domain/sala';
 
 /** Como se joga, em poucas linhas. O que está aqui é o que o código faz (src/domain/jogos). */
-const REGRAS: Record<JogoDeSala, React.ReactNode[]> = {
+const REGRAS: Record<Exclude<JogoDeSala, 'zas'>, React.ReactNode[]> = {
   domino: [
     'Cada um recebe sete pedras. A primeira rodada abre com a maior carroça; depois, abre quem ganhou.',
     'Na sua vez, encoste uma pedra numa das pontas, com o mesmo número.',
@@ -16,7 +17,7 @@ const REGRAS: Record<JogoDeSala, React.ReactNode[]> = {
     'Em duplas, quem senta de frente joga junto, e os pontos são dos dois.',
   ],
   pife: [
-    'São dois baralhos, sem curinga. Cada um recebe nove cartas.',
+    'São dois baralhos, sem curinga (com mais de seis pessoas, três). Cada um recebe nove cartas.',
     <>
       <b>Trinca:</b> três ou quatro cartas do mesmo número, todas de naipes diferentes. <b>Sequência:</b> três ou mais seguidas do mesmo naipe. O ás vem antes do 2 ou depois
       do rei.
@@ -36,22 +37,49 @@ const REGRAS: Record<JogoDeSala, React.ReactNode[]> = {
     `São ${PARTES} partes. Com o boneco pronto, a rodada acaba e ninguém leva.`,
     `Se a turma põe as palavras, cada rodada é de uma pessoa, que tem ${ESCREVER_MS / 1000} segundos para escrever. Se ninguém adivinhar, o ponto é dela.`,
   ],
-  zas: [
-    'Em cada uma das quatro cores há cartas do 0 ao 9 e o +2; além delas, o coringa e o +4. Cada um recebe sete.',
-    'Na sua vez, jogue uma carta da cor que vale ou do mesmo número. O +2 vai em cima de qualquer outro +2.',
-    'O coringa e o +4 vão em cima de qualquer carta, e quem joga escolhe a cor que passa a valer.',
-    'Sem o que jogar, compre uma. Se ela servir, dá para jogar na hora; senão, a vez passa.',
-    <>
-      O +2 e o +4 <b>acumulam</b>: o próximo responde com outro (+2 em cima de +2, +4 em cima de qualquer um) ou compra tudo e perde a vez.
-    </>,
-    'Ganha a rodada quem ficar sem cartas: 1 ponto. Quando o monte acaba, as cartas da mesa são embaralhadas e viram monte.',
-  ],
 };
 
-export function Regras({ jogo }: { jogo: JogoDeSala }) {
+/** O Zás muda com as regras que a sala escolheu (Configurar regras). */
+function regrasDoZas(r: RegrasZas): React.ReactNode[] {
+  return [
+    'Em cada uma das quatro cores há cartas do 0 ao 9, o +2, o bloqueio e o inverte; além delas, o coringa e o +4. Cada um recebe sete.',
+    'Na sua vez, jogue uma carta da cor que vale ou do mesmo número ou símbolo: +2 em cima de +2, bloqueio em cima de bloqueio.',
+    'O coringa e o +4 vão em cima de qualquer carta, e quem joga escolhe a cor que passa a valer.',
+    <>
+      O <b>bloqueio</b> faz o próximo perder a vez. O <b>inverte</b> vira o sentido do jogo, que as setas em volta da mesa mostram; em dois, ele bloqueia.
+    </>,
+    r.acumula ? (
+      <>
+        O +2 e o +4 <b>acumulam</b>: o próximo responde com outro (+2 em cima de +2, +4 em cima de qualquer um) ou compra tudo e perde a vez.
+      </>
+    ) : (
+      'O +2 e o +4 não acumulam: o próximo compra duas ou quatro e perde a vez.'
+    ),
+    ...(r.zeroRoda
+      ? [
+          <>
+            Quem joga o <b>0</b> faz todas as mãos andarem uma casa, no sentido do jogo: cada um fica com a de quem jogava antes dele.
+          </>,
+        ]
+      : []),
+    ...(r.seteTroca
+      ? [
+          <>
+            Quem joga o <b>7</b> troca de mão com quem escolher.
+          </>,
+        ]
+      : []),
+    'Sem o que jogar, compre uma. Se ela servir, dá para jogar na hora; senão, a vez passa.',
+    'Ganha a rodada quem ficar sem cartas: 1 ponto. Quando o monte acaba, as cartas da mesa são embaralhadas e viram monte.',
+  ];
+}
+
+/** `regras`: as do Zás, escolhidas na sala. Sem elas, as de sempre. */
+export function Regras({ jogo, regras }: { jogo: JogoDeSala; regras?: RegrasZas }) {
+  const lista = jogo === 'zas' ? regrasDoZas(lerRegras(regras)) : REGRAS[jogo];
   return (
     <ul className="grid list-disc gap-2 pl-5 leading-snug marker:text-current">
-      {REGRAS[jogo].map((r, i) => (
+      {lista.map((r, i) => (
         <li key={i}>{r}</li>
       ))}
       <li>

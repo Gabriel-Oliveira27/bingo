@@ -1,7 +1,7 @@
 import type { LanceDomino, VisaoDomino } from '@/domain/jogos/domino';
 import { PARTES_DO_CHUTE, separa, type LanceForca, type VisaoForca } from '@/domain/jogos/forca';
 import type { LancePife, VisaoPife } from '@/domain/jogos/pife';
-import type { LanceZas, VisaoZas } from '@/domain/jogos/zas';
+import { anterior, escolheCor, type LanceZas, type VisaoZas } from '@/domain/jogos/zas';
 import type { EstadoSala } from '@/server/salas';
 
 /**
@@ -90,6 +90,18 @@ export function aplicarZas(p: VisaoZas, l: LanceZas, alvo: VisaoZas, eu: number 
     nova.acumulado = l.acumulado;
     nova.quantas = mudarEm(p.quantas, l.lugar, -1);
     if (meu) nova.mao = p.mao!.filter((f) => f !== l.ficha);
+    if (l.sentido) nova.sentido = l.sentido;
+    // A mão que o 7 ou o 0 me deu só o servidor sabe: vem a dele, que pode já ter uma carta comprada depois.
+    if (l.trocou !== undefined) {
+      const q = [...nova.quantas];
+      [q[l.lugar], q[l.trocou]] = [q[l.trocou], q[l.lugar]];
+      nova.quantas = q;
+      if (p.mao !== null && (l.lugar === eu || l.trocou === eu)) nova.mao = alvo.mao;
+    } else if (l.rodou) {
+      const q = nova.quantas;
+      nova.quantas = q.map((_, i) => q[anterior({ sentido: nova.sentido, maos: q }, i)]);
+      if (p.mao !== null) nova.mao = alvo.mao;
+    }
   } else if (l.tipo === 'comprou') {
     nova.monte = p.monte - l.quantas;
     nova.acumulado = 0;
@@ -158,8 +170,10 @@ function tempoDo(l: Lance) {
   switch (l.tipo) {
     case 'jogou':
     case 'descartou':
-    case 'baixou':
       return 900;
+    // No Zás, o anúncio grande e as mãos trocando de lugar pedem mais tempo.
+    case 'baixou':
+      return l.trocou !== undefined || l.rodou ? 2100 : escolheCor(l.ficha) ? 1500 : l.pulou !== undefined || l.sentido ? 1200 : 900;
     case 'passou':
       return 680;
     case 'comprou':

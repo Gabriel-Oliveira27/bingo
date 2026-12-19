@@ -40,6 +40,8 @@ export type Opcoes = {
   duplas: boolean;
   /** Forca: a palavra é posta por quem está na sala, um a cada rodada. Senão, sai da lista do jogo. */
   turma: boolean;
+  /** Zás: o que vale nesta sala. As salas abertas antes de dar para escolher não têm: valem as de sempre. */
+  regras?: zas.RegrasZas;
 };
 
 /** Pensar numa palavra e escrever leva mais tempo que dizer uma letra. */
@@ -55,6 +57,7 @@ export function lerOpcoes(jogo: JogoDeSala, bruto: unknown): Opcoes {
     ate: ate.find((v) => v === x.ate) ?? ate[0],
     duplas: jogo === 'domino' && quantas === 4 && x.duplas === true,
     turma: jogo === 'forca' && x.turma === true,
+    ...(jogo === 'zas' ? { regras: zas.lerRegras(x.regras) } : {}),
   };
 }
 
@@ -250,7 +253,7 @@ function darRodada(s: Sala, agora: number, sortear: Sorteador): Sala {
       : s.jogo === 'pife'
         ? { ...s, ...base, partida: darPife(n, s.comeca, sortear) }
         : s.jogo === 'zas'
-          ? { ...s, ...base, partida: zas.darZas(n, s.comeca, sortear) }
+          ? { ...s, ...base, partida: zas.darZas(n, s.comeca, sortear, s.opcoes.regras) }
           : { ...s, ...base, partida: darForca(n, s.opcoes.turma, s.comeca, s.partida?.usadas, sortear) };
   return marcarPrazo(nova, agora);
 }
@@ -286,7 +289,7 @@ export function avancar(s: Sala, agora: number, sortear: Sorteador = sorteadorSe
   const lugar = auto?.lugar ?? s.partida.vez;
   // O tempo da pessoa acabou: daqui em diante o computador joga por ela, até ela voltar.
   const base = auto ? s : trocar(s, lugar, { ...s.lugares[lugar], ausente: true });
-  return depoisDoLance(jogarPeloComputador(base, lugar, sortear), agora);
+  return computadorReage(s, depoisDoLance(jogarPeloComputador(base, lugar, sortear), agora), agora);
 }
 
 function jogarPeloComputador(s: Sala, lugar: number, sortear: Sorteador): Sala {
@@ -303,7 +306,7 @@ function jogarPeloComputador(s: Sala, lugar: number, sortear: Sorteador): Sala {
   if (s.jogo === 'zas') {
     const p = s.partida!;
     const lance = zas.jogadaDoComputador(p, lugar);
-    const nova = lance.tipo === 'jogar' ? zas.jogar(p, lugar, lance.ficha, lance.cor) : lance.tipo === 'comprar' ? zas.comprar(p, lugar, sortear) : zas.passar(p, lugar);
+    const nova = lance.tipo === 'jogar' ? zas.jogar(p, lugar, lance.ficha, lance.cor, lance.com) : lance.tipo === 'comprar' ? zas.comprar(p, lugar, sortear) : zas.passar(p, lugar);
     return { ...s, partida: exigir(nova) };
   }
   const lance = jogadaDoComputador(s.partida!, lugar);
@@ -363,18 +366,95 @@ export function pedirNaSala(s: Sala, dono: string, pedido: Pedido, agora: number
   const jogou = lanceDaPessoa(s, eu, pedido, sortear);
   if (typeof jogou === 'string') return jogou;
   // Jogou com a própria mão: está de volta.
-  return depoisDoLance(trocar(jogou, eu, { ...s.lugares[eu], ausente: false }), agora);
+  return computadorReage(s, depoisDoLance(trocar(jogou, eu, { ...s.lugares[eu], ausente: false }), agora), agora);
 }
 
 /** Uma reação vale em qualquer fase e não mexe no jogo nem no relógio. Quem reage rápido demais só não é ouvido. */
 function reagir(s: Sala, eu: number, qual: unknown, agora: number): Sala | string {
   if (!ehReacao(qual)) return 'Essa reação não existe.';
   const lugar = s.lugares[eu].id;
-  const antes = s.reacoes ?? [];
-  const minha = antes.findLast((r) => r.lugar === lugar);
+  const minha = s.reacoes?.findLast((r) => r.lugar === lugar);
   if (minha && agora - minha.em < REAGIR_MS) return s;
+  return anotarReacao(s, lugar, qual, agora);
+}
+
+function anotarReacao(s: Sala, lugar: string, qual: ChaveReacao, em: number): Sala {
+  const antes = s.reacoes ?? [];
   const n = (antes.at(-1)?.n ?? 0) + 1;
-  return { ...s, reacoes: [...antes, { n, lugar, qual, em: agora }].slice(-REACOES_GUARDADAS) };
+  return { ...s, reacoes: [...antes, { n, lugar, qual, em }].slice(-REACOES_GUARDADAS) };
+}
+
+/* ─────────────── O computador reage ─────────────── */
+
+/** Quanto depois do lance sai cada reação do computador: a peça pousa antes. */
+export const REAGE_DEPOIS_MS = [900, 1_700] as const;
+
+const COMEMORA: ChaveReacao[] = ['festa', 'rindo', 'boa', 'festa', 'amei'];
+const LAMENTA: ChaveReacao[] = ['triste', 'chorando', 'aff', 'que-pena', 'vixe'];
+const ESPANTA: ChaveReacao[] = ['uau', 'nossa', 'surpresa'];
+const CUMPRIMENTA: ChaveReacao[] = ['boa', 'aff', 'que-pena', 'nossa'];
+const SEM_NINGUEM: ChaveReacao[] = ['eita', 'vixe', 'surpresa'];
+const PAGOU: ChaveReacao[] = ['eita', 'vixe', 'chorando', 'aff'];
+const BLOQUEADO: ChaveReacao[] = ['aff', 'vixe', 'eita', 'triste'];
+const TROCADO: ChaveReacao[] = ['surpresa', 'nossa', 'eita', 'aff'];
+
+/** Um sorteio que sai do relógio: as reações não mexem na sequência que embaralha as cartas. */
+function sorteDoRelogio(agora: number, rodada: number) {
+  let x = (Math.floor(agora) ^ Math.imul(rodada + 1, 0x9e3779b1)) >>> 0 || 1;
+  const sortear = (m: number) => {
+    x ^= x << 13;
+    x ^= x >>> 17;
+    x ^= x << 5;
+    x >>>= 0;
+    return x % m;
+  };
+  return {
+    chance: (porCento: number) => sortear(100) < porCento,
+    um: <T>(lista: readonly T[]): T | undefined => (lista.length ? lista[sortear(lista.length)] : undefined),
+  };
+}
+
+/**
+ * Depois de um lance, o computador às vezes reage como gente: comemora quando ganha a rodada, lamenta quando perde, se
+ * espanta com uma batida de dois pontos ou mais e, no Zás, reclama quando paga um +4 acumulado, perde a vez no bloqueio ou
+ * fica com a mão de outro. No máximo duas reações por
+ * lance, e só com gente na mesa para ver. Quem está ausente não reage: o computador só joga por ele.
+ */
+export function computadorReage(antes: Sala, depois: Sala, agora: number): Sala {
+  const p = depois.partida;
+  if (!p || !depois.lugares.some(presente)) return depois;
+  const robo = (n: number) => !pessoa(depois.lugares[n]);
+  const sorte = sorteDoRelogio(agora, depois.rodada);
+  const falas: { lugar: number; qual: ChaveReacao }[] = [];
+  const falar = (lugar: number | undefined, lista: ChaveReacao[], porCento: number) => {
+    if (lugar === undefined || !robo(lugar) || falas.some((f) => f.lugar === lugar) || !sorte.chance(porCento)) return;
+    const qual = sorte.um(lista);
+    if (qual) falas.push({ lugar, qual });
+  };
+
+  if (p.fim && !antes.partida?.fim) {
+    const vencedor = p.fim.lugar;
+    const lugares = depois.lugares.map((_, n) => n);
+    const ganhou = (n: number) => vencedor !== null && mesmoTime(depois.opcoes.duplas, n, vencedor);
+    if (vencedor === null) falar(sorte.um(lugares.filter(robo)), SEM_NINGUEM, 35);
+    else if (robo(vencedor)) falar(vencedor, COMEMORA, 75);
+    else falar(sorte.um(lugares.filter((n) => robo(n) && !ganhou(n))), p.fim.pontos >= 2 ? ESPANTA : CUMPRIMENTA, p.fim.pontos >= 2 ? 70 : 40);
+    // Quem perdeu também tem o que dizer.
+    if (vencedor !== null) falar(sorte.um(lugares.filter((n) => robo(n) && !ganhou(n))), LAMENTA, 45);
+  } else if (depois.jogo === 'zas' && antes.jogo === 'zas') {
+    const ultimo = antes.partida?.lances.at(-1)?.n ?? 0;
+    const novos = depois.partida!.lances.filter((l) => l.n > ultimo);
+    const pagou = novos.find((l) => l.tipo === 'comprou' && l.castigo && l.quantas >= 4);
+    falar(pagou?.lugar, PAGOU, 60);
+    // Quem perde a vez no bloqueio ou fica com a mão de outro também reclama.
+    const baixou = novos.findLast((l) => l.tipo === 'baixou');
+    if (baixou?.tipo === 'baixou') {
+      falar(baixou.pulou, BLOQUEADO, 35);
+      falar(baixou.trocou, TROCADO, 45);
+    }
+  }
+
+  return falas.reduce((s, f, i) => anotarReacao(s, s.lugares[f.lugar].id, f.qual, agora + REAGE_DEPOIS_MS[i]), depois);
 }
 
 function lanceDaPessoa(s: Sala, eu: number, pedido: Pedido, sortear: Sorteador): Sala | string {
@@ -397,7 +477,7 @@ function lanceDaPessoa(s: Sala, eu: number, pedido: Pedido, sortear: Sorteador):
   if (s.jogo === 'zas') {
     const partida =
       pedido.tipo === 'jogar'
-        ? zas.jogar(s.partida!, eu, pedido.ficha, pedido.cor)
+        ? zas.jogar(s.partida!, eu, pedido.ficha, pedido.cor, pedido.com)
         : pedido.tipo === 'comprar'
           ? zas.comprar(s.partida!, eu, sortear)
           : pedido.tipo === 'passar'

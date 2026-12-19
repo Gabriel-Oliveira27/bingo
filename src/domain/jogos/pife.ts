@@ -1,5 +1,5 @@
 /**
- * Pife (ou pif-paf). Dois baralhos, sem curinga, nove cartas para cada um. Na vez, compra do monte ou do lixo e descarta
+ * Pife (ou pif-paf). Dois baralhos (três, com mais de seis pessoas), sem curinga, nove cartas para cada um. Na vez, compra do monte ou do lixo e descarta
  * uma; ganha quem primeiro arrumar todas em jogos:
  * - trinca: três ou quatro cartas do mesmo número, todas de naipes diferentes;
  * - sequência: três ou mais seguidas do mesmo naipe. O ás vale antes do 2 ou depois do rei, mas não emenda os dois.
@@ -9,10 +9,11 @@
 import { sorteadorSeguro, type Sorteador } from '../bingo';
 import { embaralhar, indiceNaipe, todas, valorDe, type Carta } from './baralho';
 
-/** São 104 cartas e cada uma existe duas vezes: a ficha vai de 0 a 103 e a carta sai de `cartaDe`. */
+/** Cada carta existe uma vez em cada baralho: a ficha vai de 0 a 52 × baralhos − 1 e a carta sai de `cartaDe`. */
 export type Ficha = number;
-const FICHAS = 104;
 export const cartaDe = (f: Ficha): Carta => f % 52;
+/** Com mais de seis na mesa entra um terceiro baralho: com dois e dez pessoas, sobravam só 14 cartas para comprar. */
+export const baralhosPara = (pessoas: number) => (pessoas > 6 ? 3 : 2);
 
 export const NA_MAO = 9;
 
@@ -50,7 +51,7 @@ export type Pife = {
 const LANCES = 16;
 
 export function darPife(pessoas: number, comeca: number | null, sortear: Sorteador = sorteadorSeguro): Pife {
-  const monte = embaralhar(todas(FICHAS), sortear);
+  const monte = embaralhar(todas(52 * baralhosPara(pessoas)), sortear);
   const maos = Array.from({ length: pessoas }, () => monte.splice(0, NA_MAO));
   return { maos, monte, lixo: [], vez: comeca ?? sortear(pessoas), passo: 'comprar', lances: [], fim: null };
 }
